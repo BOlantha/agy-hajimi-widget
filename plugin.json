@@ -1,0 +1,6 @@
+{
+  "name": "hajimi-widget",
+  "displayName": "Hajimi Widget",
+  "version": "0.1.0",
+  "description": "Cute interactive Hajimi-chan (Gemini-chan) widget sidecar for Antigravity, inspired by dsh-whale-widget."
+}
