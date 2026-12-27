@@ -118,6 +118,14 @@ turn-meter.mjs      每会话基线/跨窗/TTL（仍通过 toString 同一份逻
 - 页面 `preloadSelectedAssets` 只请求 `mascot + 当前按压音2个 + 当前结束音 + 等待音`；打开声音面板时请求全部试听音；打开资源面板时逐角色请求；新增资源先本地预览、再 sidecar 落盘后按 id 返回。
 - 资源缺失会返回 `missingAssets`，页面清除 pending，避免无限等待。
 
+### 2.7 动画/余额流光与原版对齐
+
+- 余额数字改用原版默认 `indigo` 渐变跑马灯（10 个色标、`200% auto`、`font-weight:800`、`shadow:none`），方向/时长来自 `dshwvRainbow` + `bubbleMarqueeDur()`：随机 `1.5–4.5s`，不再使用之前的 5 段 7.5s 自定义流光。
+- 周额度变化且气泡可见时，按原版 `animateAmount` 参数延后 `300ms`，在 `700ms` 内用 `1-(1-t)^3` 缓出滚动显示；气泡刚打开后流量文字延迟 `.36s` 淡入。
+- 气泡展开/收起采用原版三级级联：`dot2(0s) → dot1(.13s) → oval(.26s)`，关闭反向 `.1/.2/.3s`；形状 `scale(.7)→1`、`.2s ease`。
+- 按压采用原版 `SQUISH='scaleY(0.88) scaleX(1.05)'` 与 `.22s cubic-bezier(.34,1.56,.64,1)` 回弹，极短点击保留 32ms；去掉此前气泡随按压缩写、整身 boing、自由 emoji 弹出等非原版动画。
+- 菜单使用原版 `scale(.96) translateY(10px)` + `.22s cubic-bezier(.34,1.3,.6,1)`；吸附 `.16s ease`、翻转 `.3s ease`；标题/提示色改为 `#536ba9/#9fb0d9`。
+
 ---
 
 ## 3. 验证结果
@@ -141,6 +149,7 @@ turn-meter.mjs      每会话基线/跨窗/TTL（仍通过 toString 同一份逻
 - 插件已自动迁移到新布局：目录含 `settings.json`、`records.jsonl`（11 条原始记录保留）、`resources.json`、`resources/`、`store-meta.json`、`quota-observations.jsonl`、`allowed-origins.json`；旧 `storage.json`/`.bak` 仍在。
 - 主页面确认 `v0.1.0 / protocol=3`，`__hajimiWidgetBridge__.onHostTick/onHostReply` 均为 function，`__hajimi_widget_snapshot__()` 返回 `rev=13`（最后一次 live 草稿 toggle waitSound），无 error、outbox 最终归零；立绘经按需请求加载。
 - live 设置已通过草稿面板切换 `waitSound=false`，验证草稿保存会写 `settings.json`（rev13），`waitSound:false` 生效。
+- 实机 `getComputedStyle` 已核对动画：余额 `font-weight:800`、10 段 `indigo` 渐变；本次打开随机 `animationDuration=3.256s`；`img` transition 为 `transform .22s cubic-bezier(.34,1.56,.64,1)`；菜单为 `.22s cubic-bezier(.34,1.3,.6,1)`；全部与 `dsh-whale-widget` 原版参数一致。
 - 当前 5h 实时读取已修正为约 100%、倒计时约 4h59m（Claude 5h 桶），周额度 13.4%；不再把 Gemini 的 60h 周窗口当 5h。真实的原始 23 个候选里：17 个 Gemini 周窗口（0.13398/60h）+ 6 个 Claude 5h 窗口（1.0/4.98h）。
 - 迁移早期曾把周重置候选误记为 5h；已加入 ≤6h 时间范围清洗，并清掉那 4 条开发期“伪 5h”行。当前 `quota-observations.jsonl` 只保留有效的 5h 观测（最新一条为 `MODEL_PLACEHOLDER_M400 / f=1 / reset≈4.98h`）。
 

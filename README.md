@@ -123,6 +123,17 @@ hajimi-widget/
 - 无障碍：弹窗 `role=dialog aria-modal=true`、焦点移入/焦点循环、Esc 关闭并还原焦点；气泡与角色支持 Enter/Space 键盘触发；按钮/输入有焦点环；`prefers-reduced-motion` 下禁用动画/过渡。
 - 版本号/协议号从 `plugin.json` 与 `protocol.mjs` 单一来源；旧 `storage.json` 不再写入。
 
+### 2.7 与原版 `dsh-whale-widget` 对齐的动画/流光
+
+默认视觉动效按原版 `assets/whale-widget.js` 的参数对齐：
+
+- **余额流光**：使用原版默认 `indigo` 跑马灯方案的 10 个渐变色标（`rgb(32,49,112) → … → rgb(130,132,224) → … → rgb(32,49,112)`）、`background-size:200% auto`、`background-clip:text`、`text-shadow:none`、`font-weight:800`；动画方向为 `background-position 0% → 200%`，每次打开气泡随机 `1.5–4.5s` 时长（`bubbleMarqueeDur()` 同款公式）。
+- **数字滚动**：周额度数值变化且气泡打开时，先延迟 `300ms`，再用 `700ms` 的 `1-(1-t)^3` 缓出把百分比从旧值滚到新值；不是瞬间跳变。
+- **气泡展开**：按原版三级顺序 `dot2(0s) → dot1(.13s) → oval(.26s)`，形状 `scale(.7)→1` + 透明度 `0→1`，各 `.2s ease`；文字内容在 `.36s` 后淡入（`.16s ease`）。收起反向延迟：oval `.1s`、dot1 `.2s`、dot2 `.3s`。
+- **按压手感**：采用原版 `scaleY(0.88) scaleX(1.05)` 压扁与 `.22s cubic-bezier(.34,1.56,.64,1)` 回弹；快速轻点至少保留 `32ms` 压扁态；不再额外让气泡下沉或叠加多余弹跳/emoji 动画。
+- **菜单/吸附/翻转**：菜单收起态 `scale(.96) translateY(10px)`，`transform .22s cubic-bezier(.34,1.3,.6,1)` + `opacity .22s ease`；边缘吸附 `.16s ease`；左右翻转 `.3s ease`。
+- 默认标题/提示色也改为原版 `#536ba9 / #9fb0d9`。原版“每次渲染随机时长”在所有动效里保留，符合系统 `prefers-reduced-motion` 时仍会自动关掉。
+
 ---
 
 ## 3. 数据与文件契约摘要
@@ -144,7 +155,9 @@ node --test tests/*.test.mjs
 当前结果（2026-12-28）：**50/50 通过**（49 条纯逻辑 + 1 条无头 Edge 端到端）。
 
 - 纯逻辑覆盖：额度/账号/模型/观测合并/新鲜度/自适应间隔；存储增量/迁移/幂等/备份；transcript token 聚合、`ask_question` 等待及解除、EOF 恢复、静默门、长/短会话/子代理、UTF-8 分块；回合基线、跨窗、TTL=0；origin allowlist 反例。
+- 动画对齐：无头 Edge 用 `getComputedStyle` 验证流光 10 段色标、字重 800、随机时长落在 `1.5–4.5s`；并验证周额度从 65.0% 到 70.0% 时有 300ms 延迟和滚动过程。
 - 浏览器端到端覆盖：协议 3、无资源注入脚本、按需立绘/角色资源、DOM 根自愈、角色名与语录 XSS、草稿取消/保存、Esc 关闭与 aria、TTL=0、token 入账、多会话 scope=current/all 的记账与通知差异、等待气泡出现/去重/消失、`localStorage.clear()` 后刷新仍从单写者文件恢复。
+- 实机 `getComputedStyle` 核对：余额字重 800、10 段 `indigo` 渐变、随机 `animationDuration`（示例 `3.256s`，落在 1.5–4.5s）；角色 `transform .22s cubic-bezier(.34,1.56,.64,1)`；菜单 `.22s cubic-bezier(.34,1.3,.6,1)`。
 - 实机 Antigravity：已于 2026-12-28 03:12 自动迁移到新的增量文件布局（`settings.json/records.jsonl/resources.json/quota-observations.jsonl/store-meta.json`），页面 `v0.1.0 / protocol=3`，bridge/资源按需加载正常；原始 `storage.json`、`.bak` 保留。真实 `GetUserStatus` 核对确认：Gemini 配置暴露 ~60h 周窗口，Claude 配置暴露 ~5h 窗口；修正后界面 5h 显示 100.0% 与约 4 小时 59 分倒计时，周额度显示 13.4%。真实旧 `ask_question` 样本来自历史 transcript，等待 UI 由合成事件与单元测试验证，尚未现场制造一次提问。
 
 ---

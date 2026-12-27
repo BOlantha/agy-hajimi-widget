@@ -61,10 +61,10 @@ function killTree(child) {
     try { child.kill('SIGKILL'); } catch {}
   }
 }
-function quota(fiveHourRaw) {
+function quota(fiveHourRaw, remaining = 65) {
   return {
-    remainingRaw: 65,
-    remainingPct: '65.0%',
+    remainingRaw: remaining,
+    remainingPct: remaining.toFixed(1) + '%',
     usedTodayRaw: 12.3,
     usedTodayPct: '12.3%',
     daily7: [{ label: '12-28', spent: 12.3, hasData: true }],
@@ -129,7 +129,11 @@ test('on-demand renderer protocol 3, per-session tokens, waits, drafts and singl
   const page = await waitFor(findPage, 'Edge test page', 20_000);
   const allowedOrigins = [`http://127.0.0.1:${pagePort}`];
   assert.equal(selectInjectedTargets([page], allowedOrigins).length, 1);
-  const evalPage = (expression) => evalOnTarget(page.webSocketDebuggerUrl, expression);
+  const evalPage = (expression) =>
+    evalOnTarget(page.webSocketDebuggerUrl, expression).catch((error) => {
+      console.error('EVAL_FAILED:', expression.replace(/\s+/g, ' ').slice(0, 140));
+      throw error;
+    });
   await waitFor(async () => (await evalPage('document.readyState')) === 'complete', 'page ready');
 
   const maliciousName = '<img id="role-xss" src=x onerror="window.__roleXss=1">';
@@ -174,6 +178,34 @@ test('on-demand renderer protocol 3, per-session tokens, waits, drafts and singl
   assert.equal(initial.width, '196px');
   assert.equal(initial.img, 'data:image/png;base64,');
   assert.equal(initial.debug.resources, 1);
+
+  // Match dsh-whale-widget motion: indigo 10-stop marquee (1.5–4.5s random
+  // duration), weight 800, 300ms-open + 700ms cubic-out number roll.
+  await evalPage(`document.querySelector('#hj-oval').click(); true`);
+  const motion = JSON.parse(await evalPage(`(() => {
+    const big = document.querySelector('#hj-big');
+    const cs = getComputedStyle(big);
+    return JSON.stringify({
+      duration: big.style.animationDuration,
+      weight: cs.fontWeight,
+      background: cs.backgroundImage,
+      open: document.querySelector('#hj-thought').classList.contains('open')
+    });
+  })()`));
+  assert.equal(motion.open, true);
+  assert.equal(motion.weight, '800');
+  assert.match(motion.background, /rgb\(32, 49, 112\)/);
+  const marqueeMs = Number.parseInt(motion.duration, 10);
+  assert.ok(marqueeMs >= 1500 && marqueeMs <= 4500, 'marquee duration must be 1.5–4.5s');
+  quotaNow = quota(80, 70);
+  await sync();
+  assert.equal(await evalPage(`document.querySelector('#hj-big').textContent`), '65.0%');
+  await sleep(1100);
+  assert.equal(await evalPage(`document.querySelector('#hj-big').textContent`), '70.0%');
+  quotaNow = quota(80, 65);
+  await sync();
+  await sleep(1100);
+  assert.equal(await evalPage(`document.querySelector('#hj-big').textContent`), '65.0%');
 
   // Host DOM removal must self-heal.
   await evalPage(`document.getElementById('__hajimi_floating_widget__').remove(); true`);

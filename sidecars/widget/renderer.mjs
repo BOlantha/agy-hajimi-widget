@@ -65,7 +65,7 @@ export function buildInjectScript({
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
       }
       #\${ROOT_ID}.snapping {
-        transition: right 0.28s cubic-bezier(.22,1.25,.36,1), bottom 0.28s cubic-bezier(.22,1.25,.36,1);
+        transition: right 0.16s ease, bottom 0.16s ease;
       }
       #\${ROOT_ID}.flipped {
         align-items: flex-start;
@@ -77,7 +77,7 @@ export function buildInjectScript({
         z-index: 2;
         pointer-events: none;
         visibility: hidden;
-        transition: visibility 0s linear 0.28s;
+        transition: visibility 0s linear 0.5s;
       }
       #\${ROOT_ID}.flipped .hj-thought-wrap {
         right: auto;
@@ -92,12 +92,7 @@ export function buildInjectScript({
       #\${ROOT_ID} .hj-thought-wrap.open {
         pointer-events: auto;
         visibility: visible;
-        transform: translate3d(0, 0, 0) scale(1);
-        transition: transform 0.3s cubic-bezier(.22, 1.35, .36, 1), visibility 0s linear 0s;
-      }
-      #\${ROOT_ID}.pressing .hj-thought-wrap.open {
-        transform: translate3d(0, 18px, 0) scale(0.97, 0.94);
-        transition: transform 0.1s ease-out, visibility 0s linear 0s;
+        transition: visibility 0s linear 0s;
       }
       #\${ROOT_ID} .hj-oval {
         width: 258px;
@@ -115,22 +110,26 @@ export function buildInjectScript({
         justify-content: center;
         text-align: center;
         font-variant-numeric: tabular-nums;
-        transform: translate3d(12px, 12px, 0) scale(0.6);
+        transform: scale(0.7);
         opacity: 0;
-        transform-origin: bottom right;
+        transform-origin: 50% 50%;
         contain: layout style;
         will-change: transform, opacity;
         backface-visibility: hidden;
-        transition: transform 0.16s cubic-bezier(.4,0,1,1) 0s, opacity 0.14s ease 0s;
-      }
-      #\${ROOT_ID}.flipped .hj-oval {
-        transform: translate3d(-16px, 16px, 0) scale(0.45);
-        transform-origin: bottom left;
+        transition: transform 0.2s ease 0.1s, opacity 0.2s ease 0.1s;
       }
       #\${ROOT_ID} .hj-thought-wrap.open .hj-oval {
-        transform: translate3d(0, 0, 0) scale(1);
+        transform: scale(1);
         opacity: 1;
-        transition: transform 0.34s cubic-bezier(.22,1.22,.36,1) 0.19s, opacity 0.22s ease 0.19s;
+        transition: transform 0.2s ease 0.26s, opacity 0.2s ease 0.26s;
+      }
+      #\${ROOT_ID} .hj-oval > div {
+        opacity: 0;
+        transition: opacity 0.16s ease 0s;
+      }
+      #\${ROOT_ID} .hj-thought-wrap.open .hj-oval > div {
+        opacity: 1;
+        transition: opacity 0.16s ease 0.36s;
       }
       #\${ROOT_ID} .hj-dot1 {
         position: absolute;
@@ -142,15 +141,15 @@ export function buildInjectScript({
         border: 4px solid #24305e;
         border-radius: 50%;
         box-shadow: 0 4px 10px rgba(0,0,0,0.28);
-        transform: translate3d(0, 0, 0) scale(0);
+        transform: scale(0.7);
         opacity: 0;
         will-change: transform, opacity;
-        transition: transform 0.14s ease 0.06s, opacity 0.12s ease 0.06s;
+        transition: transform 0.2s ease 0.2s, opacity 0.2s ease 0.2s;
       }
       #\${ROOT_ID} .hj-thought-wrap.open .hj-dot1 {
-        transform: translate3d(0, 0, 0) scale(1);
+        transform: scale(1);
         opacity: 1;
-        transition: transform 0.26s cubic-bezier(.22,1.28,.36,1) 0.095s, opacity 0.16s ease 0.095s;
+        transition: transform 0.2s ease 0.13s, opacity 0.2s ease 0.13s;
       }
       #\${ROOT_ID} .hj-dot2 {
         position: absolute;
@@ -162,15 +161,15 @@ export function buildInjectScript({
         border: 3px solid #24305e;
         border-radius: 50%;
         box-shadow: 0 3px 8px rgba(0,0,0,0.25);
-        transform: translate3d(0, 0, 0) scale(0);
+        transform: scale(0.7);
         opacity: 0;
         will-change: transform, opacity;
-        transition: transform 0.12s ease 0.12s, opacity 0.12s ease 0.12s;
+        transition: transform 0.2s ease 0.3s, opacity 0.2s ease 0.3s;
       }
       #\${ROOT_ID} .hj-thought-wrap.open .hj-dot2 {
-        transform: translate3d(0, 0, 0) scale(1);
+        transform: scale(1);
         opacity: 1;
-        transition: transform 0.22s cubic-bezier(.22,1.28,.36,1) 0s, opacity 0.14s ease 0s;
+        transition: transform 0.2s ease 0s, opacity 0.2s ease 0s;
       }
       #\${ROOT_ID}.flipped .hj-dot1 { left: auto; right: calc(var(--hj-img-w) * 0.367); }
       #\${ROOT_ID}.flipped .hj-dot2 { left: auto; right: calc(var(--hj-img-w) * 0.571); }
@@ -178,31 +177,32 @@ export function buildInjectScript({
       #\${ROOT_ID} .hj-title {
         font-size: 19px;
         font-weight: 700;
-        color: #5266a6;
+        color: #536ba9;
         letter-spacing: 0.3px;
         line-height: 1.2;
       }
       #\${ROOT_ID} .hj-big {
         font-size: 44px;
-        font-weight: 900;
-        background: linear-gradient(105deg, #273a7e 0%, #3d54a6 24%, #7b90e2 50%, #3d54a6 76%, #273a7e 100%);
-        background-size: 200% 100%;
+        font-weight: 800;
+        background-image: linear-gradient(90deg, rgb(32, 49, 112), rgb(52, 76, 146), rgb(74, 102, 180), rgb(100, 126, 210), rgb(130, 132, 224), rgb(130, 132, 224), rgb(100, 126, 210), rgb(74, 102, 180), rgb(52, 76, 146), rgb(32, 49, 112));
+        background-size: 200% auto;
         -webkit-background-clip: text;
         background-clip: text;
         color: transparent;
-        animation: hj-shimmer 7.5s linear infinite;
-        letter-spacing: -1px;
+        -webkit-text-fill-color: transparent;
+        text-shadow: none;
+        animation: hj-shimmer 2.8s linear infinite;
         line-height: 1.06;
         margin: 4px 0 5px;
       }
       @keyframes hj-shimmer {
-        0% { background-position: 200% 0; }
-        100% { background-position: 0% 0; }
+        0% { background-position: 0% 0; }
+        100% { background-position: 200% 0; }
       }
       #\${ROOT_ID} .hj-sub {
         font-size: 15px;
         font-weight: 400;
-        color: #94a2c6;
+        color: #9fb0d9;
         margin-bottom: 6px;
         letter-spacing: 0.2px;
       }
@@ -288,11 +288,11 @@ export function buildInjectScript({
         font-size: 13px;
         opacity: 0;
         visibility: hidden;
-        transform: translate3d(0, 14px, 0) scale(0.92);
+        transform: scale(0.96) translateY(10px);
         transform-origin: bottom right;
         will-change: transform, opacity;
         backface-visibility: hidden;
-        transition: transform 0.22s cubic-bezier(.22,1.2,.36,1), opacity 0.16s ease, visibility 0s linear 0.22s;
+        transition: transform 0.22s cubic-bezier(.34,1.3,.6,1), opacity 0.22s ease, visibility 0s linear 0.22s;
       }
       #\${ROOT_ID}.flipped .hj-menu { right: auto; left: 0; transform-origin: bottom left; }
       #\${ROOT_ID}.top-half .hj-menu { transform-origin: top right; }
@@ -301,8 +301,8 @@ export function buildInjectScript({
         pointer-events: auto;
         opacity: 1;
         visibility: visible;
-        transform: translate3d(0, 0, 0) scale(1);
-        transition: transform 0.26s cubic-bezier(.22,1.22,.36,1), opacity 0.18s ease, visibility 0s linear 0s;
+        transform: scale(1) translateY(0);
+        transition: transform 0.22s cubic-bezier(.34,1.3,.6,1), opacity 0.22s ease, visibility 0s linear 0s;
       }
       #\${ROOT_ID} .hj-row {
         display: flex;
@@ -391,11 +391,9 @@ export function buildInjectScript({
         display: flex;
         align-items: flex-end;
         justify-content: center;
+        transition: transform 0.3s ease;
       }
       #\${ROOT_ID} .hj-stage:active { cursor: grabbing; }
-      #\${ROOT_ID} .hj-stage:hover .hj-img {
-        filter: drop-shadow(0 10px 20px rgba(129, 140, 248, 0.45));
-      }
       #\${ROOT_ID} .hj-img {
         width: 196px;
         height: auto;
@@ -404,60 +402,12 @@ export function buildInjectScript({
         transform-origin: bottom center;
         will-change: transform;
         backface-visibility: hidden;
-        transform: translate3d(0, 0, 0);
-        transition: width 0.2s ease, opacity 0.2s ease;
+        transform: scaleY(1) scaleX(1);
+        transition: transform 0.22s cubic-bezier(.34,1.56,.64,1), width 0.2s ease, opacity 0.2s ease;
         display: block;
-      }
-      #\${ROOT_ID} .hj-img.squished {
-        animation: hj-squish-in 0.18s cubic-bezier(.22,1,.36,1) forwards;
-      }
-      #\${ROOT_ID}.working .hj-img {
-        animation: hj-work 0.72s ease-in-out infinite;
       }
       #\${ROOT_ID}.flipped .hj-stage {
         transform: scaleX(-1);
-      }
-      #\${ROOT_ID} .hj-img.boing {
-        animation: hj-boing 0.38s cubic-bezier(.25,1,.5,1);
-      }
-      #\${ROOT_ID} .hj-pop {
-        position: absolute;
-        pointer-events: none;
-        font-size: 14px;
-        font-weight: 800;
-        color: #c084fc;
-        text-shadow: 0 2px 8px rgba(192, 132, 252, 0.7);
-        animation: hj-rise 0.8s ease-out forwards;
-      }
-      @keyframes hj-breathe {
-        0%, 100% { transform: translateY(0) scale(1, 1) rotate(0deg); }
-        30% { transform: translateY(-6px) scale(0.985, 1.025) rotate(-1.4deg); }
-        70% { transform: translateY(-4px) scale(1.015, 0.985) rotate(1.4deg); }
-      }
-      @keyframes hj-work {
-        0%, 100% { transform: translateY(0) scale(1, 1) rotate(0deg); }
-        25% { transform: translateY(-9px) scale(0.96, 1.05) rotate(-2.5deg); }
-        50% { transform: translateY(1px) scale(1.05, 0.95) rotate(0deg); }
-        75% { transform: translateY(-7px) scale(0.97, 1.04) rotate(2.5deg); }
-      }
-      @keyframes hj-squish-in {
-        0% { transform: scale(1, 1) translateY(0); }
-        65% { transform: scale(1.06, 0.93) translateY(3px); }
-        100% { transform: scale(1.045, 0.945) translateY(2px); }
-      }
-      @keyframes hj-boing {
-        0% { transform: scale(1.045, 0.945) translateY(2px); }
-        40% { transform: scale(0.98, 1.025) translateY(-1.5px); }
-        72% { transform: scale(1.01, 0.992) translateY(0.5px); }
-        100% { transform: scale(1, 1) translateY(0); }
-      }
-      @keyframes hj-bubble-float {
-        0%, 100% { transform: translateY(0); }
-        50% { transform: translateY(-5px); }
-      }
-      @keyframes hj-rise {
-        0% { opacity: 1; transform: translateY(0) scale(0.9); }
-        100% { opacity: 0; transform: translateY(-42px) scale(1.2); }
       }
       #\${ROOT_ID} .hj-bubble-custom {
         display: none;
@@ -1351,7 +1301,6 @@ export function buildInjectScript({
           writeLocal(WAIT_SEEN_KEY, JSON.stringify(seenIds.slice(0, 64)));
           if (state.waitSound) {
             playTaskEnd(state.waitSoundKey || 'a', state.waitVolume ?? state.doneVolume);
-            pop('⏳');
           }
         }
         if (isNew && state.waitBubbleOn && state.bubbleOn) {
@@ -1417,12 +1366,6 @@ export function buildInjectScript({
         if (state.turnBubbleOn) flashBubble(result.ttlMs);
       }
       playTaskEnd();
-      pop('✨ 完成');
-      bigEl.animate([
-        { transform: 'scale(1)' },
-        { transform: 'scale(1.08)' },
-        { transform: 'scale(1)' }
-      ], { duration: 280, easing: 'ease-out' });
       readTelemetry();
       return true;
     }
@@ -1478,22 +1421,14 @@ export function buildInjectScript({
       sSbw.value = String(state.scrollbarWidth ?? 17);
       sHideB.checked = Boolean(state.hideBurger);
     }
-    function pop(text) {
-      img.classList.remove('boing');
-      void img.offsetWidth;
-      img.classList.add('boing');
-      const el = document.createElement('div');
-      el.className = 'hj-pop';
-      el.textContent = text;
-      el.style.left = (36 + Math.random() * 90) + 'px';
-      el.style.top = (16 + Math.random() * 28) + 'px';
-      stage.appendChild(el);
-      setTimeout(() => el.remove(), 820);
+    function randomMarqueeMs() {
+      return Math.round(1500 + Math.random() * 3000);
     }
     function flashBubble(ms = 4500) {
       if (!state.bubbleOn) return;
       menuEl.classList.remove('open');
       thought.classList.add('open');
+      bigEl.style.animationDuration = randomMarqueeMs() + 'ms';
       clearTimeout(autoHideTimer);
       if (ms > 0 && !pinnedOpen) {
         autoHideTimer = setTimeout(() => {
@@ -1538,6 +1473,50 @@ export function buildInjectScript({
       flashBubble(6000);
     }
 
+    let bigAnimFrame = null;
+    let bigAnimTimer = null;
+    let bigShown = null;
+    function parsePctText(text) {
+      const match = /^(-?\\d+(?:\\.\\d+)?)%$/.exec(String(text || '').trim());
+      return match ? Number(match[1]) : null;
+    }
+    function setBigText(nextText, allowAnimate) {
+      const next = parsePctText(nextText);
+      const from = bigShown;
+      if (!allowAnimate || next === null || from === null || Math.abs(from - next) < 0.005) {
+        if (bigAnimTimer) clearTimeout(bigAnimTimer);
+        bigAnimTimer = null;
+        if (bigAnimFrame) cancelAnimationFrame(bigAnimFrame);
+        bigAnimFrame = null;
+        bigShown = next;
+        bigEl.textContent = nextText;
+        return;
+      }
+      if (bigAnimTimer) clearTimeout(bigAnimTimer);
+      bigAnimTimer = setTimeout(() => {
+        bigAnimTimer = null;
+        if (bigAnimFrame) cancelAnimationFrame(bigAnimFrame);
+        const startShown = bigShown === null ? from : bigShown;
+        const startedAt = performance.now();
+        const duration = 700;
+        const step = (ts) => {
+          const t = Math.min(1, (ts - startedAt) / duration);
+          const eased = 1 - Math.pow(1 - t, 3);
+          const value = startShown + (next - startShown) * eased;
+          bigShown = value;
+          bigEl.textContent = value.toFixed(1) + '%';
+          if (t < 1) {
+            bigAnimFrame = requestAnimationFrame(step);
+          } else {
+            bigAnimFrame = null;
+            bigShown = next;
+            bigEl.textContent = nextText;
+          }
+        };
+        bigAnimFrame = requestAnimationFrame(step);
+      }, 300);
+    }
+
     function readTelemetry() {
       try {
         const q = window.__hajimi_quota__ || { remainingPct: '--%', usedTodayPct: '--%', fiveHourPct: '--%', fiveHourResetMs: 0 };
@@ -1551,7 +1530,7 @@ export function buildInjectScript({
         if (view.inSummary && !summarySessionId) summarySessionId = activeSessionId || 'legacy';
         checkAlerts(q);
         titleEl.textContent = view.title;
-        bigEl.textContent = view.big;
+        setBigText(view.big, view.title === 'Gemini 周额度' && thought.classList.contains('open'));
         subEl.textContent = view.sub;
         tagEl.textContent = '5h';
         if (q.fiveHourResetMs) {
@@ -1590,7 +1569,6 @@ export function buildInjectScript({
       }
       if (displayedWait) dismissedWaitIds.add(displayedWait.id);
       playReleasePress();
-      pop('✨');
       if (!state.bubbleOn) return;
       setBubbleMode('quota');
       readTelemetry();
@@ -1616,11 +1594,6 @@ export function buildInjectScript({
       }
       setBubbleMode('quote', pickQuote());
       flashBubble(4500);
-      ovalEl.animate([
-        { transform: 'scale(1)' },
-        { transform: 'scale(1.05)' },
-        { transform: 'scale(1)' }
-      ], { duration: 180, easing: 'ease-out' });
     });
     ovalEl.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
@@ -1636,6 +1609,8 @@ export function buildInjectScript({
     });
 
     let dragging = false, moved = false, startX = 0, startY = 0, startRight = 0, startBottom = 0;
+    const SQUISH = 'scaleY(0.88) scaleX(1.05)';
+    let pressVisualStartedAt = 0;
     stage.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || e.target === burgerBtn) return;
       dragging = true;
@@ -1645,9 +1620,8 @@ export function buildInjectScript({
       startRight = state.right;
       startBottom = state.bottom;
       stage.setPointerCapture(e.pointerId);
-      img.classList.remove('boing');
-      img.classList.add('squished');
-      root.classList.add('pressing');
+      pressVisualStartedAt = performance.now();
+      img.style.transform = SQUISH;
       curPressA = playPress(0);
     });
     stage.addEventListener('pointermove', (e) => {
@@ -1655,7 +1629,7 @@ export function buildInjectScript({
       const dx = e.clientX - startX;
       const dy = e.clientY - startY;
       if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
-        if (!moved) { img.classList.remove('squished'); root.classList.remove('pressing'); }
+        if (!moved) img.style.transform = 'scaleY(1) scaleX(1)';
         moved = true;
       }
       if (!moved) return;
@@ -1681,8 +1655,14 @@ export function buildInjectScript({
     stage.addEventListener('pointerup', (e) => {
       if (!dragging) return;
       dragging = false;
-      img.classList.remove('squished');
-      root.classList.remove('pressing');
+      if (!moved && performance.now() - pressVisualStartedAt < 32) {
+        const previous = img.style.transition;
+        img.style.transition = 'none';
+        img.style.transform = SQUISH;
+        void img.offsetWidth;
+        img.style.transition = previous;
+      }
+      img.style.transform = 'scaleY(1) scaleX(1)';
       try { stage.releasePointerCapture(e.pointerId); } catch {}
       if (moved) {
         const curW = Math.max(120, Math.min(260, Number(state.width) || 196));
@@ -1700,7 +1680,7 @@ export function buildInjectScript({
           else if (sT > 0 && state.bottom >= maxBottom - sT) state.bottom = maxBottom;
           root.classList.add('snapping');
           applyPos();
-          setTimeout(() => root.classList.remove('snapping'), 320);
+          setTimeout(() => root.classList.remove('snapping'), 180);
         }
         save();
       } else {
@@ -1709,8 +1689,7 @@ export function buildInjectScript({
     });
     stage.addEventListener('pointercancel', () => {
       dragging = false;
-      img.classList.remove('squished');
-      root.classList.remove('pressing');
+      img.style.transform = 'scaleY(1) scaleX(1)';
     });
 
     let modalReturnFocus = null;
