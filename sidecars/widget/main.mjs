@@ -2,16 +2,74 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
+import {
+  buildWeeklyQuota,
+  extractLiveFiveHour,
+  formatPct,
+  getFiveHourFallback,
+} from './quota.mjs';
+import { createTurnMeter } from './turn-meter.mjs';
+import { TranscriptTurnTracker } from './transcripts.mjs';
+import { StorageMirror, defaultDataDir } from './storage.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const pngPath = path.resolve(__dirname, '../../assets/hajimi-chan.png');
+const rootDir = path.resolve(__dirname, '../..');
 const assetsDir = path.resolve(__dirname, '../../assets');
 const onceMode = process.argv.includes('--once');
+const TICK_MS = 800;
+const QUOTA_REFRESH_MS = 2000;
+const LS_TIMEOUT_MS = 1500;
+const CDP_TIMEOUT_MS = 8000;
+const WIDGET_PROTOCOL = 2;
+
+let pluginMetaCache = null;
+function readPluginMeta() {
+  if (pluginMetaCache) return pluginMetaCache;
+  try {
+    pluginMetaCache = JSON.parse(
+      fs.readFileSync(path.join(rootDir, 'plugin.json'), 'utf8')
+    );
+  } catch {
+    pluginMetaCache = {};
+  }
+  return pluginMetaCache;
+}
 
 function readAssetUri(filename, mime) {
   const p = path.join(assetsDir, filename);
   if (!fs.existsSync(p)) return '';
   return `data:${mime};base64,` + fs.readFileSync(p).toString('base64');
+}
+
+let assetsCache = null;
+function loadAssets() {
+  if (assetsCache) return assetsCache;
+  assetsCache = {
+    mascot: readAssetUri('hajimi-chan.png', 'image/png'),
+    pressPacks: {
+      duck: [
+        readAssetUri('Ya1.mp3', 'audio/mpeg'),
+        readAssetUri('Ya2.mp3', 'audio/mpeg'),
+      ],
+      d1: [
+        readAssetUri('D1.mp3', 'audio/mpeg'),
+        readAssetUri('D2.mp3', 'audio/mpeg'),
+      ],
+    },
+    doneSounds: {
+      cost: readAssetUri('cost-default.wav', 'audio/wav'),
+      exp: readAssetUri('minecraft-exp-orb.wav', 'audio/wav'),
+      a: readAssetUri('task-end-a.wav', 'audio/wav'),
+    },
+  };
+  return assetsCache;
+}
+
+function safeInlineJson(value) {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
 }
 
 function getCdpPort() {
@@ -33,182 +91,170 @@ function getCdpPort() {
   return 0;
 }
 
-let latestTranscriptMtime = 0;
-let pendingFinalAt = 0;
-let lastNotifiedAt = 0;
-function checkTranscriptTurnDone() {
+/**
+ * The Antigravity app UI is served from the same loopback port as
+ * ANTIGRAVITY_LS_ADDRESS (verified live: localhost:2571 vs page
+ * http://127.0.0.1:2571). Derive an explicit origin allowlist from that
+ * trusted launch environment instead of trusting a page title or URL pathname.
+ */
+export function originsFromLsAddress(rawAddress) {
+  let value = String(rawAddress || '').trim();
+  if (!value) return [];
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) value = 'http://' + value;
+  let parsed;
   try {
-    const brainDir = path.join(os.homedir(), '.gemini', 'antigravity', 'brain');
-    if (!fs.existsSync(brainDir)) return false;
-    let maxMtime = 0;
-    let maxPath = '';
-    for (const d of fs.readdirSync(brainDir, { withFileTypes: true })) {
-      if (!d.isDirectory()) continue;
-      const logPath = path.join(brainDir, d.name, '.system_generated', 'logs', 'transcript.jsonl');
-      try {
-        const st = fs.statSync(logPath);
-        // Skip tiny single-turn subagent transcripts (e.g. image-generator)
-        if (st.size < 3000) continue;
-        if (st.mtimeMs > maxMtime) {
-          maxMtime = st.mtimeMs;
-          maxPath = logPath;
-        }
-      } catch {}
-    }
-    if (latestTranscriptMtime === 0) {
-      latestTranscriptMtime = maxMtime;
-      return false;
-    }
-    if (maxMtime > latestTranscriptMtime && maxPath) {
-      latestTranscriptMtime = maxMtime;
-      const st = fs.statSync(maxPath);
-      const readSize = Math.min(st.size, 4096);
-      const fd = fs.openSync(maxPath, 'r');
-      const buf = Buffer.alloc(readSize);
-      fs.readSync(fd, buf, 0, readSize, Math.max(0, st.size - readSize));
-      fs.closeSync(fd);
-      const lines = buf.toString('utf8').trim().split(/\r?\n/);
-      const tail = lines[lines.length - 1] || '';
-      try {
-        const obj = JSON.parse(tail);
-        const isFinalReply = obj && obj.type === 'PLANNER_RESPONSE' && (!Array.isArray(obj.tool_calls) || obj.tool_calls.length === 0);
-        pendingFinalAt = isFinalReply ? Date.now() : 0;
-      } catch {
-        pendingFinalAt = 0;
-      }
-      return false;
-    }
-    // Fire strictly after 1.5s of complete silence, with 8s cooldown
-    if (pendingFinalAt > 0 && (Date.now() - pendingFinalAt) >= 1500) {
-      pendingFinalAt = 0;
-      if (Date.now() - lastNotifiedAt < 8000) return false;
-      lastNotifiedAt = Date.now();
-      return true;
-    }
-  } catch {}
-  return false;
+    parsed = new URL(value);
+  } catch {
+    return [];
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return [];
+  const hostname = parsed.hostname.toLowerCase();
+  const loopback = ['localhost', '127.0.0.1', '[::1]', '::1'];
+  if (!loopback.includes(hostname)) return [];
+  const port = parsed.port || (parsed.protocol === 'https:' ? '443' : '80');
+  return [
+    parsed.protocol + '//127.0.0.1:' + port,
+    parsed.protocol + '//localhost:' + port,
+    parsed.protocol + '//[::1]:' + port,
+  ];
 }
 
-function getLocalTodayStats() {
+function normalizeAllowedOrigins(list) {
+  const out = new Set();
+  if (!Array.isArray(list)) return [];
+  for (const item of list) {
+    try {
+      const url = new URL(String(item));
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') continue;
+      out.add(url.origin);
+    } catch {}
+  }
+  return [...out];
+}
+
+function allowedOriginsPath() {
+  return path.join(defaultDataDir(), 'allowed-origins.json');
+}
+
+function loadAllowedOriginsFromDisk() {
   try {
-    const brainDir = path.join(os.homedir(), '.gemini', 'antigravity', 'brain');
-    if (!fs.existsSync(brainDir)) return { sessionsToday: 0, totalSessions: 0 };
-    const entries = fs.readdirSync(brainDir, { withFileTypes: true }).filter(d => d.isDirectory());
-    const startOfDay = new Date();
-    startOfDay.setHours(0, 0, 0, 0);
-    const cutoff = startOfDay.getTime();
-    let today = 0;
-    for (const d of entries) {
-      try {
-        const st = fs.statSync(path.join(brainDir, d.name));
-        if (st.mtimeMs >= cutoff) today++;
-      } catch {}
-    }
-    return { sessionsToday: today, totalSessions: entries.length };
+    const parsed = JSON.parse(fs.readFileSync(allowedOriginsPath(), 'utf8'));
+    return normalizeAllowedOrigins(parsed?.origins);
   } catch {
-    return { sessionsToday: 0, totalSessions: 0 };
+    return [];
   }
 }
 
-async function getQuotaInfo() {
+function saveAllowedOriginsToDisk(origins) {
+  try {
+    const file = allowedOriginsPath();
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(
+      file,
+      JSON.stringify({ version: 1, origins: normalizeAllowedOrigins(origins) }, null, 2),
+      { encoding: 'utf8', mode: 0o600 }
+    );
+  } catch {}
+}
+
+export async function getQuotaInfo(options = {}) {
+  const nowMs = Number.isFinite(options.nowMs) ? options.nowMs : Date.now();
+  const env = options.env || process.env;
+  const fetchImpl = options.fetchImpl || fetch;
   const out = {
     remainingPct: '--%',
     remainingRaw: null,
-    usedTodayPct: '0.0%',
+    usedTodayPct: '--%',
     usedTodayRaw: 0,
     fiveHourPct: '--%',
     fiveHourRaw: null,
     fiveHourResetMs: 0,
-    daily7: []
+    daily7: [],
   };
-  try {
-    const qFile = path.join(os.homedir(), '.gemini', 'antigravity', 'plugin_data', 'agy-max', 'quota-samples.json');
-    if (fs.existsSync(qFile)) {
-      const arr = JSON.parse(fs.readFileSync(qFile, 'utf8'));
-      const rec = Array.isArray(arr)
-        ? arr.filter(x => x && /gemini-weekly$/i.test(String(x.id || ''))).sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0))[0]
-        : null;
-      const cps = Array.isArray(rec?.checkpoints) ? rec.checkpoints : [];
-      const last = cps[cps.length - 1];
-      if (last && typeof last.fraction === 'number') {
-        const startOfDay = new Date();
-        startOfDay.setHours(0, 0, 0, 0);
-        const dayMs = startOfDay.getTime();
-        let base = cps.find(c => (c.atMs || 0) >= dayMs) || cps[0];
-        for (let i = cps.length - 1; i >= 0; i--) {
-          if ((cps[i].atMs || 0) < dayMs) { base = cps[i]; break; }
-        }
-        const usedToday = Math.max(0, ((base?.fraction ?? last.fraction) - last.fraction) * 100);
-        out.remainingRaw = last.fraction * 100;
-        out.remainingPct = out.remainingRaw.toFixed(1) + '%';
-        out.usedTodayRaw = usedToday;
-        out.usedTodayPct = usedToday.toFixed(1) + '%';
 
-        // Compute last 7 days consumption from checkpoints
-        const days = [];
-        for (let d = 6; d >= 0; d--) {
-          const dt = new Date(dayMs - d * 86400000);
-          const dStart = dt.getTime();
-          const dEnd = dStart + 86400000;
-          const label = `${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
-          const inDay = cps.filter(c => (c.atMs || 0) >= dStart && (c.atMs || 0) < dEnd && typeof c.fraction === 'number');
-          let spent = 0;
-          if (inDay.length > 0) {
-            let prev = inDay[0];
-            for (let i = cps.length - 1; i >= 0; i--) {
-              if ((cps[i].atMs || 0) < dStart && typeof cps[i].fraction === 'number') { prev = cps[i]; break; }
-            }
-            for (const c of inDay) {
-              const diff = (prev.fraction - c.fraction) * 100;
-              if (diff > 0 && diff < 80) spent += diff;
-              prev = c;
-            }
-          }
-          days.push({ label, spent: Number(spent.toFixed(1)) });
-        }
-        out.daily7 = days;
-      }
-      const rec5h = Array.isArray(arr)
-        ? arr.filter(x => x && /gemini-5h$/i.test(String(x.id || ''))).sort((a, b) => (b.lastAt || 0) - (a.lastAt || 0))[0]
-        : null;
-      const last5h = rec5h?.checkpoints?.[rec5h.checkpoints.length - 1];
-      if (last5h && typeof last5h.fraction === 'number') {
-        out.fiveHourRaw = last5h.fraction * 100;
-        out.fiveHourPct = out.fiveHourRaw.toFixed(1) + '%';
-        if (rec5h.resetTimeMs) out.fiveHourResetMs = Number(rec5h.resetTimeMs);
-      }
-    }
-  } catch {}
   try {
-    const addr = process.env.ANTIGRAVITY_LS_ADDRESS || 'localhost:5387';
-    const headers = { 'Content-Type': 'application/json' };
-    if (process.env.ANTIGRAVITY_CSRF_TOKEN) {
-      headers['x-codeium-csrf-token'] = process.env.ANTIGRAVITY_CSRF_TOKEN;
-    }
-    const res = await fetch(`http://${addr}/exa.language_server_pb.LanguageServerService/GetUserStatus`, {
-      method: 'POST',
-      headers,
-      body: '{}'
-    });
-    const data = await res.json();
-    const configs = data?.userStatus?.cascadeModelConfigData?.clientModelConfigs || [];
-    const withQuota = configs.find(c => c?.quotaInfo && typeof c.quotaInfo.remainingFraction === 'number');
-    if (withQuota) {
-      out.fiveHourRaw = withQuota.quotaInfo.remainingFraction * 100;
-      out.fiveHourPct = out.fiveHourRaw.toFixed(1) + '%';
-      if (withQuota.quotaInfo.resetTime) {
-        const ts = Date.parse(withQuota.quotaInfo.resetTime);
-        if (Number.isFinite(ts)) out.fiveHourResetMs = ts;
+    const qFile =
+      options.samplesPath ||
+      path.join(
+        os.homedir(),
+        '.gemini',
+        'antigravity',
+        'plugin_data',
+        'agy-max',
+        'quota-samples.json'
+      );
+    if (fs.existsSync(qFile)) {
+      const records = JSON.parse(fs.readFileSync(qFile, 'utf8'));
+      const weekly = buildWeeklyQuota(records, nowMs);
+      if (weekly) {
+        out.remainingRaw = weekly.remainingRaw;
+        out.remainingPct = weekly.remainingPct;
+        out.usedTodayRaw = weekly.usedTodayRaw;
+        out.usedTodayPct = weekly.usedTodayPct;
+        out.daily7 = weekly.daily7;
+      }
+      const cached = getFiveHourFallback(records, nowMs);
+      if (cached) {
+        out.fiveHourRaw = cached.fiveHourRaw;
+        out.fiveHourPct = cached.fiveHourPct;
+        out.fiveHourResetMs = cached.fiveHourResetMs;
       }
     }
   } catch {}
+
+  try {
+    const addr = env.ANTIGRAVITY_LS_ADDRESS || 'localhost:5387';
+    const headers = { 'Content-Type': 'application/json' };
+    if (env.ANTIGRAVITY_CSRF_TOKEN) {
+      headers['x-codeium-csrf-token'] = env.ANTIGRAVITY_CSRF_TOKEN;
+    }
+    const signal =
+      typeof AbortSignal !== 'undefined' &&
+      typeof AbortSignal.timeout === 'function'
+        ? AbortSignal.timeout(LS_TIMEOUT_MS)
+        : undefined;
+    const res = await fetchImpl(
+      `http://${addr}/exa.language_server_pb.LanguageServerService/GetUserStatus`,
+      { method: 'POST', headers, body: '{}', signal }
+    );
+    if (res && res.ok === false) throw new Error('LS HTTP ' + res.status);
+    const data = await res.json();
+    const live = extractLiveFiveHour(data, nowMs);
+    if (live) {
+      out.fiveHourRaw = live.fiveHourRaw;
+      out.fiveHourPct = live.fiveHourPct;
+      out.fiveHourResetMs = live.fiveHourResetMs;
+    }
+  } catch {}
+  out.fiveHourPct = formatPct(out.fiveHourRaw);
   return out;
 }
 
-function buildInjectScript(assets, localStats, quota) {
+export function buildInjectScript({
+  assets,
+  quota,
+  bootstrap = null,
+  version = '',
+  force = false,
+}) {
+  const payload = {
+    assets,
+    quota,
+    bootstrap,
+    version,
+    force: Boolean(force),
+    protocol: WIDGET_PROTOCOL,
+  };
   return `(() => {
+    const APP = ${safeInlineJson(payload)};
     const ROOT_ID = '__hajimi_floating_widget__';
-    const prev = document.getElementById(ROOT_ID);
+    const existingRoot = document.getElementById(ROOT_ID);
+    if (!APP.force && existingRoot &&
+        typeof window.__hajimi_widget_update__ === 'function' &&
+        Number(window.__hajimi_widget_protocol__) === Number(APP.protocol)) return 'ALREADY_INJECTED';
+    try { if (typeof window.__hajimi_teardown__ === 'function') window.__hajimi_teardown__(); } catch {}
+    window.__hajimi_widget_protocol__ = APP.protocol;
+    const prev = existingRoot;
     if (prev) prev.remove();
 
     const styleId = '__hajimi_floating_style__';
@@ -216,11 +262,20 @@ function buildInjectScript(assets, localStats, quota) {
     if (prevStyle) prevStyle.remove();
 
     if (window.__hajimi_telemetry_timer__) clearInterval(window.__hajimi_telemetry_timer__);
+    if (window.__hajimi_keydown__) window.removeEventListener('keydown', window.__hajimi_keydown__);
+    if (window.__hajimi_doc_pointerdown__) document.removeEventListener('pointerdown', window.__hajimi_doc_pointerdown__);
+    if (window.__hajimi_resize__) window.removeEventListener('resize', window.__hajimi_resize__);
+
+    const createTurnMeter = ${createTurnMeter.toString()};
+    const ASSETS = APP.assets;
+    const BOOTSTRAP = APP.bootstrap;
 
     const style = document.createElement('style');
     style.id = styleId;
     style.textContent = \`
       #\${ROOT_ID} {
+        --hj-img-w: 196px;
+        --hj-img-h: 219px;
         position: fixed;
         right: 14px;
         bottom: 0;
@@ -240,8 +295,8 @@ function buildInjectScript(assets, localStats, quota) {
       }
       #\${ROOT_ID} .hj-thought-wrap {
         position: absolute;
-        bottom: 194px;
-        right: 78px;
+        bottom: calc(var(--hj-img-h) - 25px);
+        right: calc(var(--hj-img-w) * 0.398);
         z-index: 2;
         pointer-events: none;
         visibility: hidden;
@@ -249,11 +304,11 @@ function buildInjectScript(assets, localStats, quota) {
       }
       #\${ROOT_ID}.flipped .hj-thought-wrap {
         right: auto;
-        left: 78px;
+        left: calc(var(--hj-img-w) * 0.398);
       }
       #\${ROOT_ID}.top-half .hj-thought-wrap {
         bottom: auto;
-        top: 196px;
+        top: calc(var(--hj-img-h) - 24px);
       }
       #\${ROOT_ID}.top-half .hj-dot1 { bottom: auto; top: -24px; }
       #\${ROOT_ID}.top-half .hj-dot2 { bottom: auto; top: -46px; }
@@ -303,7 +358,7 @@ function buildInjectScript(assets, localStats, quota) {
       #\${ROOT_ID} .hj-dot1 {
         position: absolute;
         bottom: -24px;
-        left: 72px;
+        left: calc(var(--hj-img-w) * 0.367);
         width: 26px;
         height: 16px;
         background: #ffffff;
@@ -323,7 +378,7 @@ function buildInjectScript(assets, localStats, quota) {
       #\${ROOT_ID} .hj-dot2 {
         position: absolute;
         bottom: -46px;
-        left: 112px;
+        left: calc(var(--hj-img-w) * 0.571);
         width: 14px;
         height: 9px;
         background: #ffffff;
@@ -340,8 +395,8 @@ function buildInjectScript(assets, localStats, quota) {
         opacity: 1;
         transition: transform 0.22s cubic-bezier(.22,1.28,.36,1) 0s, opacity 0.14s ease 0s;
       }
-      #\${ROOT_ID}.flipped .hj-dot1 { left: auto; right: 72px; }
-      #\${ROOT_ID}.flipped .hj-dot2 { left: auto; right: 112px; }
+      #\${ROOT_ID}.flipped .hj-dot1 { left: auto; right: calc(var(--hj-img-w) * 0.367); }
+      #\${ROOT_ID}.flipped .hj-dot2 { left: auto; right: calc(var(--hj-img-w) * 0.571); }
 
       #\${ROOT_ID} .hj-title {
         font-size: 19px;
@@ -622,10 +677,6 @@ function buildInjectScript(assets, localStats, quota) {
       @keyframes hj-bubble-float {
         0%, 100% { transform: translateY(0); }
         50% { transform: translateY(-5px); }
-      }
-      @keyframes hj-shimmer {
-        0%, 62% { background-position: 100% 0; }
-        100% { background-position: -100% 0; }
       }
       @keyframes hj-rise {
         0% { opacity: 1; transform: translateY(0) scale(0.9); }
@@ -951,7 +1002,7 @@ function buildInjectScript(assets, localStats, quota) {
           <button class="hj-nbtn ghost" id="hj-s-res-panel" style="flex:1;">管理</button>
         </div>
         <button class="hj-banner" id="hj-s-ledger">- = 哈基米记账 = -</button>
-        <div class="hj-ver">v1.1.0</div>
+        <div class="hj-ver">v${version || '1.2.1'}</div>
       </div>
       <div class="hj-stage" id="hj-stage" title="左键互动 / 右键或点☰打开设置 / 拖动磁吸 / Alt+H 隐藏">
         <button class="hj-burger" id="hj-burger" title="设置">☰</button>
@@ -960,7 +1011,6 @@ function buildInjectScript(assets, localStats, quota) {
     \`;
     document.body.appendChild(root);
 
-    const ASSETS = ${JSON.stringify(assets)};
     const img = root.querySelector('#hj-img');
     const thought = root.querySelector('#hj-thought');
     const stage = root.querySelector('#hj-stage');
@@ -988,6 +1038,11 @@ function buildInjectScript(assets, localStats, quota) {
     const STORE_KEY = 'hajimi_floating_state_v2';
     const REC_KEY = 'hajimi_turn_records_v1';
     const RES_KEY = 'hajimi_custom_res_v1';
+    const REV_KEY = 'hajimi_storage_rev_v1';
+    const NOTIFY_KEY = 'hajimi_last_notify_v1';
+    const NOTIFY_LEGACY_KEY = 'hajimi_last_notify_legacy_v1';
+    const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
+    const MAX_RESOURCE_CHARS = 40 * 1024 * 1024;
     const defQuotes = [
       '哈基米正在认真盯着你的额度～',
       '再写一行代码就休息一下吧 ✨',
@@ -1012,32 +1067,180 @@ function buildInjectScript(assets, localStats, quota) {
       activeRoleId: 'default', activeGifId: 'petpet',
       alertWeeklyLow: 20, alertTodayHigh: 30, alertOn: true
     };
-    const state = Object.assign({}, defState, JSON.parse(localStorage.getItem(STORE_KEY) || '{}'));
-    if (!Array.isArray(state.quotes) || state.quotes.length === 0) state.quotes = defQuotes.slice();
-
-    function loadRes() {
-      try {
-        const r = JSON.parse(localStorage.getItem(RES_KEY) || '{}');
-        return {
-          roles: Array.isArray(r.roles) ? r.roles : [],
-          gifs: Array.isArray(r.gifs) ? r.gifs : []
+    function readLocal(key) {
+      try { return localStorage.getItem(key); } catch { return null; }
+    }
+    function writeLocal(key, value) {
+      try { localStorage.setItem(key, value); return true; } catch { return false; }
+    }
+    function removeLocal(key) {
+      try { localStorage.removeItem(key); } catch {}
+    }
+    function parseJson(text, fallback) {
+      try { return JSON.parse(text); } catch { return fallback; }
+    }
+    function clampNumber(value, min, max, fallback) {
+      const n = Number(value);
+      return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+    }
+    function sanitizeState(raw) {
+      const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+      const s = Object.assign({}, defState, src);
+      s.right = clampNumber(s.right, 0, 20000, 14);
+      s.bottom = clampNumber(s.bottom, 0, 20000, 0);
+      s.width = clampNumber(s.width, 120, 260, 196);
+      s.volume = clampNumber(s.volume, 0, 100, 75);
+      s.doneVolume = clampNumber(s.doneVolume, 0, 100, s.volume);
+      s.turnAutoCloseSec = clampNumber(s.turnAutoCloseSec, 0, 3600, 4.5);
+      s.scrollbarWidth = clampNumber(s.scrollbarWidth, 0, 60, 17);
+      s.snapLeft = clampNumber(s.snapLeft, 0, 300, 36);
+      s.snapRight = clampNumber(s.snapRight, 0, 300, 36);
+      s.snapBottom = clampNumber(s.snapBottom, 0, 300, 160);
+      s.snapTop = clampNumber(s.snapTop, 0, 300, 0);
+      s.alertWeeklyLow = clampNumber(s.alertWeeklyLow, 0, 100, 20);
+      s.alertTodayHigh = clampNumber(s.alertTodayHigh, 0, 100, 30);
+      s.pressPack = src.pressPack === 'd1' ? 'd1' : 'duck';
+      s.doneSoundKey = ['cost', 'exp', 'a'].includes(src.doneSoundKey) ? src.doneSoundKey : 'cost';
+      [
+        'duckSound', 'doneSound', 'turnBubbleOn', 'bubbleOn', 'avoidScrollbar',
+        'snapOn', 'flipOn', 'hideBurger', 'hidden', 'alertOn'
+      ].forEach((key) => { s[key] = Boolean(s[key]); });
+      s.activeRoleId = typeof src.activeRoleId === 'string' && src.activeRoleId ? src.activeRoleId.slice(0, 100) : 'default';
+      s.activeGifId = typeof src.activeGifId === 'string' && src.activeGifId ? src.activeGifId.slice(0, 100) : 'petpet';
+      s.quotes = Array.isArray(src.quotes)
+        ? src.quotes.filter((q) => typeof q === 'string' && q.trim()).map((q) => q.trim().slice(0, 500))
+        : [];
+      if (!s.quotes.length) s.quotes = defQuotes.slice();
+      const out = {};
+      for (const key of Object.keys(defState)) out[key] = s[key];
+      return out;
+    }
+    function validImageUri(uri) {
+      return typeof uri === 'string' &&
+        uri.length <= MAX_RESOURCE_CHARS &&
+        /^data:image\\/(?:png|jpe?g|webp|gif);base64,[a-z0-9+/=\\s]+$/i.test(uri);
+    }
+    function sanitizeResources(raw) {
+      const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+      const out = { roles: [], gifs: [] };
+      let totalChars = 0;
+      for (const key of ['roles', 'gifs']) {
+        const arr = Array.isArray(src[key]) ? src[key] : [];
+        for (const item of arr) {
+          if (!item || typeof item !== 'object') continue;
+          const id = typeof item.id === 'string' ? item.id.slice(0, 100) : '';
+          const name = typeof item.name === 'string' ? item.name.trim().slice(0, 80) : '';
+          if (!id || !name || !validImageUri(item.uri)) continue;
+          if (out[key].some((x) => x.id === id)) continue;
+          if (totalChars + item.uri.length > MAX_RESOURCE_CHARS) continue;
+          totalChars += item.uri.length;
+          out[key].push({ id, name, uri: item.uri });
+          if (out[key].length >= 24) break;
+        }
+      }
+      return out;
+    }
+    function sanitizeRecords(raw) {
+      if (!Array.isArray(raw)) return [];
+      const out = [];
+      for (const item of raw) {
+        if (!item || typeof item !== 'object') continue;
+        const ts = Number(item.ts);
+        if (!Number.isFinite(ts)) continue;
+        const rec = {
+          ts,
+          spent5h: typeof item.spent5h === 'string' ? item.spent5h.slice(0, 40) : null,
+          remWeekly: typeof item.remWeekly === 'string' ? item.remWeekly.slice(0, 24) : '--%',
+          rem5h: typeof item.rem5h === 'string' ? item.rem5h.slice(0, 24) : '--%'
         };
-      } catch { return { roles: [], gifs: [] }; }
+        if (typeof item.spendKnown === 'boolean') rec.spendKnown = item.spendKnown;
+        out.push(rec);
+        if (out.length >= 200) break;
+      }
+      return out;
+    }
+
+    const boot = BOOTSTRAP && BOOTSTRAP.version === 1 &&
+      Number.isSafeInteger(Number(BOOTSTRAP.rev)) && Number(BOOTSTRAP.rev) >= 0
+      ? BOOTSTRAP : null;
+    let storageRev = 0;
+    let storageNeedsSync = false;
+    let state;
+    let recordsState;
+    let resState;
+    const cachedRevRaw = Math.floor(Number(readLocal(REV_KEY)));
+    const cachedRev = Number.isFinite(cachedRevRaw) && cachedRevRaw > 0 ? cachedRevRaw : 0;
+    if (boot) {
+      // A very fast reload can beat the 800ms disk mirror. If the renderer
+      // cache has a newer revision, keep its settings/records and let the next
+      // update push that revision to disk. Resources remain disk-canonical.
+      const useLocalNewer = cachedRev > Number(boot.rev);
+      storageRev = useLocalNewer ? cachedRev : Number(boot.rev);
+      const cachedSettings = useLocalNewer ? parseJson(readLocal(STORE_KEY), null) : null;
+      state = sanitizeState(
+        cachedSettings && typeof cachedSettings === 'object' && !Array.isArray(cachedSettings)
+          ? cachedSettings
+          : parseJson(boot.settings, {})
+      );
+      const cachedRecords = useLocalNewer ? parseJson(readLocal(REC_KEY), null) : null;
+      recordsState = sanitizeRecords(
+        Array.isArray(cachedRecords) ? cachedRecords : parseJson(boot.records, [])
+      );
+      resState = sanitizeResources(parseJson(boot.resources, {}));
+      // Keep the renderer cache in step with the disk-canonical snapshot.
+      writeLocal(STORE_KEY, JSON.stringify(state));
+      writeLocal(REC_KEY, JSON.stringify(recordsState));
+      writeLocal(REV_KEY, String(storageRev));
+    } else {
+      storageRev = cachedRev;
+      state = sanitizeState(parseJson(readLocal(STORE_KEY), {}));
+      recordsState = sanitizeRecords(parseJson(readLocal(REC_KEY), []));
+      resState = sanitizeResources(parseJson(readLocal(RES_KEY), {}));
+      storageNeedsSync = true;
+    }
+
+    function bumpStorage() {
+      storageRev = Math.min(Number.MAX_SAFE_INTEGER, storageRev + 1);
+      writeLocal(REV_KEY, String(storageRev));
+    }
+    function save() {
+      writeLocal(STORE_KEY, JSON.stringify(state));
+      bumpStorage();
+    }
+    function loadRes() {
+      return resState;
     }
     function saveRes(r) {
-      try { localStorage.setItem(RES_KEY, JSON.stringify(r)); } catch { alert('图片过大，超出本地存储限制'); }
+      const next = sanitizeResources(r);
+      if (JSON.stringify(next).length > MAX_RESOURCE_CHARS) {
+        alert('自定义角色总大小超出上限，请先删除不用的角色');
+        return false;
+      }
+      resState = next;
+      bumpStorage();
+      return true;
     }
     function loadRecords() {
-      try {
-        const a = JSON.parse(localStorage.getItem(REC_KEY) || '[]');
-        return Array.isArray(a) ? a : [];
-      } catch { return []; }
+      return recordsState;
     }
     function addRecord(rec) {
-      const list = loadRecords();
-      list.unshift(rec);
-      if (list.length > 200) list.length = 200;
-      try { localStorage.setItem(REC_KEY, JSON.stringify(list)); } catch {}
+      recordsState.unshift(rec);
+      if (recordsState.length > 200) recordsState.length = 200;
+      writeLocal(REC_KEY, JSON.stringify(recordsState));
+      bumpStorage();
+    }
+    function clearRecords() {
+      recordsState = [];
+      removeLocal(REC_KEY);
+      bumpStorage();
+    }
+    function makeStorageSnapshot() {
+      return {
+        rev: storageRev,
+        settings: JSON.stringify(state),
+        records: JSON.stringify(recordsState),
+        resources: JSON.stringify(resState)
+      };
     }
 
     function getActiveRoleUri() {
@@ -1064,6 +1267,10 @@ function buildInjectScript(assets, localStats, quota) {
         const o = document.createElement('option');
         o.value = r.id; o.textContent = r.name || '自定义角色';
         sRole.appendChild(o);
+      }
+      if (!Array.from(sRole.options).some((o) => o.value === (state.activeRoleId || 'default'))) {
+        state.activeRoleId = 'default';
+        save();
       }
       sRole.value = state.activeRoleId || 'default';
       img.src = getActiveRoleUri();
@@ -1104,17 +1311,15 @@ function buildInjectScript(assets, localStats, quota) {
       } catch {}
     }
 
-    window.__hajimi_quota__ = ${JSON.stringify(quota)};
+    window.__hajimi_quota__ = ${safeInlineJson(quota)};
+    const turnMeter = createTurnMeter({ now: () => Date.now() });
     let pinnedOpen = false;
     let autoHideTimer = null;
-    let lastKnown5h = null;
-    let showTurnSummaryUntil = 0;
-    let lastTurnSpent = '';
-    let lastTurnLabel = '本轮已完成';
     let clickStep = 0;
     let lastQuoteIdx = -1;
     let alertedWeekly = false;
     let alertedToday = false;
+    let alertDayKey = new Date().toDateString();
 
     function setBubbleMode(mode, payload) {
       if (mode === 'quota') {
@@ -1127,41 +1332,55 @@ function buildInjectScript(assets, localStats, quota) {
       }
     }
 
-    window.__hajimi_turn_done__ = () => {
-      if (Date.now() - (window.__hajimi_last_done_ts__ || 0) < 5000) return;
-      window.__hajimi_last_done_ts__ = Date.now();
-      const q = window.__hajimi_quota__ || { remainingPct: '--%', fiveHourPct: '--%', fiveHourRaw: null };
-      const cur5 = typeof q.fiveHourRaw === 'number' ? q.fiveHourRaw : parseFloat(q.fiveHourPct);
-      let spentNum = 0;
-      if (Number.isFinite(cur5) && lastKnown5h !== null && (lastKnown5h - cur5) >= 0.01) {
-        spentNum = Number((lastKnown5h - cur5).toFixed(2));
-        lastTurnSpent = '-' + spentNum.toFixed(2) + '%';
-        lastTurnLabel = '本次 5h 额度花费';
-        lastKnown5h = cur5;
+    window.__hajimi_turn_started__ = (nextQuota) => {
+      turnMeter.beginTurn(nextQuota || window.__hajimi_quota__ || {});
+      return true;
+    };
+
+    window.__hajimi_turn_done__ = (turnKey) => {
+      const nowMs = Date.now();
+      const key = typeof turnKey === 'string' ? turnKey : '';
+      if (key) {
+        if (window.__hajimi_last_done_key__ === key) return false;
+        const recentRaw = parseJson(readLocal(NOTIFY_KEY), []);
+        const recent = Array.isArray(recentRaw) ? recentRaw : [];
+        if (recent.some((item) => item && item.key === key)) return false;
+        window.__hajimi_last_done_key__ = key;
+        window.__hajimi_last_done_ts__ = nowMs;
+        recent.unshift({ key, ts: nowMs });
+        const kept = recent
+          .filter((item) => item && nowMs - Number(item.ts || 0) < 10 * 60 * 1000)
+          .slice(0, 32);
+        writeLocal(NOTIFY_KEY, JSON.stringify(kept));
       } else {
-        lastTurnSpent = q.fiveHourPct || '--%';
-        lastTurnLabel = '本轮已完成 · 5h 剩余';
+        if (nowMs - (window.__hajimi_last_done_ts__ || 0) < 5000) return false;
+        const lastLegacy = Number(readLocal(NOTIFY_LEGACY_KEY) || 0) || 0;
+        if (nowMs - lastLegacy < 5000) return false;
+        window.__hajimi_last_done_ts__ = nowMs;
+        writeLocal(NOTIFY_LEGACY_KEY, String(nowMs));
       }
+      const q = window.__hajimi_quota__ || { remainingPct: '--%', fiveHourPct: '--%', fiveHourRaw: null };
+      const result = turnMeter.complete(q, state.turnAutoCloseSec);
       addRecord({
-        ts: Date.now(),
-        spent5h: spentNum > 0 ? ('-' + spentNum.toFixed(2) + '%') : '0.00%',
+        ts: nowMs,
+        spent5h: result.recordSpent,
+        spendKnown: result.spendKnown,
         remWeekly: q.remainingPct || '--%',
         rem5h: q.fiveHourPct || '--%'
       });
-      const ttlMs = Math.max(0, Number(state.turnAutoCloseSec ?? 4.5)) * 1000;
-      showTurnSummaryUntil = Date.now() + (ttlMs || 60000);
-      pinnedOpen = ttlMs === 0;
+      pinnedOpen = result.pinned;
       clickStep = 0;
       setBubbleMode('quota');
       playTaskEnd();
       pop('✨ 完成');
-      if (state.turnBubbleOn) flashBubble(ttlMs);
+      if (state.turnBubbleOn) flashBubble(result.ttlMs);
       bigEl.animate([
         { transform: 'scale(1)' },
         { transform: 'scale(1.08)' },
         { transform: 'scale(1)' }
       ], { duration: 280, easing: 'ease-out' });
       readTelemetry();
+      return true;
     };
 
     function fmtDur(ms) {
@@ -1172,29 +1391,39 @@ function buildInjectScript(assets, localStats, quota) {
       return \`\${hh}:\${mm}:\${ss}\`;
     }
 
-    function save() {
-      localStorage.setItem(STORE_KEY, JSON.stringify(state));
-    }
     function applyPos() {
+      const w = Math.max(120, Math.min(260, Number(state.width) || 196));
+      const fallbackH = Math.round(w * 1.12);
+      img.style.width = w + 'px';
+      img.style.maxHeight = fallbackH + 'px';
+      const rect = img.getBoundingClientRect();
+      const renderedH = rect.height > 0 ? Math.round(rect.height) : fallbackH;
+      root.style.setProperty('--hj-img-w', w + 'px');
+      root.style.setProperty('--hj-img-h', renderedH + 'px');
+
+      const maxRight = Math.max(0, window.innerWidth - w - 14);
+      const maxBottom = Math.max(0, window.innerHeight - renderedH);
+      state.right = clampNumber(state.right, 0, maxRight, Math.min(14, maxRight));
+      state.bottom = clampNumber(state.bottom, 0, maxBottom, 0);
       const rightPad = state.avoidScrollbar ? Math.max(0, Number(state.scrollbarWidth) || 0) : 0;
-      const effectiveRight = state.right <= 20 ? Math.max(state.right, rightPad) : state.right;
+      const effectiveRight = clampNumber(
+        state.right <= 20 ? Math.max(state.right, rightPad) : state.right,
+        0, maxRight, 0
+      );
       root.style.right = effectiveRight + 'px';
       root.style.bottom = state.bottom + 'px';
       root.classList.toggle('flipped', Boolean(state.flipOn) && effectiveRight > window.innerWidth / 2);
       root.classList.toggle('hidden', Boolean(state.hidden));
       root.classList.toggle('hide-burger', Boolean(state.hideBurger));
-      const w = Math.max(120, Math.min(260, Number(state.width) || 196));
-      const h = Math.round(w * 1.12);
+
       const isTopHalf = state.bottom > window.innerHeight / 2;
       root.classList.toggle('top-half', isTopHalf);
-      img.style.width = w + 'px';
-      img.style.maxHeight = h + 'px';
       if (isTopHalf) {
         menuEl.style.bottom = 'auto';
-        menuEl.style.top = (h + 10) + 'px';
+        menuEl.style.top = (renderedH + 10) + 'px';
       } else {
         menuEl.style.top = 'auto';
-        menuEl.style.bottom = (h + 10) + 'px';
+        menuEl.style.bottom = (renderedH + 10) + 'px';
       }
       sSize.value = String(w);
       sSizeN.value = String(w);
@@ -1231,50 +1460,52 @@ function buildInjectScript(assets, localStats, quota) {
     }
 
     function checkAlerts(q) {
-      if (!state.alertOn || !state.bubbleOn) return;
-      if (typeof q.remainingRaw === 'number' && state.alertWeeklyLow > 0 && q.remainingRaw <= state.alertWeeklyLow && !alertedWeekly) {
-        alertedWeekly = true;
-        setBubbleMode('quote', \`⚠️ 周额度预警：当前仅剩 \${q.remainingPct}\`);
-        flashBubble(6000);
-      } else if (typeof q.usedTodayRaw === 'number' && state.alertTodayHigh > 0 && q.usedTodayRaw >= state.alertTodayHigh && !alertedToday) {
-        alertedToday = true;
-        setBubbleMode('quote', \`💸 今日预算提醒：今日已用 \${q.usedTodayPct}\`);
-        flashBubble(6000);
+      if (!state.alertOn) return;
+      const todayKey = new Date().toDateString();
+      if (todayKey !== alertDayKey) {
+        alertDayKey = todayKey;
+        alertedWeekly = false;
+        alertedToday = false;
       }
+
+      let weeklyDue = false;
+      let todayDue = false;
+      if (typeof q.remainingRaw === 'number' && state.alertWeeklyLow > 0) {
+        if (q.remainingRaw > state.alertWeeklyLow + 2) alertedWeekly = false;
+        if (q.remainingRaw <= state.alertWeeklyLow && !alertedWeekly) weeklyDue = true;
+      }
+      if (typeof q.usedTodayRaw === 'number' && state.alertTodayHigh > 0) {
+        if (q.usedTodayRaw < Math.max(0, state.alertTodayHigh - 2)) alertedToday = false;
+        if (q.usedTodayRaw >= state.alertTodayHigh && !alertedToday) todayDue = true;
+      }
+      if ((!weeklyDue && !todayDue) || !state.bubbleOn) return;
+      if (weeklyDue) alertedWeekly = true;
+      if (todayDue) alertedToday = true;
+
+      let message = '';
+      if (weeklyDue) message = '⚠️ 周额度预警：当前仅剩 ' + (q.remainingPct || '--%');
+      if (todayDue) {
+        if (message) message += '；';
+        message += '💸 今日预算提醒：今日已用 ' + (q.usedTodayPct || '--%');
+      }
+      setBubbleMode('quote', message);
+      flashBubble(6000);
     }
 
     function readTelemetry() {
       try {
-        const q = window.__hajimi_quota__ || { remainingPct: '--%', usedTodayPct: '0.0%', fiveHourPct: '--%', fiveHourResetMs: 0 };
-        const cur5 = typeof q.fiveHourRaw === 'number' ? q.fiveHourRaw : parseFloat(q.fiveHourPct);
-
-        if (Number.isFinite(cur5)) {
-          if (lastKnown5h !== null && (lastKnown5h - cur5) >= 0.01) {
-            const diff = '-' + (lastKnown5h - cur5).toFixed(2) + '%';
-            if (Date.now() < showTurnSummaryUntil) {
-              lastTurnSpent = diff;
-              lastTurnLabel = '本次 5h 额度花费';
-            }
-          }
-          lastKnown5h = cur5;
-        }
+        const q = window.__hajimi_quota__ || { remainingPct: '--%', usedTodayPct: '--%', fiveHourPct: '--%', fiveHourResetMs: 0 };
+        turnMeter.observe(q);
         checkAlerts(q);
-
-        const inTurnSummary = !pinnedOpen && Date.now() < showTurnSummaryUntil;
-        if (inTurnSummary) {
-          titleEl.textContent = lastTurnLabel;
-          bigEl.textContent = lastTurnSpent || (q.fiveHourPct || '--%');
-          subEl.textContent = \`周剩余 \${q.remainingPct || '--%'}\`;
-        } else {
-          titleEl.textContent = 'Gemini 周额度';
-          bigEl.textContent = q.remainingPct || '--%';
-          subEl.textContent = \`今日已用 \${q.usedTodayPct || '0.0%'}\`;
-        }
+        const view = turnMeter.view(q);
+        titleEl.textContent = view.title;
+        bigEl.textContent = view.big;
+        subEl.textContent = view.sub;
         tagEl.textContent = '5h';
         if (q.fiveHourResetMs) {
           const left = q.fiveHourResetMs - Date.now();
           const cd = left > 0 ? fmtDur(left) : '已恢复';
-          timerEl.textContent = \`\${q.fiveHourPct || '--%'} · \${cd}\`;
+          timerEl.textContent = (q.fiveHourPct || '--%') + ' · ' + cd;
         } else {
           timerEl.textContent = q.fiveHourPct || '--%';
         }
@@ -1295,7 +1526,7 @@ function buildInjectScript(assets, localStats, quota) {
 
     function handleMascotClick() {
       pinnedOpen = false;
-      showTurnSummaryUntil = 0;
+      turnMeter.dismiss();
       playReleasePress();
       pop('✨');
       if (!state.bubbleOn) return;
@@ -1308,7 +1539,7 @@ function buildInjectScript(assets, localStats, quota) {
       e.stopPropagation();
       if (!state.bubbleOn) return;
       pinnedOpen = false;
-      showTurnSummaryUntil = 0;
+      turnMeter.dismiss();
       setBubbleMode('quote', pickQuote());
       flashBubble(4500);
       ovalEl.animate([
@@ -1344,7 +1575,7 @@ function buildInjectScript(assets, localStats, quota) {
       if (!moved) return;
       const curW = Math.max(120, Math.min(260, Number(state.width) || 196));
       const maxRight = Math.max(0, window.innerWidth - curW - 14);
-      const maxBottom = Math.max(0, window.innerHeight - curW);
+      const maxBottom = Math.max(0, window.innerHeight - (img.getBoundingClientRect().height || curW * 1.12));
       let nextRight = Math.max(0, Math.min(maxRight, startRight - dx));
       let nextBottom = Math.max(0, Math.min(maxBottom, startBottom - dy));
       if (state.snapOn) {
@@ -1370,7 +1601,7 @@ function buildInjectScript(assets, localStats, quota) {
       if (moved) {
         const curW = Math.max(120, Math.min(260, Number(state.width) || 196));
         const maxRight = Math.max(0, window.innerWidth - curW - 14);
-        const maxBottom = Math.max(0, window.innerHeight - curW);
+        const maxBottom = Math.max(0, window.innerHeight - (img.getBoundingClientRect().height || curW * 1.12));
         if (state.snapOn) {
           const sR = Math.max(0, Number(state.snapRight) || 0);
           const sL = Math.max(0, Number(state.snapLeft) || 0);
@@ -1407,6 +1638,21 @@ function buildInjectScript(assets, localStats, quota) {
     modalMask.querySelector('#hj-modal-close').addEventListener('click', closeModal);
     modalMask.addEventListener('pointerdown', (e) => { if (e.target === modalMask) closeModal(); });
 
+    function escHtml(value) {
+      return String(value == null ? '' : value).replace(/[&<>"']/g, function (ch) {
+        if (ch === '&') return '&amp;';
+        if (ch === '<') return '&lt;';
+        if (ch === '>') return '&gt;';
+        if (ch === '"') return '&quot;';
+        return '&#39;';
+      });
+    }
+    function recordSpentLabel(r) {
+      if (r && r.spendKnown === false) return '未观测';
+      if (r && typeof r.spent5h === 'string' && r.spent5h) return r.spent5h;
+      return '未观测';
+    }
+
     function pickImageFile(cb) {
       const inp = document.createElement('input');
       inp.type = 'file';
@@ -1414,8 +1660,25 @@ function buildInjectScript(assets, localStats, quota) {
       inp.onchange = () => {
         const f = inp.files?.[0];
         if (!f) return;
+        if (!/^image\\/(?:png|gif|webp|jpeg)$/i.test(f.type)) {
+          alert('只支持 PNG / GIF / WebP / JPEG 图片');
+          return;
+        }
+        if (f.size > MAX_UPLOAD_BYTES) {
+          alert('单张图片不能超过 8 MB');
+          return;
+        }
         const reader = new FileReader();
-        reader.onload = () => cb(f.name.replace(/\\.[^.]+$/, ''), String(reader.result || ''));
+        reader.onerror = () => alert('图片读取失败，请重新选择');
+        reader.onload = () => {
+          const uri = String(reader.result || '');
+          if (!validImageUri(uri)) {
+            alert('图片读取失败或格式不受支持');
+            return;
+          }
+          const name = (f.name.replace(/\\.[^.]+$/, '').trim().slice(0, 80)) || '自定义角色';
+          cb(name, uri);
+        };
         reader.readAsDataURL(f);
       };
       inp.click();
@@ -1494,7 +1757,7 @@ function buildInjectScript(assets, localStats, quota) {
           save();
         };
         bd.querySelector('#m-test-done').onclick = () => playTaskEnd(state.doneSoundKey, state.doneVolume);
-        bd.querySelector('#m-ttl').onchange = (e) => { state.turnAutoCloseSec = Math.max(0, Number(e.target.value) || 0); save(); };
+        bd.querySelector('#m-ttl').onchange = (e) => { state.turnAutoCloseSec = clampNumber(e.target.value, 0, 3600, 4.5); save(); };
       });
     }
 
@@ -1530,10 +1793,10 @@ function buildInjectScript(assets, localStats, quota) {
         \`;
         bd.querySelector('#ms-snap').onchange = (e) => { state.snapOn = e.target.checked; save(); };
         bd.querySelector('#ms-flip').onchange = (e) => { state.flipOn = e.target.checked; applyPos(); save(); };
-        bd.querySelector('#ms-l').onchange = (e) => { state.snapLeft = Math.max(0, Number(e.target.value) || 0); save(); };
-        bd.querySelector('#ms-r').onchange = (e) => { state.snapRight = Math.max(0, Number(e.target.value) || 0); save(); };
-        bd.querySelector('#ms-b').onchange = (e) => { state.snapBottom = Math.max(0, Number(e.target.value) || 0); save(); };
-        bd.querySelector('#ms-t').onchange = (e) => { state.snapTop = Math.max(0, Number(e.target.value) || 0); save(); };
+        bd.querySelector('#ms-l').onchange = (e) => { state.snapLeft = clampNumber(e.target.value, 0, 300, 36); save(); };
+        bd.querySelector('#ms-r').onchange = (e) => { state.snapRight = clampNumber(e.target.value, 0, 300, 36); save(); };
+        bd.querySelector('#ms-b').onchange = (e) => { state.snapBottom = clampNumber(e.target.value, 0, 300, 160); save(); };
+        bd.querySelector('#ms-t').onchange = (e) => { state.snapTop = clampNumber(e.target.value, 0, 300, 0); save(); };
         bd.querySelector('#ms-rst').onclick = () => {
           state.snapLeft = 36; state.snapRight = 36; state.snapBottom = 160; state.snapTop = 0;
           state.right = 14; state.bottom = 0;
@@ -1547,13 +1810,14 @@ function buildInjectScript(assets, localStats, quota) {
         bd.innerHTML = \`
           <div class="hj-card">
             <div class="hj-card-t">点击气泡时随机显示（每行一条，不连续重复）</div>
-            <textarea class="hj-textarea" id="mb-lines" style="min-height:130px;">\${(state.quotes || defQuotes).join('\\n')}</textarea>
+            <textarea class="hj-textarea" id="mb-lines" style="min-height:130px;"></textarea>
             <div class="hj-mrow" style="justify-content:flex-end;">
               <button class="hj-mbtn ghost" id="mb-def">恢复默认</button>
               <button class="hj-mbtn" id="mb-save">保存语录</button>
             </div>
           </div>
         \`;
+        bd.querySelector('#mb-lines').value = (state.quotes || defQuotes).join('\\n');
         bd.querySelector('#mb-def').onclick = () => {
           bd.querySelector('#mb-lines').value = defQuotes.join('\\n');
           state.quotes = defQuotes.slice(); save();
@@ -1574,7 +1838,7 @@ function buildInjectScript(assets, localStats, quota) {
         const barsHtml = days.length
           ? days.map(d => {
               const h = Math.max(4, Math.round(((d.spent || 0) / maxSpent) * 76));
-              return \`<div class="hj-bar-col"><div class="hj-bar-val">\${d.spent > 0 ? d.spent + '%' : ''}</div><div class="hj-bar" style="height:\${h}px;"></div><div class="hj-bar-d">\${d.label}</div></div>\`;
+              return \`<div class="hj-bar-col"><div class="hj-bar-val">\${d.spent > 0 ? d.spent + '%' : ''}</div><div class="hj-bar" style="height:\${h}px;"></div><div class="hj-bar-d">\${escHtml(d.label)}</div></div>\`;
             }).join('')
           : '<div style="color:#94a3b8;margin:auto;">暂无 7 天采样数据</div>';
         const recs = loadRecords();
@@ -1582,15 +1846,16 @@ function buildInjectScript(assets, localStats, quota) {
           ? recs.slice(0, 30).map(r => {
               const t = new Date(r.ts);
               const ts = \`\${String(t.getMonth()+1).padStart(2,'0')}-\${String(t.getDate()).padStart(2,'0')} \${String(t.getHours()).padStart(2,'0')}:\${String(t.getMinutes()).padStart(2,'0')}\`;
-              return \`<div class="hj-rec-item"><span style="color:#64748b;">\${ts}</span><b>5h \${r.spent5h}</b><span style="color:#223670;">周剩 \${r.remWeekly}</span></div>\`;
+              const spentText = recordSpentLabel(r);
+              return \`<div class="hj-rec-item"><span style="color:#64748b;">\${ts}</span><b>5h \${escHtml(spentText)}</b><span style="color:#223670;">周剩 \${escHtml(r.remWeekly)}</span></div>\`;
             }).join('')
           : '<div style="color:#94a3b8;text-align:center;padding:12px 0;">暂无本轮记录（对话完成后自动记账）</div>';
 
         bd.innerHTML = \`
           <div class="hj-stat-grid">
-            <div class="hj-stat-box"><div class="hj-stat-k">周额度剩余</div><div class="hj-stat-v">\${q.remainingPct || '--%'}</div></div>
-            <div class="hj-stat-box"><div class="hj-stat-k">今日已用</div><div class="hj-stat-v">\${q.usedTodayPct || '0.0%'}</div></div>
-            <div class="hj-stat-box"><div class="hj-stat-k">5h 剩余</div><div class="hj-stat-v">\${q.fiveHourPct || '--%'}</div></div>
+            <div class="hj-stat-box"><div class="hj-stat-k">周额度剩余</div><div class="hj-stat-v">\${escHtml(q.remainingPct || '--%')}</div></div>
+            <div class="hj-stat-box"><div class="hj-stat-k">今日已用</div><div class="hj-stat-v">\${escHtml(q.usedTodayPct || '--%')}</div></div>
+            <div class="hj-stat-box"><div class="hj-stat-k">5h 剩余</div><div class="hj-stat-v">\${escHtml(q.fiveHourPct || '--%')}</div></div>
           </div>
           <div class="hj-card">
             <div class="hj-card-t">近 7 天周额度消耗 (%)</div>
@@ -1619,10 +1884,10 @@ function buildInjectScript(assets, localStats, quota) {
           </div>
         \`;
         bd.querySelector('#ml-al').onchange = (e) => { state.alertOn = e.target.checked; alertedWeekly = false; alertedToday = false; save(); };
-        bd.querySelector('#ml-w').onchange = (e) => { state.alertWeeklyLow = Math.max(0, Number(e.target.value) || 0); alertedWeekly = false; save(); };
-        bd.querySelector('#ml-d').onchange = (e) => { state.alertTodayHigh = Math.max(0, Number(e.target.value) || 0); alertedToday = false; save(); };
+        bd.querySelector('#ml-w').onchange = (e) => { state.alertWeeklyLow = clampNumber(e.target.value, 0, 100, 20); alertedWeekly = false; save(); };
+        bd.querySelector('#ml-d').onchange = (e) => { state.alertTodayHigh = clampNumber(e.target.value, 0, 100, 30); alertedToday = false; save(); };
         bd.querySelector('#ml-clr').onclick = () => {
-          localStorage.removeItem(REC_KEY);
+          clearRecords();
           bd.querySelector('#ml-list').innerHTML = '<div style="color:#94a3b8;text-align:center;padding:12px 0;">已清空</div>';
         };
       });
@@ -1635,14 +1900,20 @@ function buildInjectScript(assets, localStats, quota) {
           const roleRows = [
             { id: 'default', name: '哈基米娘 (内置)', uri: ASSETS.mascot, builtin: true },
             ...res.roles
-          ].map(r => \`
-            <div class="hj-res-item">
-              <img class="hj-res-thumb" src="\${r.uri}" />
-              <span style="flex:1;font-weight:600;">\${r.name}</span>
-              <button class="hj-mbtn \${state.activeRoleId === r.id ? '' : 'ghost'}" data-use-role="\${r.id}">\${state.activeRoleId === r.id ? '使用中' : '切换'}</button>
-              \${r.builtin ? '' : \`<button class="hj-mbtn danger" data-del-role="\${r.id}">删</button>\`}
-            </div>
-          \`).join('');
+          ].map(r => {
+            const active = state.activeRoleId === r.id;
+            const safeId = escHtml(r.id);
+            const safeName = escHtml(r.name);
+            const safeUri = escHtml(r.uri);
+            return \`
+              <div class="hj-res-item">
+                <img class="hj-res-thumb" src="\${safeUri}" />
+                <span style="flex:1;font-weight:600;">\${safeName}</span>
+                <button class="hj-mbtn \${active ? '' : 'ghost'}" data-use-role="\${safeId}">\${active ? '使用中' : '切换'}</button>
+                \${r.builtin ? '' : \`<button class="hj-mbtn danger" data-del-role="\${safeId}">删</button>\`}
+              </div>
+            \`;
+          }).join('');
           bd.innerHTML = \`
             <div class="hj-card">
               <div class="hj-card-t">
@@ -1654,9 +1925,9 @@ function buildInjectScript(assets, localStats, quota) {
           \`;
           bd.querySelector('#mr-add-role').onclick = () => pickImageFile((name, uri) => {
             const cur = loadRes();
+            if (cur.roles.length >= 24) { alert('最多保存 24 个自定义角色'); return; }
             const id = 'r_' + Date.now();
-            cur.roles.push({ id, name, uri });
-            saveRes(cur);
+            if (!saveRes({ roles: cur.roles.concat([{ id, name, uri }]), gifs: cur.gifs })) return;
             state.activeRoleId = id;
             save(); refreshRoleSelect(); render();
           });
@@ -1666,8 +1937,8 @@ function buildInjectScript(assets, localStats, quota) {
           bd.querySelectorAll('[data-del-role]').forEach(btn => {
             btn.onclick = () => {
               const cur = loadRes();
-              cur.roles = cur.roles.filter(x => x.id !== btn.dataset.delRole);
-              saveRes(cur);
+              const roles = cur.roles.filter(x => x.id !== btn.dataset.delRole);
+              if (!saveRes({ roles, gifs: cur.gifs })) return;
               if (state.activeRoleId === btn.dataset.delRole) state.activeRoleId = 'default';
               save(); refreshRoleSelect(); render();
             };
@@ -1699,9 +1970,9 @@ function buildInjectScript(assets, localStats, quota) {
     root.querySelector('#hj-s-import-role').addEventListener('click', () => {
       pickImageFile((name, uri) => {
         const cur = loadRes();
+        if (cur.roles.length >= 24) { alert('最多保存 24 个自定义角色'); return; }
         const id = 'r_' + Date.now();
-        cur.roles.push({ id, name, uri });
-        saveRes(cur);
+        if (!saveRes({ roles: cur.roles.concat([{ id, name, uri }]), gifs: cur.gifs })) return;
         state.activeRoleId = id;
         save(); refreshRoleSelect();
       });
@@ -1728,6 +1999,7 @@ function buildInjectScript(assets, localStats, quota) {
       menuEl.classList.remove('open');
       state.hidden = true; applyPos(); save();
     });
+    img.addEventListener('load', applyPos);
     if (window.__hajimi_keydown__) window.removeEventListener('keydown', window.__hajimi_keydown__);
     window.__hajimi_keydown__ = (e) => {
       if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'h' || e.key === 'H')) {
@@ -1739,7 +2011,7 @@ function buildInjectScript(assets, localStats, quota) {
       }
     };
     window.addEventListener('keydown', window.__hajimi_keydown__);
-    document.addEventListener('pointerdown', (e) => {
+    window.__hajimi_doc_pointerdown__ = (e) => {
       if (!root.contains(e.target) && !modalMask.contains(e.target)) {
         menuEl.classList.remove('open');
         if (pinnedOpen) {
@@ -1747,103 +2019,388 @@ function buildInjectScript(assets, localStats, quota) {
           thought.classList.remove('open');
         }
       }
-    });
+    };
+    document.addEventListener('pointerdown', window.__hajimi_doc_pointerdown__);
+    window.__hajimi_resize__ = () => applyPos();
+    window.addEventListener('resize', window.__hajimi_resize__);
 
     refreshRoleSelect();
     applyPos();
-    save();
+
+    window.__hajimi_widget_snapshot__ = () => makeStorageSnapshot();
+    const updateWidget = (nextQuota, turnSignal, knownRev) => {
+      window.__hajimi_quota__ = nextQuota;
+      window.__hajimi_last_signal_error__ = null;
+      try {
+        if (turnSignal && turnSignal.started) window.__hajimi_turn_started__?.(nextQuota);
+        if (turnSignal && typeof turnSignal.key === 'string' && turnSignal.key) {
+          window.__hajimi_turn_done__?.(turnSignal.key);
+        }
+      } catch (error) {
+        window.__hajimi_last_signal_error__ = String(error?.message || error);
+      }
+      if (!storageNeedsSync && storageRev === Number(knownRev)) return null;
+      storageNeedsSync = false;
+      return makeStorageSnapshot();
+    };
+    window.__hajimi_widget_update__ = updateWidget;
+    const teardown = () => {
+      if (window.__hajimi_widget_update__ === updateWidget) delete window.__hajimi_widget_update__;
+      if (window.__hajimi_teardown__ === teardown) delete window.__hajimi_teardown__;
+      try { delete window.__hajimi_widget_protocol__; } catch {}
+      clearInterval(window.__hajimi_telemetry_timer__);
+      try { delete window.__hajimi_telemetry_timer__; } catch {}
+      if (window.__hajimi_keydown__) {
+        window.removeEventListener('keydown', window.__hajimi_keydown__);
+        try { delete window.__hajimi_keydown__; } catch {}
+      }
+      if (window.__hajimi_doc_pointerdown__) {
+        document.removeEventListener('pointerdown', window.__hajimi_doc_pointerdown__);
+        try { delete window.__hajimi_doc_pointerdown__; } catch {}
+      }
+      if (window.__hajimi_resize__) {
+        window.removeEventListener('resize', window.__hajimi_resize__);
+        try { delete window.__hajimi_resize__; } catch {}
+      }
+      clearTimeout(autoHideTimer);
+    };
+    window.__hajimi_teardown__ = teardown;
     return 'INJECTED_OK';
   })();`;
 }
 
-async function evalOnTarget(wsUrl, expression) {
+export async function evalOnTarget(wsUrl, expression, options = {}) {
+  const timeoutMs =
+    Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
+      ? options.timeoutMs
+      : CDP_TIMEOUT_MS;
   return new Promise((resolve, reject) => {
-    const ws = new WebSocket(wsUrl);
-    const timer = setTimeout(() => {
-      try { ws.close(); } catch {}
-      reject(new Error('timeout'));
-    }, 5000);
+    let settled = false;
+    let ws = null;
+    const finish = (error, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try {
+        ws?.close();
+      } catch {}
+      if (error) reject(error);
+      else resolve(value);
+    };
+    const timer = setTimeout(
+      () => finish(new Error('CDP evaluate timeout')),
+      timeoutMs
+    );
+    try {
+      ws = new WebSocket(wsUrl);
+    } catch (error) {
+      finish(error);
+      return;
+    }
     ws.addEventListener('open', () => {
-      ws.send(JSON.stringify({
-        id: 1,
-        method: 'Runtime.evaluate',
-        params: { expression, returnByValue: true }
-      }));
+      try {
+        ws.send(
+          JSON.stringify({
+            id: 1,
+            method: 'Runtime.evaluate',
+            params: { expression, returnByValue: true, awaitPromise: true },
+          })
+        );
+      } catch (error) {
+        finish(error);
+      }
     });
     ws.addEventListener('message', (ev) => {
+      let msg;
       try {
-        const msg = JSON.parse(String(ev.data));
-        if (msg.id === 1) {
-          clearTimeout(timer);
-          ws.close();
-          resolve(msg.result?.result?.value);
-        }
-      } catch {}
+        msg = JSON.parse(String(ev.data));
+      } catch {
+        return;
+      }
+      if (msg.id !== 1) return;
+      if (msg.error) {
+        finish(new Error(msg.error.message || 'CDP error'));
+        return;
+      }
+      const exception = msg.result?.exceptionDetails;
+      if (exception) {
+        finish(
+          new Error(
+            exception.exception?.description ||
+              exception.text ||
+              'Runtime.evaluate failed'
+          )
+        );
+        return;
+      }
+      finish(null, msg.result?.result?.value);
     });
-    ws.addEventListener('error', (err) => {
-      clearTimeout(timer);
-      reject(err);
+    ws.addEventListener('error', () =>
+      finish(new Error('CDP websocket error'))
+    );
+    ws.addEventListener('close', () => {
+      if (!settled) finish(new Error('CDP websocket closed'));
     });
   });
 }
 
-const injectedTargets = new Set();
+/**
+ * Only inject into Antigravity's own app origin. `allowedOrigins` comes from
+ * the launch env ANTIGRAVITY_LS_ADDRESS (or an explicit test override), never
+ * from a title/pathname supplied by the page itself.
+ */
+export function selectInjectedTargets(targets, allowedOrigins = []) {
+  if (!Array.isArray(targets)) return [];
+  const allowed = new Set(normalizeAllowedOrigins(allowedOrigins));
+  if (!allowed.size) return [];
+  const selected = [];
+  for (const target of targets) {
+    if (!target || target.type !== 'page' || !target.webSocketDebuggerUrl) continue;
+    const url = String(target.url || '');
+    if (/^(?:devtools|data|about|blob|chrome|chrome-extension|plugin|edge|view-source):/i.test(url)) {
+      continue;
+    }
+    if (!/^https?:/i.test(url)) continue;
+    let parsed;
+    try {
+      parsed = new URL(url);
+    } catch {
+      continue;
+    }
+    if (!allowed.has(parsed.origin)) continue;
+    const pathname = parsed.pathname;
+    const title = String(target.title || '');
+    if (
+      /antigravity/i.test(title) ||
+      /^\/c\/[0-9a-f-]{8,}\/?$/i.test(pathname)
+    ) {
+      selected.push(target);
+    }
+  }
+  return selected;
+}
 
-async function syncOnce() {
-  const port = getCdpPort();
-  if (!port || !fs.existsSync(pngPath)) return 0;
-  const assets = {
-    mascot: readAssetUri('hajimi-chan.png', 'image/png'),
-    pressPacks: {
-      duck: [readAssetUri('Ya1.mp3', 'audio/mpeg'), readAssetUri('Ya2.mp3', 'audio/mpeg')],
-      d1: [readAssetUri('D1.mp3', 'audio/mpeg'), readAssetUri('D2.mp3', 'audio/mpeg')]
-    },
-    doneSounds: {
-      cost: readAssetUri('cost-default.wav', 'audio/wav'),
-      exp: readAssetUri('minecraft-exp-orb.wav', 'audio/wav'),
-      a: readAssetUri('task-end-a.wav', 'audio/wav')
+const lastLoggedAt = new Map();
+function reportError(scope, error) {
+  const now = Date.now();
+  if (now - (lastLoggedAt.get(scope) || 0) < 30_000) return;
+  lastLoggedAt.set(scope, now);
+  console.error(
+    `[hajimi-widget] ${scope}: ${String(error?.message || error || 'unknown error')}`
+  );
+}
+
+let runtime = null;
+function getRuntime() {
+  if (runtime) return runtime;
+  const envOrigins = normalizeAllowedOrigins(
+    originsFromLsAddress(process.env.ANTIGRAVITY_LS_ADDRESS)
+  );
+  const allowedOrigins = envOrigins.length
+    ? envOrigins
+    : loadAllowedOriginsFromDisk();
+  if (envOrigins.length) saveAllowedOriginsToDisk(envOrigins);
+  runtime = {
+    mirror: new StorageMirror({
+      filePath: path.join(defaultDataDir(), 'storage.json'),
+    }),
+    tracker: new TranscriptTurnTracker({
+      brainDir: path.join(
+        os.homedir(),
+        '.gemini',
+        'antigravity',
+        'brain'
+      ),
+    }),
+    allowedOrigins,
+    quotaCache: null,
+    quotaAt: 0,
+  };
+  return runtime;
+}
+
+const targetStates = new Map();
+let manualTurnSerial = 0;
+
+export async function syncOnce(options = {}) {
+  const force = options.force === true;
+  const port = options.port || getCdpPort();
+  if (!port) return 0;
+  const assets = loadAssets();
+  if (!assets.mascot) {
+    reportError('assets', 'assets/hajimi-chan.png is missing');
+    return 0;
+  }
+  const mirror = options.mirror || getRuntime().mirror;
+  const states = options.targetStates || targetStates;
+  const allowedOrigins =
+    options.allowedOrigins !== undefined
+      ? options.allowedOrigins
+      : getRuntime().allowedOrigins;
+  const quota =
+    options.quota ||
+    (await getQuotaInfo({
+      nowMs: options.nowMs,
+      samplesPath: options.samplesPath,
+      env: options.env,
+      fetchImpl: options.fetchImpl,
+    }));
+  const turnStarted = options.turnStarted === true;
+  let turnKey = '';
+  if (typeof options.turnKey === 'string' && options.turnKey) {
+    turnKey = options.turnKey;
+  } else if (typeof options.turnToken === 'string' && options.turnToken) {
+    turnKey = options.turnToken;
+  } else if (options.turnDone) {
+    turnKey = 'manual@' + Date.now() + '@' + ++manualTurnSerial;
+  }
+  const turnSignal = { started: turnStarted, key: turnKey || null };
+  const quotaJson = safeInlineJson(quota);
+  const turnSignalJson = safeInlineJson(turnSignal);
+
+  const res = await fetch(`http://127.0.0.1:${port}/json/list`, {
+    signal: AbortSignal.timeout(2000),
+  });
+  if (res && res.ok === false) throw new Error('CDP HTTP ' + res.status);
+  const targets = await res.json();
+  const eligible = selectInjectedTargets(targets, allowedOrigins);
+  let injected = 0;
+
+  for (const target of eligible) {
+    const prior = states.get(target.id);
+    const knownRev = prior
+      ? prior.knownRev
+      : mirror.getBootstrap()
+        ? mirror.rev
+        : -1;
+    const knownJson = JSON.stringify(Number.isFinite(knownRev) ? knownRev : -1);
+    const updateExpression =
+      `(() => { const u = window.__hajimi_widget_update__; ` +
+      `if (typeof u !== 'function' || Number(window.__hajimi_widget_protocol__) !== ${WIDGET_PROTOCOL} || !document.getElementById('__hajimi_floating_widget__')?.isConnected) return { alive: false }; ` +
+      `try { const snapshot = u(${quotaJson}, ${turnSignalJson}, ${knownJson}); return { alive: true, snapshot, error: window.__hajimi_last_signal_error__ || null }; } ` +
+      `catch (e) { return { alive: false, error: String(e) }; } })()`;
+
+    let alive = false;
+    let replace = false;
+    try {
+      const updateResult = await evalOnTarget(
+        target.webSocketDebuggerUrl,
+        updateExpression
+      );
+      alive = Boolean(updateResult?.alive);
+      if (alive) {
+        if (updateResult.error) {
+          reportError('signal', new Error(updateResult.error));
+        }
+        let nextRev = knownRev;
+        if (updateResult.snapshot) {
+          const saved = mirror.save(updateResult.snapshot);
+          if (saved?.stale) {
+            replace = true;
+          } else if (saved?.saved) {
+            nextRev = saved.rev;
+          } else {
+            reportError('storage', 'snapshot rejected; keeping previous revision');
+          }
+        }
+        states.set(target.id, { knownRev: nextRev });
+        if (!force && !replace) continue;
+      }
+    } catch (error) {
+      reportError('update', error);
+    }
+
+    try {
+      const script = buildInjectScript({
+        assets,
+        quota,
+        bootstrap: mirror.getBootstrap(),
+        version: readPluginMeta().version || '1.2.1',
+        force: force || replace,
+      });
+      const out = await evalOnTarget(target.webSocketDebuggerUrl, script);
+      if (out === 'INJECTED_OK' || out === 'ALREADY_INJECTED') {
+        states.set(target.id, {
+          knownRev: mirror.getBootstrap() ? mirror.rev : -1,
+        });
+        if (out === 'INJECTED_OK') injected++;
+      }
+    } catch (error) {
+      reportError('inject', error);
+    }
+  }
+  return injected;
+}
+
+export async function pollOnce(options = {}) {
+  const rt = getRuntime();
+  const nowMs = Number.isFinite(options.nowMs) ? options.nowMs : Date.now();
+  const tick = rt.tracker.poll(nowMs);
+  const started = Array.isArray(tick?.started) ? tick.started : [];
+  const done = tick?.done || null;
+  const hasEvent = started.length > 0 || Boolean(done);
+  const wallNow = Date.now();
+  if (
+    hasEvent ||
+    !rt.quotaCache ||
+    wallNow - rt.quotaAt >= QUOTA_REFRESH_MS
+  ) {
+    rt.quotaCache = await getQuotaInfo({ nowMs: wallNow });
+    rt.quotaAt = Date.now();
+  }
+  return syncOnce({
+    quota: rt.quotaCache,
+    turnStarted: started.length > 0,
+    turnKey: done?.key || null,
+  });
+}
+
+export async function runOnce(options = {}) {
+  const quota = options.quota || (await getQuotaInfo({ nowMs: Date.now() }));
+  return syncOnce({ ...options, quota, force: options.force !== false });
+}
+
+function isMainModule() {
+  if (!process.argv[1]) return false;
+  try {
+    const a = fs.realpathSync(process.argv[1]);
+    const b = fs.realpathSync(fileURLToPath(import.meta.url));
+    return process.platform === 'win32'
+      ? a.toLowerCase() === b.toLowerCase()
+      : a === b;
+  } catch {
+    return path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+  }
+}
+
+function start() {
+  if (onceMode) {
+    runOnce()
+      .then((count) => {
+        console.log(`HAJIMI_INJECTED_PAGES=${count}`);
+        process.exit(0);
+      })
+      .catch((error) => {
+        console.error(error?.stack || error);
+        process.exit(1);
+      });
+    return;
+  }
+
+  let inFlight = false;
+  const tick = async () => {
+    if (inFlight) return;
+    inFlight = true;
+    try {
+      await pollOnce();
+    } catch (error) {
+      reportError('loop', error);
+    } finally {
+      inFlight = false;
     }
   };
-  const localStats = getLocalTodayStats();
-  const quota = await getQuotaInfo();
-  const turnDone = !onceMode && checkTranscriptTurnDone();
-  const script = buildInjectScript(assets, localStats, quota);
-  const res = await fetch(`http://127.0.0.1:${port}/json/list`);
-  const targets = await res.json();
-  let count = 0;
-  for (const t of targets) {
-    if (t.type !== 'page' || !t.webSocketDebuggerUrl) continue;
-    if (String(t.url || '').startsWith('devtools://')) continue;
-    if (!onceMode && injectedTargets.has(t.id)) {
-      try {
-        const alive = await evalOnTarget(t.webSocketDebuggerUrl, `Boolean(document.getElementById('__hajimi_floating_widget__'))`);
-        if (alive) {
-          await evalOnTarget(t.webSocketDebuggerUrl, `window.__hajimi_quota__ = ${JSON.stringify(quota)};${turnDone ? ' window.__hajimi_turn_done__?.();' : ''}`);
-          continue;
-        }
-        injectedTargets.delete(t.id);
-      } catch {}
-    }
-    try {
-      const out = await evalOnTarget(t.webSocketDebuggerUrl, script);
-      if (out === 'INJECTED_OK') {
-        injectedTargets.add(t.id);
-        count++;
-      }
-    } catch {}
-  }
-  return count;
+  tick();
+  setInterval(tick, TICK_MS);
 }
 
-if (onceMode) {
-  syncOnce().then((n) => {
-    console.log(`HAJIMI_INJECTED_PAGES=${n}`);
-    process.exit(0);
-  }).catch((e) => {
-    console.error(e);
-    process.exit(1);
-  });
-} else {
-  syncOnce().catch(() => {});
-  setInterval(() => { syncOnce().catch(() => {}); }, 800);
-}
+if (isMainModule()) start();
