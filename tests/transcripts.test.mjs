@@ -233,3 +233,120 @@ test('a UTF-8 character split across writes and later completion flush are parse
   events = tracker.poll(clock);
   assert.equal(events.done.sessionId, 'main');
 });
+
+test('per-turn token usage sums every planner step and includes the final reply', (t) => {
+  const root = setup(t);
+  let clock = Date.now() + 100;
+  const tracker = new TranscriptTurnTracker({ brainDir: root, now: () => clock });
+  tracker.poll(clock);
+  const file = logFile(root, 'main');
+  append(
+    file,
+    USER,
+    {
+      type: 'PLANNER_RESPONSE',
+      tool_calls: [{ name: 'read_file', args: {} }],
+      model: 'gemini-test',
+      input_tokens: 100,
+      cache_read_tokens: 20,
+      output_tokens: 10,
+    },
+    GENERIC
+  );
+  clock += 2000;
+  let events = tracker.poll(clock);
+  assert.equal(events.started.length, 1);
+  assert.equal(tracker.hasActiveTurn(), true);
+  append(file, {
+    ...FINAL,
+    model: 'gemini-test',
+    input_tokens: 50,
+    cache_read_tokens: 30,
+    output_tokens: 5,
+  });
+  clock += 2000;
+  events = tracker.poll(clock);
+  assert.equal(events?.done ?? null, null, 'new final needs its own silence window');
+  clock += 1600;
+  events = tracker.poll(clock);
+  assert.equal(events.done.tokenUsage.input, 150);
+  assert.equal(events.done.tokenUsage.cache, 50);
+  assert.equal(events.done.tokenUsage.output, 15);
+  assert.equal(events.done.tokenUsage.total, 215);
+  assert.equal(events.done.tokenSteps, 2);
+  assert.equal(events.done.model, 'gemini-test');
+  assert.equal(tracker.hasActiveTurn(), false);
+
+  append(file, USER, FINAL);
+  tracker.poll(clock);
+  assert.equal(tracker.hasActiveTurn(), true);
+});
+
+test('ask_question becomes an active wait and the next event resolves it', (t) => {
+  const root = setup(t);
+  let clock = Date.now() + 100;
+  const tracker = new TranscriptTurnTracker({ brainDir: root, now: () => clock });
+  tracker.poll(clock);
+  const file = logFile(root, 'main');
+  append(
+    file,
+    USER,
+    {
+      type: 'PLANNER_RESPONSE',
+      created_at: '2026-12-28T01:00:01Z',
+      input_tokens: 50,
+      output_tokens: 5,
+      tool_calls: [
+        {
+          name: 'ask_question',
+          args: { questions: JSON.stringify([{ question: '选红色还是蓝色？', options: ['红', '蓝'] }]) },
+        },
+      ],
+    }
+  );
+  clock += 2000;
+  tracker.poll(clock);
+  let waits = tracker.getWaits();
+  assert.equal(waits.length, 1);
+  assert.equal(waits[0].kind, 'question');
+  assert.equal(waits[0].prompt, '选红色还是蓝色？');
+  assert.equal(waits[0].sessionId, 'main');
+  assert.match(waits[0].id, /:wait$/);
+
+  append(file, { type: 'GENERIC', content: 'A1: 红' });
+  clock += 200;
+  tracker.poll(clock);
+  waits = tracker.getWaits();
+  assert.equal(waits.length, 0);
+});
+
+test('priming detects an unanswered ask_question at EOF without replaying old completions', (t) => {
+  const root = setup(t);
+  const pending = logFile(root, 'pending');
+  append(
+    pending,
+    USER,
+    {
+      type: 'PLANNER_RESPONSE',
+      tool_calls: [{ name: 'ask_question', args: { questions: [{ question: '确认继续吗？' }] } }],
+    }
+  );
+  const answered = logFile(root, 'answered');
+  append(
+    answered,
+    USER,
+    {
+      type: 'PLANNER_RESPONSE',
+      tool_calls: [{ name: 'ask_question', args: { questions: [{ question: '旧问题' }] } }],
+    },
+    { type: 'GENERIC', content: 'A1: 好的' },
+    FINAL
+  );
+  const tracker = new TranscriptTurnTracker({ brainDir: root, now: () => Date.now() + 100 });
+  assert.equal(tracker.poll(Date.now() + 100), null);
+  const waits = tracker.getWaits();
+  assert.equal(waits.length, 1);
+  assert.equal(waits[0].sessionId, 'pending');
+  assert.equal(waits[0].prompt, '确认继续吗？');
+  assert.equal(tracker.hasActiveTurn(), true, 'a pending ask still belongs to an unfinished turn');
+});

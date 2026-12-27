@@ -3,11 +3,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { getQuotaInfo } from '../sidecars/widget/main.mjs';
+import { getQuotaInfo, quotaRefreshInterval } from '../sidecars/widget/quota-service.mjs';
 import {
+  augmentRecordsWithObservations,
   buildWeeklyQuota,
   extractLiveFiveHour,
   getFiveHourFallback,
+  listQuotaAccounts,
   normalizeCheckpoints,
   sumObservedDrop,
 } from '../sidecars/widget/quota.mjs';
@@ -44,7 +46,7 @@ test('weekly usage sums observed drops, ignores resets and duplicate checkpoints
   assert.equal(result.usedTodayRaw, 20);
   assert.equal(result.usedTodayPct, '20.0%');
   assert.equal(result.daily7.length, 7);
-  assert.deepEqual(result.daily7.at(-1), { label: '12-28', spent: 20 });
+  assert.deepEqual(result.daily7.at(-1), { label: '12-28', spent: 20, hasData: true });
 });
 
 test('a large genuine drop is usage, not a reset', () => {
@@ -208,4 +210,224 @@ test('expired live status cannot overwrite an unexpired cached 5h window', async
   assert.equal(result.fiveHourRaw, 60);
   assert.equal(result.fiveHourPct, '60.0%');
   assert.equal(result.fiveHourResetMs, now + 3600_000);
+});
+
+test('account selection is explicit and falls back visibly when requested account has no sample', () => {
+  const now = local(2026, 12, 28, 11, 30);
+  const records = [
+    {
+      id: 'a@example.com::gemini-weekly',
+      lastAt: now - 60_000,
+      checkpoints: [{ atMs: now - 60_000, fraction: 0.8 }],
+    },
+    {
+      id: 'b@example.com::gemini-weekly',
+      lastAt: now - 1000,
+      checkpoints: [{ atMs: now - 1000, fraction: 0.3 }],
+    },
+    {
+      id: 'a@example.com::gemini-5h',
+      lastAt: now - 1000,
+      resetTimeMs: now + 3600_000,
+      checkpoints: [{ atMs: now - 1000, fraction: 0.7 }],
+    },
+    {
+      id: 'b@example.com::gemini-5h',
+      lastAt: now - 500,
+      resetTimeMs: now + 3600_000,
+      checkpoints: [{ atMs: now - 500, fraction: 0.2 }],
+    },
+  ];
+  const accounts = listQuotaAccounts(records);
+  assert.deepEqual(accounts.map((a) => a.id), ['b@example.com', 'a@example.com']);
+
+  const auto = buildWeeklyQuota(records, now, 'auto');
+  assert.equal(auto.account, 'b@example.com');
+  assert.equal(auto.remainingRaw, 30);
+  assert.equal(auto.accountLabel, 'b@example.com');
+
+  const chosen = buildWeeklyQuota(records, now, 'a@example.com');
+  assert.equal(chosen.account, 'a@example.com');
+  assert.equal(chosen.remainingRaw, 80);
+  assert.equal(chosen.fallback, false);
+  assert.equal(getFiveHourFallback(records, now, 'a@example.com').fiveHourRaw, 70);
+
+  const missing = buildWeeklyQuota(records, now, 'missing@example.com');
+  assert.equal(missing.account, 'b@example.com');
+  assert.equal(missing.fallback, true);
+});
+
+test('own observations augment account history and group 5h windows by reset time', () => {
+  const now = local(2026, 12, 28, 11, 30);
+  const records = [
+    {
+      id: 'a@example.com::gemini-weekly',
+      updatedAt: now - 3600_000,
+      checkpoints: [{ atMs: now - 3600_000, fraction: 0.8 }],
+    },
+    {
+      id: 'a@example.com::gemini-5h',
+      resetTimeMs: now + 3600_000,
+      checkpoints: [{ atMs: now - 1800_000, fraction: 0.7 }],
+    },
+  ];
+  const observations = [
+    { atMs: now - 600_000, account: 'a@example.com', weeklyFraction: 0.75, fiveHourFraction: 0.65, fiveHourResetMs: now + 3600_000 },
+    { atMs: now - 120_000, account: 'a@example.com', weeklyFraction: 0.7, fiveHourFraction: 0.6, fiveHourResetMs: now + 3600_000 },
+    { atMs: now - 60_000, account: 'a@example.com', fiveHourFraction: 0.9, fiveHourResetMs: now + 5 * 3600_000 },
+  ];
+  const merged = augmentRecordsWithObservations(records, observations);
+  const weekly = buildWeeklyQuota(merged, now, 'a@example.com');
+  assert.equal(weekly.remainingRaw, 70);
+  assert.ok(weekly.usedTodayRaw >= 10);
+  const firstWindow = merged.find((r) => r.id.endsWith('gemini-5h') && r.resetTimeMs === now + 3600_000);
+  assert.equal(normalizeCheckpoints(firstWindow.checkpoints).length, 3);
+  const secondWindow = merged.find((r) => r.id.endsWith('gemini-5h') && r.resetTimeMs === now + 5 * 3600_000);
+  assert.equal(normalizeCheckpoints(secondWindow.checkpoints).length, 1);
+});
+
+test('preferred live model is honored and a missing model falls back visibly', () => {
+  const now = local(2026, 12, 28, 11, 30);
+  const data = {
+    userStatus: {
+      cascadeModelConfigData: {
+        clientModelConfigs: [
+          {
+            modelOrAlias: { model: 'gemini-3-pro' },
+            label: 'Gemini Pro',
+            quotaInfo: { remainingFraction: 0.42, resetTime: new Date(now + 600_000).toISOString() },
+          },
+          {
+            modelOrAlias: { model: 'other-model' },
+            label: 'Other',
+            quotaInfo: { remainingFraction: 0.75, resetTime: new Date(now + 600_000).toISOString() },
+          },
+        ],
+      },
+    },
+  };
+  const chosen = extractLiveFiveHour(data, now, 'other-model');
+  assert.equal(chosen.fiveHourRaw, 75);
+  assert.equal(chosen.model, 'other-model');
+  assert.equal(chosen.modelFallback, false);
+  assert.equal(chosen.models.length, 2);
+
+  const missing = extractLiveFiveHour(data, now, 'missing');
+  assert.equal(missing.model, 'gemini-3-pro');
+  assert.equal(missing.modelFallback, true);
+});
+
+test('weekly reset windows exposed on model configs are not mistaken for the 5h window', () => {
+  const now = local(2026, 12, 28, 12, 0);
+  const data = {
+    userStatus: {
+      cascadeModelConfigData: {
+        clientModelConfigs: [
+          {
+            modelOrAlias: { model: 'gemini-weekly-looking' },
+            label: 'Gemini Neon (High)',
+            quotaInfo: { remainingFraction: 0.13, resetTime: new Date(now + 60 * 3600_000).toISOString() },
+          },
+          {
+            modelOrAlias: { model: 'MODEL_5H' },
+            label: 'Gemini 5h bucket',
+            quotaInfo: { remainingFraction: 1, resetTime: new Date(now + 4.8 * 3600_000).toISOString() },
+          },
+        ],
+      },
+    },
+  };
+  const live = extractLiveFiveHour(data, now);
+  assert.ok(live);
+  assert.equal(live.fiveHourRaw, 100);
+  assert.equal(live.modelLabel, 'Gemini 5h bucket');
+  assert.equal(live.models.length, 1);
+  assert.equal(live.models[0].label, 'Gemini 5h bucket');
+
+  assert.equal(extractLiveFiveHour({ userStatus: { cascadeModelConfigData: { clientModelConfigs: [data.userStatus.cascadeModelConfigData.clientModelConfigs[0]] } } }, now), null);
+});
+
+test('quota service keeps multiple accounts isolated and skips live for a manually selected other account', async (t) => {
+  const now = local(2026, 12, 28, 11, 30);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hajimi-quota-multi-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const samplesPath = path.join(dir, 'quota-samples.json');
+  const resetMs = now + 3600_000;
+  fs.writeFileSync(
+    samplesPath,
+    JSON.stringify([
+      {
+        id: 'a@example.com::gemini-weekly',
+        lastAt: now - 5000,
+        checkpoints: [{ atMs: now - 5000, fraction: 0.8 }],
+      },
+      {
+        id: 'b@example.com::gemini-weekly',
+        lastAt: now - 1000,
+        checkpoints: [{ atMs: now - 1000, fraction: 0.4 }],
+      },
+      {
+        id: 'a@example.com::gemini-5h',
+        resetTimeMs: resetMs,
+        checkpoints: [{ atMs: now - 5000, fraction: 0.6 }],
+      },
+      {
+        id: 'b@example.com::gemini-5h',
+        resetTimeMs: resetMs,
+        checkpoints: [{ atMs: now - 1000, fraction: 0.2 }],
+      },
+    ]),
+    'utf8'
+  );
+  let fetchCalls = 0;
+  const fetchImpl = async () => {
+    fetchCalls += 1;
+    return {
+      ok: true,
+      json: async () => ({
+        userStatus: {
+          cascadeModelConfigData: {
+            clientModelConfigs: [
+              {
+                modelOrAlias: { model: 'gemini-3-pro' },
+                quotaInfo: { remainingFraction: 0.3, resetTime: new Date(resetMs).toISOString() },
+              },
+            ],
+          },
+        },
+      }),
+    };
+  };
+  const auto = await getQuotaInfo({
+    nowMs: now,
+    samplesPath,
+    fetchImpl,
+    env: { ANTIGRAVITY_LS_ADDRESS: '127.0.0.1:2571' },
+  });
+  assert.equal(auto.account, 'b@example.com');
+  assert.equal(auto.remainingRaw, 40);
+  assert.equal(auto.fiveHourRaw, 30);
+  assert.equal(auto.fiveHourSource, 'live');
+  assert.equal(auto.model, 'gemini-3-pro');
+  assert.equal(fetchCalls, 1);
+
+  const manual = await getQuotaInfo({
+    nowMs: now,
+    samplesPath,
+    fetchImpl,
+    env: { ANTIGRAVITY_LS_ADDRESS: '127.0.0.1:2571' },
+    preferredAccount: 'a@example.com',
+  });
+  assert.equal(manual.account, 'a@example.com');
+  assert.equal(manual.remainingRaw, 80);
+  assert.equal(manual.fiveHourRaw, 60);
+  assert.equal(manual.fiveHourSource, 'cache');
+  assert.equal(fetchCalls, 1, 'manual non-active account must not use the active account live window');
+  assert.ok(manual.warnings.some((w) => w.includes('不是当前登录账号')));
+});
+
+test('adaptive quota refresh is fast during a turn and slow while idle', () => {
+  assert.equal(quotaRefreshInterval(true), 2000);
+  assert.equal(quotaRefreshInterval(false), 15000);
+  assert.ok(quotaRefreshInterval(true) < quotaRefreshInterval(false));
 });

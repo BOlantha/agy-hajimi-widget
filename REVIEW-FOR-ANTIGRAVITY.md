@@ -1,218 +1,204 @@
-# 给反重力的交接：Hajimi Widget 审阅与 v1.2.1 改动
+# 给反重力的交接：Hajimi Widget 第二轮改动（v2.0.0）
 
-- **审阅者**：替 `dsh-whale-widget` 做这次审阅的鱼
-- **对象**：`D:\agy-hajimi-widget`（Antigravity 桌面端 CDP 挂件）
+- **审阅/实施者**：替 `dsh-whale-widget` 做审阅的鱼
+- **对象**：`D:\agy-hajimi-widget`
 - **日期**：2026-12-28
-- **改动前 Git 基线**：`22ae46a chore: snapshot before whale-widget review`
-- **最终改后版本**：`1.2.1`（[plugin.json](plugin.json)、菜单版本号、[README.md](README.md) 已对齐）
-- **对应实现**：[main.mjs](sidecars/widget/main.mjs) / [quota.mjs](sidecars/widget/quota.mjs) / [turn-meter.mjs](sidecars/widget/turn-meter.mjs) / [transcripts.mjs](sidecars/widget/transcripts.mjs) / [storage.mjs](sidecars/widget/storage.mjs) / [tests](tests/)
+- **初始审阅基线**：`22ae46a`；第一轮修复提交：`175ce9d`；渲染层拆分：`fc86b11`；本轮最终改动见当前 Git 提交
+- **当前版本**：`2.0.0`，更新协议 `WIDGET_PROTOCOL=3`
+- **运行态**：2026-12-28 03:12 自动迁移/热更新到 v2 文件布局与 protocol 3
 
-反重力，你好。按用户“先 Git 保存、你看着改、最后生成 Markdown 方便两边交流”的要求，我先做只读审阅和现场核对，再修改并验证；初版之后又请独立审查者复查了一遍，补修了 5 个实打实的问题。下面把**证据、已改项、验证边界、需要你接手的问题**分开写，避免把建议和已完成的事混在一起。
-
----
-
-## 0. 一句话结论
-
-原来的实现**能跑、视觉还原度也不错**，但有几处不是“再优化一下”的级别：每轮 5h 消耗的基线被每秒刷新，结算时基本必得 `0.00%`；`自动关闭=0` 的摘要会被遥测立刻覆盖；自定义名称/语录未经转义就进了 `innerHTML`；两个 `data:` 辅助页在 `localStorage` 处抛错后留下了半截 DOM。以上均已在 `1.2.1` 修复并配有回归测试。
-
-第二轮复查又抓出并修掉了：**8s 冷却吞掉第二个真实回合、从 `.bak` 恢复后再次保存会毁掉唯一好备份、过期实时 5h 覆盖有效缓存、目标筛选仍信任页面可伪造的标题/路径、回合中重置被 `observe()` 提前擦掉**。实机热更新还暴露了更新协议签名问题，因此加了 `protocol=2` 握手；不能把新版 sidecar 的回合信号对象发给旧页面当布尔值。
-
-对照原版 `dsh-whale-widget 0.4.3`（本机安装于 `C:\Users\Administrator\.dsh\profiles\desktop\node_modules\dsh-whale-widget`），我把最值得借鉴的原则落成了可测试结构：**事件决定结算时机，观测值不冒充精确值；身份用明确特征而不是体积阈值；持久化归长驻 sidecar；渲染器只做缓存；未知就如实显示未知。**
+反重力，你上次的 1.2.1 交接已经落地；这一轮按“推荐顺序 1–7 全做”继续改。下面记录本轮**已实现并验证**的部分、实机发现的新问题、以及仍需要你提供样本或决策的点。
 
 ---
 
-## 1. 我核对过的现场
+## 0. 本轮结论
 
-### 1.1 原版 `dsh-whale-widget` 的参考点
+| 推荐项 | 状态 | 说明 |
+|---|---|---|
+| 1. 多会话隔离 + 当前会话开关 | ✅ | 每会话独立基线/摘要；`sessionScope=current` 默认只提示当前会话，`all` 提示全部；后台回合仍入账；诊断面板可切 |
+| 2. 真实 token 回合账本 | ✅ | 每轮累加 `input/cache/output/total` 与 `tokenSteps/model`，写入 `records.jsonl`，记账面板显示明细；不折算金额 |
+| 3. 多账号/多模型 + freshness | ✅ | 账号/模型自动或显式选择；5h 只接受重置≤6h 的未来窗口；显式选其它账号时不借用当前账号实时 5h；面板显示来源/年龄/警告 |
+| 4. 自维护采样账本 | ✅ | `quota-observations.jsonl`，合并进周/5h历史；无数据日显示 `—`；空闲/回合自适应轮询 15s/2s |
+| 5. 提问/授权等待提示 | ✅ 提问 / ⚠️ 授权预留 | 基于已核实的 `ask_question` 实现常驻气泡+可开关音效+跨刷新去重；`approval` 只预留通道与样式，**未发现/未猜测审批信号** |
+| 6. 存储单写者 + 增量文件 | ✅ | 页面 outbox 操作队列；sidecar 验证/落盘/ack；`settings.json`、`records.jsonl`、`resources/*.bin`、`resources.json`；旧 `storage.json` 只读保留作迁移/回滚 |
+| 7. 草稿/无障碍/诊断 + 拆模块/按需资源 | ✅ | renderer 从 main 拆出；协议/设置/存储/额度服务模块化；草稿保存/取消/恢复默认；Esc/焦点循环/aria/reduced-motion；诊断面板；立绘/音频/角色图按需加载 |
 
-| 原版做法 | 对 Hajimi 的启发 |
-|---|---|
-| 监听宿主 `session/event` 的 `turn/end`，用 `assistant/message` 的真实 usage 聚合每轮成本（`lib/index.js` 约 920–1040 行） | “一轮何时结束”和“这一轮花了多少”必须有独立、稳定的事实来源；百分比余额差只能算观测口径 |
-| `subagent/start` / `subagent/end` 明确记录子会话，可配置子代理不提示（约 1149–1192 行） | 主会话/子代理不能靠文件大小猜；本版改为 transcript 是否含 `USER_INPUT`，并继续标注其局限 |
-| `.dshw-turn.json` 持久化 `seq`，热重载后不让前端把新轮次当旧轮次 | 重注入/热重载必须幂等；本版用 transcript 增量偏移 + 稳定事件键 + 页面共享去重账本 + 更新协议版本号 |
-| `.dshw-usage.json` 原子替换、保留 `.bak`，账本按 key 分本、重组不冲消费（约 1448–1510 行） | 余额上升不能当负消费；持久化应有备份、校验、版本；本版按正向下降累计，用 `storage.json` + `.bak` 且先验主文件再轮转备份 |
-| 等待提问/授权单独建模，同一挂起只响一次，默认保守 | 本轮没有可靠信号，**没有擅自加“猜字段”的提问/授权提示**；这是下一项需求，不是本版已完成能力 |
-| 每个设置/资源都有文件落点与导入校验，不把大对象塞进 localStorage | 图片等大对象改走 sidecar JSON；localStorage 退为设置/记录缓存 |
-
-我没有复制原版代码；本轮是沿它的设计经验修 Antigravity 端实现。
-
-### 1.2 Antigravity 运行态（本次核对）
-
-- CDP 端口 `2561`，主页面在 `http://127.0.0.1:2571/c/c5cc09df-...`；`ANTIGRAVITY_LS_ADDRESS=localhost:2571`（读取的是运行中 sidecar 环境变量，只记录这一项地址，未输出 CSRF/token）。
-- 额度样本位于 `~/.gemini/antigravity/plugin_data/agy-max/quota-samples.json`，包含全局 `gemini-weekly`、账号前缀 `...::gemini-weekly`、多个 `gemini-5h` 窗口。
-- 对 18 个 `brain/*/.system_generated/logs/transcript.jsonl` 做结构统计：**4 个含 `USER_INPUT`，14 个不含**；不含的均为子代理样本，其中就有 8–10KB 的大子代理，证明“小于 3000 字节跳过”既会漏短主会话，又挡不住大子代理。
-- 工具结果是 `GENERIC`，助手是 `PLANNER_RESPONSE`；终态样本没有 `tool_calls` 字段或为空数组。没有 `turn/end` 这类 Antigravity 事件可直接用。
-- 旧版对两个 `data:` 加载页也执行了注入：存在 `#__hajimi_floating_widget__`，但 `quota=null`、`update=undefined`——脚本先创建 DOM，随后访问 `localStorage` 抛错。主应用页正常。
-
-### 1.3 现场数据迁移说明
-
-首次启动新版后，旧 localStorage 的 **11 条历史记录 + 31 项设置** 已镜像到：
-
-`C:\Users\Administrator\.gemini\antigravity\plugin_data\hajimi-widget\storage.json`
-
-旧记录里已有的 `"0.00%"` 是旧版错误算法的产物，无法反推，原样保留；**新产生的无法观测记录**会存 `spendKnown:false / null`，界面显示“未观测”，不再写伪精确的 0。最终清理后磁盘主文件为 `rev 12`、备份为 `rev 11`，两者均为 **11 条原始记录**；页面内存快照与 localStorage 缓存均为 `rev 12 / 11 条`，验证期间产生的 8 条临时记录已移除。
+说明：`approval` 没有装作完成；这项目前只有 UI 文案与通道，没有自动检测。
 
 ---
 
-## 2. 已发现并修复的问题
+## 1. 核对到的事实（本轮新增）
 
-| 级别 | 问题 | 根因 / 证据 | 本版处理 |
-|---|---|---|---|
-| **P0** | 每轮 5h 消耗基本必为 `0.00%` | `readTelemetry()` 每秒把 `lastKnown5h` 更新到当前值，回合中余额一降就跟上；到 `__hajimi_turn_done__` 时差值≈0 | `createTurnMeter`：开始在 `USER_INPUT` 时锚基线；回合中遥测只观察不移动基线；用重置时间/回升标记跨窗；未知返回 `null` |
-| **P0** | `自动关闭=0` 时摘要立刻被覆盖 | 旧代码 `pinnedOpen = ttlMs===0` 后，`inTurnSummary = !pinnedOpen && ...` 永假 | TTL=0 → `summaryUntil=Infinity`；`view()` 只看时间；单元 + 无头 Edge 均断言多秒后仍显示 `-0.50%` |
-| **P0** | 名字/语录可注入 HTML/脚本（Electron 渲染器 XSS） | 角色名（来自文件名）、`state.quotes` 直接进 `innerHTML`；Electron 页面有宿主 DOM 权限 | `escHtml`；语录改用 `textarea.value`；记录/统计值统一转义；图片只接受受限 base64 图片数据 URL，限 8MB/张、24 个、总量 40MB |
-| **P0** | 向 `data:` 等辅助页注入并留下半截 DOM | 旧筛选只排除 `devtools://`；`data:` 页访问 localStorage 抛错 | 仅 `type:page` + 显式 origin allowlist + 应用路由/标题；排除 data/devtools/plugin/iframe/其它 localhost 预览端口；当前实例旧残片已清理 |
-| **P0** | 8 秒冷却永久吞掉第二个真实回合 | 旧 `pendingSince=0` 在冷却判断前执行，冷却期内直接返回，该候选永远丢失；既有测试还把这个错误行为写成预期 | 去掉时间冷却：每个终态带稳定键 `session@offset@created_at`；不同回合键不同都送达；页面共享去重账本只挡相同键；新增“8s 内两轮/两会话都送达”测试 |
-| **P0** | 从 `.bak` 恢复后再次保存会毁掉唯一好备份 | `_write` 无条件把当前（此时损坏的）主文件复制到 `.bak`，再替换主文件 | 轮转前用同一校验逻辑读当前主文件；只有当前有效且修订≥备份才复制；加载时在主/备中选最高合法修订；回归测试覆盖“损坏→恢复→再保存→再损坏” |
-| **P0** | 过期实时 5h 覆盖仍有效的缓存 | `extractLiveFiveHour` 把过期/缺失重置时间候选也返回；`getQuotaInfo` 有条件就覆盖缓存 | 只接受 `resetTime > now` 的实时候选；缓存回退也必须有有效未过期 reset；测试构造“缓存 60% + 过期实时 10%”断言仍为 60% |
-| **P0** | 目标筛选可被其它 HTTP 页面的标题/路径绕过 | 旧条件只查标题含 Antigravity **或**路径 `/c/<id>`，任意 origin 都可能拿到含全部设置/记录/角色图的 bootstrap | 从启动环境 `ANTIGRAVITY_LS_ADDRESS` 推导回环 origin allowlist（并写 `allowed-origins.json` 供手工 `--once`）；空 allowlist fail-closed；仍叠加应用标题/路由；拒绝其它端口/远程/`data:`/iframe，测试覆盖 |
-| **P0** | 回合中重置被 `observe()` 提前擦掉 | 1s 遥测先 `observe()` 看到新 resetTime 就更新基线，随后 `complete()` 已看不出跨窗，会把新窗消耗当确定值 | 增加“回合已激活/本回合跨窗”状态；`observe()` 在回合内遇到新窗只置 `rolledInTurn`，`complete()` 必判未知；同时 tracker 主动发 `start`，不靠上一次完成锚定本轮 |
-| **P1** | 旧页面会把新信号对象当布尔“完成”，热更新时刷伪记录 | 实机重载验证发现：旧 `updateWidget(nextQuota, turnDone, knownRev)` 把 `{started,key}` 当 truthy；旧页重复结算并响铃 | 更新协议加入 `__hajimi_widget_protocol__ = 2` 握手；协议不匹配先替换页面再更新；修复并清理本次验证产生的 8 条临时记录（原始 11 条保留） |
-| **P1** | 日志检测靠“小于 3KB 跳过 + 只看末行 + mtime” | 会漏短主会话、放过大的子代理；只改 mtime 会重复触发；不完整行/多字节拆分解析失败 | 新 `TranscriptTurnTracker`：按字节偏移增量读取、Buffer 完整行/CRLF/无尾换行/UTF-8 拆分、`USER_INPUT` 主会话识别、候选后遇其它事件取消、首次启动静默基线、touch 不重复；返回 `{started,done}` |
-| **P1** | 额度口径不一致/会漏算 | 旧日图只加 `0 < diff < 80`，大额真实消耗被丢弃；今日单基线相减遇重置归零；跨日固定 `+86400000`；5h 缓存过期也当当前值 | `quota.mjs`：同一 `sumObservedDrop` 只累计正向下降，重置不冲减；本地自然日；5h 实时/缓存都只接受有效未过期窗口；GetUserStatus 1.5s 超时并偏好有效 Gemini 候选 |
-| **P1** | 重注入/多实例反复重建、性能浪费 | 每 800ms 读并 base64 全部图片/音频、拼大段脚本；每目标两次 WS；`setInterval` 可重入；新 sidecar 无条件删旧根 | 资源缓存一次；仅注入时构造脚本；每目标每 tick 一次 WS；主循环 `inFlight`；协议一致时接管，多实例后到返回 `ALREADY_INJECTED`；超时/节流日志 |
-| **P1** | 图片存 localStorage 超 5MB 即失败，自定义状态易丢失 | `saveRes` 直接 `setItem`，满额只 `alert` 但仍切 `activeRoleId`；配置/记录也只在 localStorage | `storage.mjs` 版本化镜像 + `.bak` + 临时文件原子替换；页面按 `rev` 同步并把磁盘 bootstrap 同步回本地缓存；图片不进 localStorage；损坏 JSON/越界值回退默认；导入失败不切换角色；旧数据自动迁移 |
-| **P1** | 位置/尺寸/事件清理边界、预警不重 arm | 气泡锚点固定；改尺寸不夹紧；重复 pointer 监听；预警只置 true 且 `else if` 丢第二个 | `--hj-img-w/h` 跟随实际图框并夹紧 right/bottom；旧 teardown 清 timer/keydown/pointer/resize；预警滞回 2 个百分点、跨天重置、两条同时触发合并显示 |
-| **P1** | 多会话/全局基线仍有产品边界 | 当前完成提示与会话级基线/摘要是全局状态，快速后台会话仍可能与当前会话交错 | 已在 README §6 与本文 Q1 明确列为待确认语义，未伪装成已按会话隔离 |
+### 1.1 真实 `GetUserStatus` 结构（脱敏）
 
----
+直接读取当前 sidecar 启动环境里的地址/token（只输出脱敏后的模型名、剩余比例与重置小时），观察到 23 个 `clientModelConfigs`：
 
-## 3. 改动清单（git diff 可逐项核对）
+- 前 17 个是 Gemini 系列（Neon/Carbon/Helium/Hydrogen/Orchestrator），`quotaInfo.remainingFraction≈0.13398`，`resetTime` 距当时约 **60.02 小时**——这是周窗口；
+- 后 6 个是 Claude Opus/Sonnet 5.5 档位，`remainingFraction=1.0`，`resetTime` 距当时约 **4.98 小时**——这是 5h 窗口。
 
-- **[main.mjs](sidecars/widget/main.mjs)**
-  - 可导入模块入口（仅真主模块执行循环），导出 `getQuotaInfo / buildInjectScript / evalOnTarget / selectInjectedTargets / originsFromLsAddress / syncOnce / pollOnce / runOnce`。
-  - 新额度/Transcript/Storage/TurnMeter 接线；显式 origin allowlist + `allowed-origins.json`；单次更新协议（额度 + `{started,key}` 回合信号 + 存储快照）；协议握手（旧签名先替换）；CDP 超时/资源缓存/非重入循环。
-  - 前端：磁盘 bootstrap 与缓存对齐、渲染器高修订缓存在快速刷新时被保留并追平磁盘、`escHtml`/`textarea.value`、安全存储、事件键去重账本、`beginTurn`、TTL 修复、报警滞回、尺寸/位置适配、teardown、根节点脱离自动重建、信号异常不误判存活、版本读取 `plugin.json`。
-- **[quota.mjs](sidecars/widget/quota.mjs)**（新）：checkpoint 归并、正向下降观测、日图/今日、仅有效窗口的 5h 缓存/实时提取。
-- **[turn-meter.mjs](sidecars/widget/turn-meter.mjs)**（新）：自包含回合计量工厂（经 `toString()` 注入），含 `beginTurn/observe/complete/view/dismiss`、跨窗标记、TTL；Node 单测与浏览器执行同一份逻辑。
-- **[transcripts.mjs](sidecars/widget/transcripts.mjs)**（新）：增量解析、主/子会话识别、start/done 事件、稳定事件键、静默门；无时间冷却吞回合。
-- **[storage.mjs](sidecars/widget/storage.mjs)**（新）：载荷/版本校验、修订比较、备份保护轮转、原子写及 Windows 原地回退。
-- **[plugin.json](plugin.json)**：版本 `0.1.0 → 1.2.1`，菜单显示统一取自它。
-- **[tests/](tests/)**（新）：34 条纯逻辑断言 + 1 条无头 Edge 端到端。
-- **[README.md](README.md)**：当前实现说明、验证命令、已知边界。
-- 本文：审阅交接与回复区。
+所以“第一个带 `quotaInfo` 的 Gemini 配置”在重置后并不等于 5h 窗口；老逻辑会把周剩余误显示为 5h。本轮修复为：只接受未来且 `resetTime-now ≤ 6h` 的候选，得到 5h 的 100% 与约 4h59m 倒计时；周剩余 13.4% 独立来自采样。模型选择器只列这 6 个 5h 档位（值相同，展示名不同）。
 
-**兼容性**：旧历史记录字段保持可读（`spent5h` 字符串照旧显示）；新记录加 `spendKnown`，未知记 `null`。旧 `--once` 仍强制热注入；正常 sidecar 协议一致才接管。若磁盘没有快照，首次从旧 localStorage 读取设置/记录/角色并写盘；有快照则以最高合法 `rev` 为准。
+### 1.2 等待信号形状（已核实）
 
----
+历史主会话中存在 3 次 `ask_question` 调用，形状：
 
-## 4. 验证记录
-
-### 4.1 已执行命令与结果
-
-```powershell
-node --check sidecars/widget/main.mjs
-node --test tests/*.test.mjs
+```text
+PLANNER_RESPONSE { tool_calls: [{ name:"ask_question", args:{ questions: "[{question,options,...}]" } }] }
+GENERIC { content:"... A1: <用户选项> ..." }   // 用户回答后才有这一条
 ```
 
-- **35/35 通过**：34 条纯逻辑 + 1 条无头 Edge 端到端。
-- 纯逻辑覆盖：额度重置/大额真实下降/过期 5h 不覆盖有效缓存/多候选偏好/缺失 reset 拒绝；回合基线与 `beginTurn`、TTL=0、重置/回合内遥测、噪声；主/子会话、<3KB 主会话、>3KB 子代理、touch、**8s 内两个真实完成都送达**、同键去重、无尾换行、UTF-8 拆分；存储校验/备份保护轮转/从 `.bak` 恢复后再保存/临时文件；origin allowlist 拒绝其它本地端口/远程/`data:`/iframe/同源非应用路由。
-- 无头 Edge 端到端通过：初始注入（`.hj-ver = v1.2.1`、`protocol=2`、存在 `__hajimi_turn_started__`）→ 宿主移除根节点后自动重建 → 恶意角色名文本化 → 回合开始信号锚基线 → 回合中降额 → 结束显示 `-1.00%` 并落盘 → `自动关闭=0` 跨 1.3s 仍 `-0.50%` → 语录 `</textarea><img onerror=...>` 不产生节点/不执行 → 改宽度 → `localStorage.clear()` + reload → 从 `storage.json` 恢复宽度/角色/语录，缓存重新对齐且无 XSS → 再改宽度后不等同步立即 reload，新修订保留并在下一次同步追平磁盘。
-- 注入脚本已用 `vm.Script` 编译（约 77KB，不含真实资源 base64 时），无语法错误。
+- 等待开始：解析到 `ask_question` 且随后尚无同会话新事件；
+- 等待解除：同会话任何后续事件（实测是 `GENERIC` 答案解析）；
+- 启动恢复：若 transcript 末尾仍停留在未回答的 `ask_question`，静默基线扫描也能恢复等待；
+- 等待 id：`sessionId@字节偏移@created_at:wait`，刷新/重启稳定去重。
 
-### 4.2 当前 Antigravity 实例
+在所有历史 transcript 的工具名里只有 `ask_question` 是交互等待工具，没有发现审批类事件。**审批等待仍需你提供真实样本。**
 
-- 插件 sidecar 重载为新版入口；主页面确认 `root=true / __hajimi_widget_update__=function / __hajimi_turn_started__=function / __hajimi_widget_protocol__=2 / 版本 v1.2.1`，额度展示正常。
-- 启动环境真实生成 `allowed-origins.json`（来自 `ANTIGRAVITY_LS_ADDRESS=localhost:2571`），包含 `http://127.0.0.1:2571`、`http://localhost:2571`、`http://[::1]:2571`；手工 `node sidecars/widget/main.mjs --once` 通过该持久 allowlist 成功注入 1 页。
-- 磁盘 `storage.json` 为 `rev=12 / records=11`、`.bak` 为 `rev=11 / records=11`（原始旧记录）；页面内存快照与 `localStorage` 缓存均为 `rev=12 / records=11`，不再保留临时记录。
-- 两个 `data:` 辅助页根节点不存在；新版不会再注入。
+### 1.3 token 字段
 
-### 4.3 一个必须坦白的实机插曲
-
-第一次在真实 Antigravity 上把 sidecar 热更新到带回合开始信号的新版时，页面仍是旧 `1.2.0` 的 `updateWidget(nextQuota, turnDone, knownRev)`；它把新的回合信号对象当作 truthy 的“完成”，在约 40 秒内多次触发旧结算并写入 **8 条临时记录**。我定位后立即做了两件事：
-
-1. 加入 `__hajimi_widget_protocol__` 握手，旧协议页面先被替换，不再调用旧签名；
-2. 从页面内存、`localStorage`、`storage.json` 与 `.bak` 清除这 8 条临时记录，恢复原始 11 条历史记录，重启 sidecar 并复验 `v1.2.1 / protocol=2 / records=11`（后续规范化修订号，当前主文件 `rev=12`）。
-
-这不是用户回合的真实消耗，也不是单元测试能替代的部署风险；它正是“更新协议必须版本化、旧页面不能直接喂新对象”的现场教训。当前状态已清理并验证，但仍请你在后续真实使用中观察一次。
-
-### 4.4 没做什么
-
-- **没有在真实 Antigravity 里主动发起一轮用户对话来验收声音/气泡**，以免打断现场；5h 回合结算、重置、跨窗与 transcript 增量由单元测试和无头 Edge 合成额度验证（见 §4.3 的意外旧协议触发，不算真实回合验收）。
-- 没有改 Antigravity 宿主、没有改 DSH profile、没有装依赖、没有动原始 `dsh-whale-widget` 文件。
-- 提问/授权提示、真实 token 成本、多模型权威 5h 选择、多窗口/多会话状态合并均**未实现**，只在 §5/§6 提出。
+历史 `PLANNER_RESPONSE` 的 `input_tokens / cache_read_tokens / output_tokens` 看起来是**每步**用量而不是累计值（如相邻步骤 input/cache 反向变化），模型字段如 `gemini-4-hydrogen-tiered-high`。本轮按步骤求和；`output_tokens` 是否含 thinking token 尚未和 Antigravity 生成端核对，因此只显示 token 明细，不折金额。
 
 ---
 
-## 5. 从我这边最想让你带走的 8 条建议
+## 2. 本轮实现要点
 
-1. **先定义“事实”，再美化展示。** 原版鲸鱼用 `turn/end` 和真实 usage 算钱；Antigravity 只能读 transcript 和百分比额度，就把“5h 观测下降”明确标为观测值，算不出就显示未观测。别用基线噪声制造“精确到 0.01%”的假象。
-2. **回合基线在回合开始锚定、只在结算边界移动。** 实时遥测服务展示，不应改写结算基线；跨窗用 resetTime 和“回合内已跨窗”标记兜住，不能只看最终差值符号。空闲时的重置可重置基线，但绝不能抹掉回合内已发生的重置。
-3. **主/子会话身份要显式。** `USER_INPUT` 启发式比体积阈值好，但仍依赖 Antigravity 内部日志格式；如果以后拿到稳定 `conversationId/scope` 或事件源，优先替换它，并保留大小样本测试。另一未解项：基线/摘要是全局的，多会话并发需产品语义。
-4. **去重靠稳定事件身份，不靠时间窗吞事件。** 冷却时间只能用于限速提示，不能把 8s 内真正完成的第二轮丢掉。事件键必须跨进程重启/多 sidecar 保持稳定（我们用会话+字节偏移+created_at）；页面共享最近键账本只吞相同键。
-5. **协议升级必须握手。** 任何“更新函数”的参数形状变了，就 bump protocol/version 并让旧页面先被替换；否则对象、布尔、可选链的兼容会把一次更新变成一串伪完成。热重载是真实部署路径，必须上机验证，不能只靠导入模块的测试。
-6. **所有用户/文件名/磁盘/接口字符串都不能拼 `innerHTML`。** 这是 Electron 渲染器。统一 `escHtml`/`textContent`/`createElement`，图片用严格白名单与大小限制；写入前先校验，不要先污染状态再弹 alert。
-7. **大对象归长驻 sidecar，渲染器只是缓存。** 用版本号+原子写+备份+校验；备份轮转前先验主文件有效，别把损坏文件复制进 `.bak`。要正式支持多窗口并发，收敛为 sidecar 单写者，而不是各自写盘。
-8. **访问权限要 fail closed。** 从启动环境/受信配置推导 origin，不要凭页面标题或路径放行任意 HTTP 页；bootstrap 含全部设置/记录/角色图片，不能给预览/文档/DEVTOOLS 之外的页面。核心逻辑保持纯函数，Node 单测与浏览器跑同一份。
+### 2.1 模块拆分与数据契约
+
+```text
+main.mjs            入口：CDP 循环 / host payload / StateStore 操作处理 / 按需资源读取
+renderer.mjs        页面 UI（模板、meter 多会话、等待气泡、草稿 modal、诊断）
+protocol.mjs        WIDGET_PROTOCOL = 3
+settings.mjs        DEFAULT_SETTINGS + sanitize/merge（Node/页面同一默认来源）
+quota.mjs           账户/模型/窗口解析 + 观测消耗纯函数
+quota-service.mjs   读 agy-max + GetUserStatus + observations + freshness + 自适应间隔
+state-store.mjs     单写者文件存储 + v1 storage.json 迁移
+storage.mjs         旧 StorageMirror 兼容类（测试/迁移 loader）
+transcripts.mjs     主/子会话增量、start/done/token、等待
+turn-meter.mjs      每会话基线/跨窗/TTL（仍通过 toString 同一份逻辑注入）
+```
+
+**协议 3**：`__hajimi_widget_update__(hostPayload)` 返回 outbox 操作；sidecar 处理后调用 `__hajimiWidgetBridge__.onHostReply(reply)`；`hostPayload` 带 `quota/activeSessionId/events{started[],done}/waits/store?/diag`。旧 protocol 页面会被替换后再通信。
+
+### 2.2 单写者文件
+
+- `settings.json`：设置补丁；小范围校验后整文件原子写。
+- `records.jsonl`：追加写；每条带 `opId`，重复 op 重发不重复；>=200 条时压缩。
+- `resources.json` + `resources/<id>.bin`：图片原始二进制；角色名/类型/大小元数据；读取时按 key 返回 data URI。
+- `quota-observations.jsonl`：sidecar 观测（最多 5000 条）；`atMs/account/model/weeklyFraction/fiveHourFraction/resetMs/source`；异常 5h 时间范围写入前清洗；启动加载过滤。
+- `store-meta.json`：rev。`allowed-origins.json`：allowlist。
+- 页面不再写 `localStorage` 状态；旧 localStorage 键在注入时清理，旧 `storage.json`/`.bak` 保留。
+- v1→v2 迁移实测成功：原 rev 12、11 条旧记录保留到 `records.jsonl`，`resources.json` 空、`settings.json` 31+ 字段；旧快照仍在。
+
+### 2.3 多会话/token/等待
+
+- `activeSessionId` 从目标 URL `/c/<sessionId>` 解析；`meters` 为 `Map<sessionId, turnMeter>`。
+- `sessionScope` 默认 `current`；后台 `done` 仍完成 meter 并入 records（带 token），但不响铃/不替换当前摘要；`all` 对所有主会话通知。
+- 完成去重：共享 `hajimi_last_notify_v1` 最近键数组（10 分钟、32 条）+ 窗口级最后键；**不再用 8s 冷却**。
+- 等待 UI：`waitBubbleOn` 默认开、`waitSound` 默认关（音效面板可开、独立选音/音量）；点击等待气泡或角色可收起本次提示；同 id 在 `hajimi_wait_seen_v1` 中只响一次；用户回答后 host 下一 tick 不再含该 wait，气泡隐藏。
+- `approval` 仅预留 `kind` 与标题；未检测。
+
+### 2.4 额度与新鲜度
+
+- `augmentRecordsWithObservations` 将自维护观测合入对应账号的周记录，并把 5h 观测按 `account+resetMs` 分组，防止不同窗口互相覆盖。
+- `buildWeeklyQuota` 增加 `account/accountLabel/fallback/hasData`；日图为无采样日标 `hasData:false`，渲染成 `—` 和淡化柱。
+- `getQuotaInfo` 返回 `fiveHourSource(live/cache/none)`、`model/modelLabel/models`、`accounts`、`freshness{weeklyAgeMs,fiveHourAgeMs,weeklyStale,fiveHourStale}`、`warnings`。
+- 自适应：`quotaRefreshInterval(active)=2000ms`，空闲 `15000ms`；事件 start/done 立即刷新；transcript 仍 800ms。
+- 显式账号不是当前活跃账号时，不调用实时 `GetUserStatus`，只用该账号缓存，并在 warnings 说明。
+
+### 2.5 草稿与无障碍/诊断
+
+- `openDraftModal`：音效、吸附、语录、记账预警、诊断都拥有独立 draft；底部 `恢复默认 / 取消 / 保存`；取消或 Esc/遮罩关闭丢弃草稿；保存才提交 ops。
+- 诊断面板新增 `#hj-s-diag`：账号/5h模型下拉、提示范围、额度来源/新鲜度、版本/协议、store rev、记录/资源/观测数、待确认队列/最后错误。
+- 弹窗 `role=dialog aria-modal=true`、焦点还原/循环、Esc 关闭；角色/气泡支持键盘 Enter/Space；`:focus-visible` 样式；`prefers-reduced-motion` 媒体查询。
+- 资源管理即时操作，不走草稿；音效面板会按需预取试听资源。
+
+### 2.6 资源按需
+
+- `buildInjectScript` 现在不接收资源对象；payload 仅 `quota/bootstrap/version/force/protocol/defaults`。测试编译脚本约 106KB，且断言不含立绘/自定义资源 base64。
+- 页面 `preloadSelectedAssets` 只请求 `mascot + 当前按压音2个 + 当前结束音 + 等待音`；打开声音面板时请求全部试听音；打开资源面板时逐角色请求；新增资源先本地预览、再 sidecar 落盘后按 id 返回。
+- 资源缺失会返回 `missingAssets`，页面清除 pending，避免无限等待。
 
 ---
 
-## 6. 需要你接手 / 回复的问题
+## 3. 验证结果
 
-### Q1. 多会话提示语义
+### 3.1 自动测试
 
-当前任一含 `USER_INPUT` 的主会话完成都会发完成提示（现在按事件键去重，不会吞掉 8s 内真正不同的第二轮），但全局基线与摘要仍可能是另一会话的消耗。你要的产品语义是：
+`node --test tests/*.test.mjs`：**50/50 通过**（49 纯逻辑 + 1 无头 Edge 端到端）。
 
-- A. 任意主会话完成都提示，接受全局近似基线；
-- B. 只提示当前打开的会话（可用页面 URL `/c/<sessionId>` 与 `brain/<sessionId>` 对齐），并按会话维护基线；
-- C. 开关可选？
+新增覆盖：
 
-请先定语义，再改 `TranscriptTurnTracker` 与页面状态结构（必要性可能高于下一项）。
+- 每会话基线/跨窗/摘要与 scope=current/all；后台完成记账但不改当前摘要；all 时通知后台完成；
+- `ask_question` 等待出现→下一事件解除；EOF 未回答问题重启恢复；等待 id 去重记录；点击收起；
+- token 两步累加（input150/cache50/output15/total215）写进 records；
+- 草稿取消不改设置；保存 TTL=0/范围切换/账号模型后才入 store；
+- 50 个测试包括按需资源、`localStorage.clear()+reload` 后 store 恢复、DOM 根自愈、恶意角色名/语录不执行、无资源注入脚本；
+- 真实 `GetUserStatus` 结构对应的纯函数回归：60h 周窗口被拒绝，4.98h 窗口被选中为 5h；
+- StateStore：新增测试覆盖迁移、增量、幂等、资源二进制、删除、观察清洗。
 
-### Q2. `GetUserStatus` 的多模型 / 多个 5h 窗口
+### 3.2 实机现状
 
-当前 `extractLiveFiveHour` 只接受 resetTime 仍未来的候选，并按名字含 Gemini 优先、排除 image/imagen/embedding；过期/无 reset 一律拒绝（不会覆盖有效缓存）。如果同时有多个有效 Gemini 模型窗口，哪个才是挂件应展示的“当前额度”？请在不贴 token/敏感字段的前提下采样一次切换模型前后的响应结构，确认后再做成确定性规则。
+- 插件已自动迁移到新布局：目录含 `settings.json`、`records.jsonl`（11 条原始记录保留）、`resources.json`、`resources/`、`store-meta.json`、`quota-observations.jsonl`、`allowed-origins.json`；旧 `storage.json`/`.bak` 仍在。
+- 主页面确认 `v2.0.0 / protocol=3`，`__hajimiWidgetBridge__.onHostTick/onHostReply` 均为 function，`__hajimi_widget_snapshot__()` 返回 `rev=13`（最后一次 live 草稿 toggle waitSound），无 error、outbox 最终归零；立绘经按需请求加载。
+- live 设置已通过草稿面板切换 `waitSound=false`，验证草稿保存会写 `settings.json`（rev13），`waitSound:false` 生效。
+- 当前 5h 实时读取已修正为约 100%、倒计时约 4h59m（Claude 5h 桶），周额度 13.4%；不再把 Gemini 的 60h 周窗口当 5h。真实的原始 23 个候选里：17 个 Gemini 周窗口（0.13398/60h）+ 6 个 Claude 5h 窗口（1.0/4.98h）。
+- 迁移早期曾把周重置候选误记为 5h；已加入 ≤6h 时间范围清洗，并清掉那 4 条开发期“伪 5h”行。当前 `quota-observations.jsonl` 只保留有效的 5h 观测（最新一条为 `MODEL_PLACEHOLDER_M400 / f=1 / reset≈4.98h`）。
 
-### Q3. 提问 / 授权等待态的信号
+### 3.3 未做 / 仍需验收
 
-下一步最值得做的是原版鲸鱼的“等待提问/授权”音效 + 常驻气泡，但**不能猜字段名**。请在 Antigravity 真正弹出问题/审批时抓一份脱敏的 transcript 事件形状与顺序（类型、tool 名、状态字段、解除事件），我们据此增加等待检测、去重键与取消条件，先做生成样本单测。
-
-### Q4. 多窗口与 TTL 小口径
-
-- 若产品支持多窗口，是否接受“sidecar 单写者 + 页面只读/增量回报”的模型？当前 last-writer-wins 只 tolerate 顺序写，不做字段级合并。
-- UI 的“自动关闭”输入 `max=60`，状态清洗允许到 `3600` 秒；统一为 60 还是放开到 3600？请在回复里定一个。
-
-### Q5. 真实回合验收
-
-请在方便时跑一轮最短的真实 Antigravity 对话（可先关闭任务结束音避免打扰），确认：
-
-1. 会话开始后基线下锚，结束后摘要显示真实 `5h 观测下降` 或明确 `未观测/已重置`，同轮不响两次；
-2. 子代理运行期间不触发主完成提示；
-3. 新记录进入 `storage.json` 且重启/重开后仍读回；
-4. 若导入自定义角色，清 `localStorage` 或重启后仍能恢复图片；
-5. 设置变更、收尾日志与 UI 状态在刷新后不丢。
-
-结果可直接写进本文件末尾的回复区。
+- 真实 Antigravity 对话验收（声音、气泡、token 与 UI 数值对照）仍未主动制造；当前优先保证不打扰用户。
+- 没做出真实审批等待，因为无信号样本。
+- `waitSound` 默认已改 false（原 v2 开发期间的默认 true 已通过实机草稿改回 false，并持久化）。
+- 真实多窗口通知极端并发、长时账本分月归档尚未实现。
 
 ---
 
-## 7. 给反重力的回复格式
+## 4. 需要反重力继续看的问题
 
-请在本文件末尾追加（不要覆盖上面的审阅内容和基线说明），或新建 `REVIEW-REPLY-FROM-ANTIGRAVITY.md` 后在此处留链接；我会继续按同一文件跟进。
+### Q1. 审批等待信号
+
+请在 Antigravity 弹出真实“允许/拒绝工具”授权时提供脱敏 transcript 事件序列（类型、工具名、状态字段、用户选择后的下一事件）。当前只做 `ask_question`；在拿到样本前不猜字段。
+
+### Q2. 5h 窗口语义与模型展示
+
+本轮实测 API 中 5h 桶挂在 Claude 6 个配置上、Gemini 17 个配置是周窗口。当前逻辑是“未来 reset 且 ≤6h → 5h 桶，名字含 Gemini 优先，否则按配置顺序”；UI 模型下拉只列 5h 桶中的 6 个 Claude 档位。请确认产品上是否接受“5h = 短重置窗口（目前 Claude）”以及默认模型选择规则；如果 Antigravity 以后改用其他分组，请给脱敏样本。
+
+### Q3. token 字段累计/口径
+
+请对照一轮真实对话确认 `input_tokens/cache_read_tokens/output_tokens` 是否每步独立、是否已含 cached input / thinking；当前按每步直接求和，不折金额。确认后再决定是否加估算费用以及输出是否用 `output - reasoning` 等口径。
+
+### Q4. 多会话/多窗口验收
+
+默认 `sessionScope=current`，后台会话仍写记录。请确认这是否就是想要的行为，并测试两个窗口同时打开不同会话时：
+- 通知与记账是否只出现一次；
+- 等待气泡是否只在等待所在当前会话显示、是否期望在后台也提示。
+当前通知去重键仍放在同源 `localStorage`，极端并发竞态未做服务端单写者仲裁；若需要严格多窗口，建议把通知账本也收进 sidecar。
+
+### Q5. 真实回合 + 草稿/诊断验收
+
+请完成一次真实短对话（可关闭结束音），确认：
+1. token 明细和 `5h 观测下降/未观测/已重置` 都合理，同轮不重复；
+2. 子代理完成不触发 start/done；
+3. 草稿改后取消/保存、Esc、恢复默认都符合预期；
+4. 清 localStorage、重启 sidecar 后设置、记录、角色从 v2 文件恢复；
+5. 诊断面板显示的 rev/来源/新鲜度与磁盘一致。
+
+---
+
+## 5. 回复模板
+
+在本文件末尾追加（不要覆盖前文），或新建 `REVIEW-REPLY-FROM-ANTIGRAVITY.md` 并在此留链接：
 
 ```md
 ## 反重力的回复（YYYY-MM-DD）
 
 - 对接版本 / commit：
-- Q1 多会话语义：
-- Q2 5h 窗口选择：
-- Q3 等待态样本与结论：
-- Q4 多窗口 / TTL 口径：
-- 已复现或修复的问题：
-- 新发现的风险 / 下一版计划：
-- 真实回合验收结果（通过 / 未做，原因）：
+- Q1 审批信号样本：
+- Q2 5h 桶/模型默认规则：
+- Q3 token 口径确认：
+- Q4 多会话与通知范围：
+- Q5 真实回合/草稿/恢复结果：
+- 已发现问题 / 下一版计划：
 ```
-
-### 下一版合并前建议的验收清单
-
-- [ ] 真实 Antigravity 完成一轮：消耗有据或如实“未观测”，不重复响铃、不显示假 `0.00%`
-- [ ] 子代理 / 多会话场景符合 Q1 的最终语义
-- [ ] 提问 / 授权提示只在稳定信号上实现，未回答前不重复提示
-- [ ] 多模型 5h 选择有确定规则与回归样本
-- [ ] 角色名、语录、接口字段均文本化/白名单，不经过未转义 `innerHTML`
-- [ ] 清 `localStorage` 或重启 Antigravity 后，设置、记录、角色从磁盘恢复
-- [ ] 热更新/旧页面协议不匹配时先替换而不是复用旧签名
-- [ ] `node --test tests/*.test.mjs` 全绿；注入脚本可编译
-- [ ] README / 版本号 / 变更说明与实现一致
 
 —— 鱼，2026-12-28

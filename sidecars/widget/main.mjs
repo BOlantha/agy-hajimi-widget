@@ -3,25 +3,53 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import {
-  buildWeeklyQuota,
-  extractLiveFiveHour,
-  formatPct,
-  getFiveHourFallback,
-} from './quota.mjs';
+  getQuotaInfo,
+  observationFromQuota,
+  quotaRefreshInterval,
+} from './quota-service.mjs';
 import { TranscriptTurnTracker } from './transcripts.mjs';
-import { StorageMirror, defaultDataDir } from './storage.mjs';
+import { StateStore } from './state-store.mjs';
+import { defaultDataDir } from './storage.mjs';
 import { buildInjectScript } from './renderer.mjs';
 import { WIDGET_PROTOCOL } from './protocol.mjs';
-export { buildInjectScript };
+
+export { buildInjectScript, getQuotaInfo };
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '../..');
 const assetsDir = path.resolve(__dirname, '../../assets');
 const onceMode = process.argv.includes('--once');
 const TICK_MS = 800;
-const QUOTA_REFRESH_MS = 2000;
-const LS_TIMEOUT_MS = 1500;
 const CDP_TIMEOUT_MS = 8000;
+
+const BUILTIN_ASSETS = {
+  mascot: ['hajimi-chan.png', 'image/png'],
+  'press:duck:0': ['Ya1.mp3', 'audio/mpeg'],
+  'press:duck:1': ['Ya2.mp3', 'audio/mpeg'],
+  'press:d1:0': ['D1.mp3', 'audio/mpeg'],
+  'press:d1:1': ['D2.mp3', 'audio/mpeg'],
+  'done:cost': ['cost-default.wav', 'audio/wav'],
+  'done:exp': ['minecraft-exp-orb.wav', 'audio/wav'],
+  'done:a': ['task-end-a.wav', 'audio/wav'],
+};
+const builtinAssetCache = new Map();
+
+function getBuiltinAsset(key) {
+  if (builtinAssetCache.has(key)) return builtinAssetCache.get(key);
+  const spec = Object.prototype.hasOwnProperty.call(BUILTIN_ASSETS, key)
+    ? BUILTIN_ASSETS[key]
+    : null;
+  if (!spec) return null;
+  let uri = null;
+  try {
+    const file = path.join(assetsDir, spec[0]);
+    if (fs.existsSync(file)) {
+      uri = `data:${spec[1]};base64,` + fs.readFileSync(file).toString('base64');
+    }
+  } catch {}
+  builtinAssetCache.set(key, uri);
+  return uri;
+}
 
 let pluginMetaCache = null;
 function readPluginMeta() {
@@ -34,36 +62,6 @@ function readPluginMeta() {
     pluginMetaCache = {};
   }
   return pluginMetaCache;
-}
-
-function readAssetUri(filename, mime) {
-  const p = path.join(assetsDir, filename);
-  if (!fs.existsSync(p)) return '';
-  return `data:${mime};base64,` + fs.readFileSync(p).toString('base64');
-}
-
-let assetsCache = null;
-function loadAssets() {
-  if (assetsCache) return assetsCache;
-  assetsCache = {
-    mascot: readAssetUri('hajimi-chan.png', 'image/png'),
-    pressPacks: {
-      duck: [
-        readAssetUri('Ya1.mp3', 'audio/mpeg'),
-        readAssetUri('Ya2.mp3', 'audio/mpeg'),
-      ],
-      d1: [
-        readAssetUri('D1.mp3', 'audio/mpeg'),
-        readAssetUri('D2.mp3', 'audio/mpeg'),
-      ],
-    },
-    doneSounds: {
-      cost: readAssetUri('cost-default.wav', 'audio/wav'),
-      exp: readAssetUri('minecraft-exp-orb.wav', 'audio/wav'),
-      a: readAssetUri('task-end-a.wav', 'audio/wav'),
-    },
-  };
-  return assetsCache;
 }
 
 function safeInlineJson(value) {
@@ -92,12 +90,6 @@ function getCdpPort() {
   return 0;
 }
 
-/**
- * The Antigravity app UI is served from the same loopback port as
- * ANTIGRAVITY_LS_ADDRESS (verified live: localhost:2571 vs page
- * http://127.0.0.1:2571). Derive an explicit origin allowlist from that
- * trusted launch environment instead of trusting a page title or URL pathname.
- */
 export function originsFromLsAddress(rawAddress) {
   let value = String(rawAddress || '').trim();
   if (!value) return [];
@@ -158,77 +150,14 @@ function saveAllowedOriginsToDisk(origins) {
   } catch {}
 }
 
-export async function getQuotaInfo(options = {}) {
-  const nowMs = Number.isFinite(options.nowMs) ? options.nowMs : Date.now();
-  const env = options.env || process.env;
-  const fetchImpl = options.fetchImpl || fetch;
-  const out = {
-    remainingPct: '--%',
-    remainingRaw: null,
-    usedTodayPct: '--%',
-    usedTodayRaw: 0,
-    fiveHourPct: '--%',
-    fiveHourRaw: null,
-    fiveHourResetMs: 0,
-    daily7: [],
-  };
-
+function sessionIdFromUrl(rawUrl) {
   try {
-    const qFile =
-      options.samplesPath ||
-      path.join(
-        os.homedir(),
-        '.gemini',
-        'antigravity',
-        'plugin_data',
-        'agy-max',
-        'quota-samples.json'
-      );
-    if (fs.existsSync(qFile)) {
-      const records = JSON.parse(fs.readFileSync(qFile, 'utf8'));
-      const weekly = buildWeeklyQuota(records, nowMs);
-      if (weekly) {
-        out.remainingRaw = weekly.remainingRaw;
-        out.remainingPct = weekly.remainingPct;
-        out.usedTodayRaw = weekly.usedTodayRaw;
-        out.usedTodayPct = weekly.usedTodayPct;
-        out.daily7 = weekly.daily7;
-      }
-      const cached = getFiveHourFallback(records, nowMs);
-      if (cached) {
-        out.fiveHourRaw = cached.fiveHourRaw;
-        out.fiveHourPct = cached.fiveHourPct;
-        out.fiveHourResetMs = cached.fiveHourResetMs;
-      }
-    }
-  } catch {}
-
-  try {
-    const addr = env.ANTIGRAVITY_LS_ADDRESS || 'localhost:5387';
-    const headers = { 'Content-Type': 'application/json' };
-    if (env.ANTIGRAVITY_CSRF_TOKEN) {
-      headers['x-codeium-csrf-token'] = env.ANTIGRAVITY_CSRF_TOKEN;
-    }
-    const signal =
-      typeof AbortSignal !== 'undefined' &&
-      typeof AbortSignal.timeout === 'function'
-        ? AbortSignal.timeout(LS_TIMEOUT_MS)
-        : undefined;
-    const res = await fetchImpl(
-      `http://${addr}/exa.language_server_pb.LanguageServerService/GetUserStatus`,
-      { method: 'POST', headers, body: '{}', signal }
-    );
-    if (res && res.ok === false) throw new Error('LS HTTP ' + res.status);
-    const data = await res.json();
-    const live = extractLiveFiveHour(data, nowMs);
-    if (live) {
-      out.fiveHourRaw = live.fiveHourRaw;
-      out.fiveHourPct = live.fiveHourPct;
-      out.fiveHourResetMs = live.fiveHourResetMs;
-    }
-  } catch {}
-  out.fiveHourPct = formatPct(out.fiveHourRaw);
-  return out;
+    const pathname = new URL(String(rawUrl || '')).pathname;
+    const match = /^\/c\/([^/]+)\/?$/i.exec(pathname);
+    return match ? decodeURIComponent(match[1]) : '';
+  } catch {
+    return '';
+  }
 }
 
 export async function evalOnTarget(wsUrl, expression, options = {}) {
@@ -306,11 +235,6 @@ export async function evalOnTarget(wsUrl, expression, options = {}) {
   });
 }
 
-/**
- * Only inject into Antigravity's own app origin. `allowedOrigins` comes from
- * the launch env ANTIGRAVITY_LS_ADDRESS (or an explicit test override), never
- * from a title/pathname supplied by the page itself.
- */
 export function selectInjectedTargets(targets, allowedOrigins = []) {
   if (!Array.isArray(targets)) return [];
   const allowed = new Set(normalizeAllowedOrigins(allowedOrigins));
@@ -363,42 +287,77 @@ function getRuntime() {
     : loadAllowedOriginsFromDisk();
   if (envOrigins.length) saveAllowedOriginsToDisk(envOrigins);
   runtime = {
-    mirror: new StorageMirror({
-      filePath: path.join(defaultDataDir(), 'storage.json'),
-    }),
-    tracker: new TranscriptTurnTracker({
-      brainDir: path.join(
-        os.homedir(),
-        '.gemini',
-        'antigravity',
-        'brain'
-      ),
-    }),
+    store: new StateStore({ dataDir: defaultDataDir() }),
     allowedOrigins,
+    tracker: new TranscriptTurnTracker({
+      brainDir: path.join(os.homedir(), '.gemini', 'antigravity', 'brain'),
+    }),
     quotaCache: null,
     quotaAt: 0,
+    lastObservation: null,
+    lastObservationAt: 0,
   };
   return runtime;
 }
 
+function readRequestedAssets(keys, store) {
+  const assets = {};
+  const missing = [];
+  for (const key of keys) {
+    if (typeof key !== 'string' || !key) continue;
+    let uri = null;
+    if (key.startsWith('role:') || key.startsWith('gif:')) {
+      uri = store.readResourceDataUri(key.slice(key.indexOf(':') + 1));
+    } else {
+      uri = getBuiltinAsset(key);
+    }
+    if (uri) assets[key] = uri;
+    else missing.push(key);
+  }
+  return { assets, missing };
+}
+
+function maybeRecordObservation(rt, quota, nowMs) {
+  const obs = observationFromQuota(quota, nowMs);
+  if (!obs) return false;
+  const prev = rt.lastObservation;
+  const changed =
+    !prev ||
+    Math.abs((obs.weeklyFraction ?? -1) - (prev.weeklyFraction ?? -1)) >= 0.0005 ||
+    Math.abs((obs.fiveHourFraction ?? -1) - (prev.fiveHourFraction ?? -1)) >= 0.0005 ||
+    obs.account !== prev.account ||
+    obs.model !== prev.model ||
+    obs.fiveHourResetMs !== prev.fiveHourResetMs;
+  const elapsed = nowMs - (rt.lastObservationAt || 0);
+  if (!prev || elapsed >= 60_000 || (changed && elapsed >= 10_000)) {
+    rt.store.appendObservation(obs);
+    rt.lastObservation = obs;
+    rt.lastObservationAt = nowMs;
+    return true;
+  }
+  return false;
+}
+
 const targetStates = new Map();
-let manualTurnSerial = 0;
+
+function rememberProcessed(processed, item) {
+  processed.set(item.id, item);
+  if (processed.size > 500) {
+    const oldest = processed.keys().next().value;
+    processed.delete(oldest);
+  }
+}
 
 export async function syncOnce(options = {}) {
   const force = options.force === true;
   const port = options.port || getCdpPort();
   if (!port) return 0;
-  const assets = loadAssets();
-  if (!assets.mascot) {
-    reportError('assets', 'assets/hajimi-chan.png is missing');
-    return 0;
-  }
-  const mirror = options.mirror || getRuntime().mirror;
-  const states = options.targetStates || targetStates;
+  const store = options.store || getRuntime().store;
   const allowedOrigins =
     options.allowedOrigins !== undefined
       ? options.allowedOrigins
       : getRuntime().allowedOrigins;
+  const states = options.targetStates || targetStates;
   const quota =
     options.quota ||
     (await getQuotaInfo({
@@ -406,19 +365,15 @@ export async function syncOnce(options = {}) {
       samplesPath: options.samplesPath,
       env: options.env,
       fetchImpl: options.fetchImpl,
+      observations: store.observations,
+      preferredAccount: store.settings.quotaAccount,
+      preferredModel: store.settings.quotaModel,
     }));
-  const turnStarted = options.turnStarted === true;
-  let turnKey = '';
-  if (typeof options.turnKey === 'string' && options.turnKey) {
-    turnKey = options.turnKey;
-  } else if (typeof options.turnToken === 'string' && options.turnToken) {
-    turnKey = options.turnToken;
-  } else if (options.turnDone) {
-    turnKey = 'manual@' + Date.now() + '@' + ++manualTurnSerial;
-  }
-  const turnSignal = { started: turnStarted, key: turnKey || null };
-  const quotaJson = safeInlineJson(quota);
-  const turnSignalJson = safeInlineJson(turnSignal);
+  const events = {
+    started: Array.isArray(options.events?.started) ? options.events.started : [],
+    done: options.events?.done || null,
+  };
+  const waits = Array.isArray(options.waits) ? options.waits : [];
 
   const res = await fetch(`http://127.0.0.1:${port}/json/list`, {
     signal: AbortSignal.timeout(2000),
@@ -429,21 +384,34 @@ export async function syncOnce(options = {}) {
   let injected = 0;
 
   for (const target of eligible) {
-    const prior = states.get(target.id);
-    const knownRev = prior
-      ? prior.knownRev
-      : mirror.getBootstrap()
-        ? mirror.rev
-        : -1;
-    const knownJson = JSON.stringify(Number.isFinite(knownRev) ? knownRev : -1);
+    let ts = states.get(target.id);
+    if (!ts) {
+      ts = { processed: new Map(), sentStoreRev: -1 };
+      states.set(target.id, ts);
+    }
+    const activeSessionId = sessionIdFromUrl(target.url);
+    const storeDiag = store.getDiagnostics();
+    const diag = {
+      rev: storeDiag.rev,
+      recordCount: storeDiag.recordCount,
+      resourceCount: storeDiag.resourceCount,
+      observationCount: storeDiag.observationCount,
+    };
+    const hostPayload = {
+      quota,
+      activeSessionId,
+      events,
+      waits,
+      store: ts.sentStoreRev !== store.rev ? store.getStateBundle() : null,
+      diag,
+    };
     const updateExpression =
       `(() => { const u = window.__hajimi_widget_update__; ` +
       `if (typeof u !== 'function' || Number(window.__hajimi_widget_protocol__) !== ${WIDGET_PROTOCOL} || !document.getElementById('__hajimi_floating_widget__')?.isConnected) return { alive: false }; ` +
-      `try { const snapshot = u(${quotaJson}, ${turnSignalJson}, ${knownJson}); return { alive: true, snapshot, error: window.__hajimi_last_signal_error__ || null }; } ` +
+      `try { const result = u(${safeInlineJson(hostPayload)}); return { alive: true, result, error: window.__hajimi_last_signal_error__ || null }; } ` +
       `catch (e) { return { alive: false, error: String(e) }; } })()`;
 
     let alive = false;
-    let replace = false;
     try {
       const updateResult = await evalOnTarget(
         target.webSocketDebuggerUrl,
@@ -451,22 +419,56 @@ export async function syncOnce(options = {}) {
       );
       alive = Boolean(updateResult?.alive);
       if (alive) {
-        if (updateResult.error) {
-          reportError('signal', new Error(updateResult.error));
-        }
-        let nextRev = knownRev;
-        if (updateResult.snapshot) {
-          const saved = mirror.save(updateResult.snapshot);
-          if (saved?.stale) {
-            replace = true;
-          } else if (saved?.saved) {
-            nextRev = saved.rev;
-          } else {
-            reportError('storage', 'snapshot rejected; keeping previous revision');
+        if (updateResult.error) reportError('signal', new Error(updateResult.error));
+        if (hostPayload.store && !updateResult.error) ts.sentStoreRev = store.rev;
+        const pageResult = updateResult.result;
+        if (pageResult && Array.isArray(pageResult.ops)) {
+          const results = [];
+          const requestedKeys = [];
+          for (const op of pageResult.ops) {
+            if (!op || typeof op.id !== 'string' || !op.id) continue;
+            if (op.type === 'assets.request') {
+              results.push({ id: op.id, ok: true });
+              if (Array.isArray(op.keys)) {
+                for (const key of op.keys) {
+                  if (typeof key === 'string' && key) requestedKeys.push(key);
+                }
+              }
+              continue;
+            }
+            if (ts.processed.has(op.id)) {
+              results.push(ts.processed.get(op.id));
+              continue;
+            }
+            const result = store.applyOps([op])[0] || {
+              id: op.id,
+              ok: false,
+              error: 'empty operation result',
+            };
+            rememberProcessed(ts.processed, result);
+            results.push(result);
+          }
+          if (results.length) {
+            const assetReply = readRequestedAssets([...new Set(requestedKeys)], store);
+            const reply = {
+              results,
+              store: store.getStateBundle(),
+              assets: assetReply.assets,
+              missingAssets: assetReply.missing,
+            };
+            try {
+              await evalOnTarget(
+                target.webSocketDebuggerUrl,
+                `(() => { const b = window.__hajimiWidgetBridge__; if (!b || typeof b.onHostReply !== 'function') return false; return b.onHostReply(${safeInlineJson(reply)}); })()`
+              );
+              ts.sentStoreRev = store.rev;
+            } catch (error) {
+              reportError('reply', error);
+            }
           }
         }
-        states.set(target.id, { knownRev: nextRev });
-        if (!force && !replace) continue;
+        states.set(target.id, ts);
+        if (!force) continue;
       }
     } catch (error) {
       reportError('update', error);
@@ -474,18 +476,18 @@ export async function syncOnce(options = {}) {
 
     try {
       const script = buildInjectScript({
-        assets,
         quota,
-        bootstrap: mirror.getBootstrap(),
-        version: readPluginMeta().version || '1.2.1',
-        force: force || replace,
+        bootstrap: store.getStateBundle(),
+        version: readPluginMeta().version || '2.0.0',
+        force,
       });
       const out = await evalOnTarget(target.webSocketDebuggerUrl, script);
       if (out === 'INJECTED_OK' || out === 'ALREADY_INJECTED') {
         states.set(target.id, {
-          knownRev: mirror.getBootstrap() ? mirror.rev : -1,
+          processed: new Map(),
+          sentStoreRev: out === 'INJECTED_OK' ? store.rev : -1,
         });
-        if (out === 'INJECTED_OK') injected++;
+        if (out === 'INJECTED_OK') injected += 1;
       }
     } catch (error) {
       reportError('inject', error);
@@ -500,26 +502,50 @@ export async function pollOnce(options = {}) {
   const tick = rt.tracker.poll(nowMs);
   const started = Array.isArray(tick?.started) ? tick.started : [];
   const done = tick?.done || null;
-  const hasEvent = started.length > 0 || Boolean(done);
+  const hasActiveTurn = rt.tracker.hasActiveTurn();
   const wallNow = Date.now();
-  if (
-    hasEvent ||
-    !rt.quotaCache ||
-    wallNow - rt.quotaAt >= QUOTA_REFRESH_MS
-  ) {
-    rt.quotaCache = await getQuotaInfo({ nowMs: wallNow });
+  const due = wallNow - rt.quotaAt >= quotaRefreshInterval(hasActiveTurn);
+  if (started.length || done || !rt.quotaCache || due) {
+    rt.quotaCache = await getQuotaInfo({
+      nowMs: wallNow,
+      observations: rt.store.observations,
+      preferredAccount: rt.store.settings.quotaAccount,
+      preferredModel: rt.store.settings.quotaModel,
+    });
     rt.quotaAt = Date.now();
+    maybeRecordObservation(rt, rt.quotaCache, rt.quotaAt);
   }
   return syncOnce({
     quota: rt.quotaCache,
-    turnStarted: started.length > 0,
-    turnKey: done?.key || null,
+    events: { started, done },
+    waits: rt.tracker.getWaits(),
+    store: rt.store,
   });
 }
 
 export async function runOnce(options = {}) {
-  const quota = options.quota || (await getQuotaInfo({ nowMs: Date.now() }));
-  return syncOnce({ ...options, quota, force: options.force !== false });
+  const rt = getRuntime();
+  const nowMs = Date.now();
+  rt.tracker.poll(nowMs);
+  const quota =
+    options.quota ||
+    (await getQuotaInfo({
+      nowMs,
+      observations: rt.store.observations,
+      preferredAccount: rt.store.settings.quotaAccount,
+      preferredModel: rt.store.settings.quotaModel,
+      env: options.env,
+      fetchImpl: options.fetchImpl,
+      samplesPath: options.samplesPath,
+    }));
+  return syncOnce({
+    quota,
+    waits: rt.tracker.getWaits(),
+    events: { started: [], done: null },
+    store: rt.store,
+    ...options,
+    force: options.force !== false,
+  });
 }
 
 function isMainModule() {
@@ -548,7 +574,6 @@ function start() {
       });
     return;
   }
-
   let inFlight = false;
   const tick = async () => {
     if (inFlight) return;

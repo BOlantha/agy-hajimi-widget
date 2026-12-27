@@ -23,6 +23,80 @@ function textHasUserInput(text) {
   return false;
 }
 
+function numericToken(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+}
+
+function addUsage(turn, entry) {
+  if (!turn || !entry || typeof entry !== 'object') return;
+  const input = numericToken(entry.input_tokens);
+  const cache = numericToken(entry.cache_read_tokens);
+  const output = numericToken(entry.output_tokens);
+  const hasUsage =
+    Object.prototype.hasOwnProperty.call(entry, 'input_tokens') ||
+    Object.prototype.hasOwnProperty.call(entry, 'cache_read_tokens') ||
+    Object.prototype.hasOwnProperty.call(entry, 'output_tokens');
+  if (!hasUsage) return;
+  turn.tokens.input += input;
+  turn.tokens.cache += cache;
+  turn.tokens.output += output;
+  turn.tokens.total = turn.tokens.input + turn.tokens.cache + turn.tokens.output;
+  turn.steps += 1;
+  if (typeof entry.model === 'string' && entry.model) turn.model = entry.model.slice(0, 120);
+}
+
+function parseMaybeJson(value) {
+  if (typeof value !== 'string') return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+}
+
+function extractAskQuestion(entry) {
+  if (!entry || entry.type !== 'PLANNER_RESPONSE' || !Array.isArray(entry.tool_calls)) {
+    return null;
+  }
+  for (const call of entry.tool_calls) {
+    const name = String(
+      call?.name || call?.tool_name || call?.function?.name || ''
+    );
+    if (name !== 'ask_question') continue;
+    let args = parseMaybeJson(
+      call?.args ?? call?.arguments ?? call?.input ?? call?.function?.arguments ?? {}
+    );
+    if (typeof args === 'string') args = parseMaybeJson(args);
+    let questions = parseMaybeJson(args?.questions);
+    if (!Array.isArray(questions)) questions = questions ? [questions] : [];
+    let prompt = '';
+    for (const q of questions) {
+      const text = typeof q === 'string' ? q : q?.question || q?.prompt || q?.text || '';
+      if (String(text).trim()) {
+        prompt = String(text).replace(/\s+/g, ' ').trim().slice(0, 120);
+        break;
+      }
+    }
+    return {
+      kind: 'question',
+      prompt: prompt || '需要你回答一个问题',
+    };
+  }
+  return null;
+}
+
+function cloneTurn(turn) {
+  if (!turn) return null;
+  return {
+    startKey: turn.startKey,
+    startedAtMs: turn.startedAtMs,
+    model: turn.model,
+    steps: turn.steps,
+    tokens: { ...turn.tokens },
+  };
+}
+
 /**
  * Watches Antigravity *.system_generated/logs/transcript.jsonl files.
  *
@@ -80,17 +154,33 @@ export class TranscriptTurnTracker {
     }
   }
 
-  _newState(file, stat, replay, sessionId) {
-    return {
+  _newState(file, stat, replay, sessionId, nowMs) {
+    const state = {
       file,
       sessionId,
       offset: replay ? 0 : stat.size,
       buffer: Buffer.alloc(0),
-      sawUserInput: replay ? false : this._scanForUserInput(file),
+      sawUserInput: false,
       pendingSince: 0,
       pendingKey: '',
+      pendingTurn: null,
+      turn: null,
+      activeWait: null,
+      silent: !replay,
       lastModifiedMs: stat.mtimeMs,
     };
+    if (!replay) {
+      try {
+        state.buffer = fs.readFileSync(file);
+        this._consumeBuffer(state, nowMs);
+      } catch {}
+      state.buffer = Buffer.alloc(0);
+      state.pendingSince = 0;
+      state.pendingKey = '';
+      state.pendingTurn = null;
+      state.silent = false;
+    }
+    return state;
   }
 
   _eventKey(state, lineEndOffset, entry) {
@@ -107,29 +197,61 @@ export class TranscriptTurnTracker {
     if (!entry || typeof entry !== 'object') return;
     if (entry.type === 'USER_INPUT') {
       state.sawUserInput = true;
+      state.activeWait = null;
       state.pendingSince = 0;
       state.pendingKey = '';
-      this.startQueue.push({
-        key: this._eventKey(state, lineEndOffset, entry),
-        sessionId: state.sessionId,
-        at: nowMs,
-      });
+      state.pendingTurn = null;
+      const key = this._eventKey(state, lineEndOffset, entry);
+      state.turn = {
+        startKey: key,
+        startedAtMs: nowMs,
+        model: '',
+        steps: 0,
+        tokens: { input: 0, cache: 0, output: 0, total: 0 },
+      };
+      if (!state.silent) {
+        this.startQueue.push({
+          key,
+          sessionId: state.sessionId,
+          at: nowMs,
+        });
+      }
       return;
     }
     if (!state.sawUserInput) return;
+    // Any event after a pending ask_question is its tool result / continuation.
+    if (state.activeWait) state.activeWait = null;
     if (entry.type === 'PLANNER_RESPONSE') {
+      addUsage(state.turn, entry);
+      const ask = extractAskQuestion(entry);
+      if (ask) {
+        state.activeWait = {
+          id: this._eventKey(state, lineEndOffset, entry) + ':wait',
+          sessionId: state.sessionId,
+          kind: ask.kind,
+          prompt: ask.prompt,
+          createdAt: nowMs,
+        };
+      }
       if (isFinalPlanner(entry)) {
-        state.pendingSince = nowMs;
-        state.pendingKey = this._eventKey(state, lineEndOffset, entry);
+        if (state.silent) {
+          state.turn = null;
+        } else {
+          state.pendingSince = nowMs;
+          state.pendingKey = this._eventKey(state, lineEndOffset, entry);
+          state.pendingTurn = cloneTurn(state.turn);
+        }
       } else {
         state.pendingSince = 0;
         state.pendingKey = '';
+        state.pendingTurn = null;
       }
     } else {
       // A tool output / checkpoint / system event after a would-be final reply
       // means the turn is still in progress (or continued); cancel completion.
       state.pendingSince = 0;
       state.pendingKey = '';
+      state.pendingTurn = null;
     }
   }
 
@@ -216,7 +338,7 @@ export class TranscriptTurnTracker {
         const replay =
           this.primed &&
           nowMs - item.stat.mtimeMs <= FRESH_FILE_WINDOW_MS;
-        state = this._newState(item.file, item.stat, replay, item.sessionId);
+        state = this._newState(item.file, item.stat, replay, item.sessionId, nowMs);
         this.states.set(item.file, state);
       }
       try {
@@ -249,11 +371,33 @@ export class TranscriptTurnTracker {
         sessionId: state.sessionId,
         file,
         at: nowMs,
+        tokenUsage: state.pendingTurn ? { ...state.pendingTurn.tokens } : null,
+        model: state.pendingTurn?.model || '',
+        tokenSteps: state.pendingTurn?.steps || 0,
       };
       state.pendingSince = 0;
       state.pendingKey = '';
+      state.pendingTurn = null;
+      state.turn = null;
     }
     if (!started.length && !done) return null;
     return { started, done };
+  }
+
+  getWaits() {
+    const waits = [];
+    for (const state of this.states.values()) {
+      if (state.sawUserInput && state.activeWait) {
+        waits.push({ ...state.activeWait });
+      }
+    }
+    return waits;
+  }
+
+  hasActiveTurn() {
+    for (const state of this.states.values()) {
+      if (state.sawUserInput && state.turn) return true;
+    }
+    return false;
   }
 }

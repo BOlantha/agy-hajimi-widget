@@ -1,4 +1,5 @@
 const DAY_MS = 24 * 60 * 60 * 1000;
+const FIVE_HOUR_WINDOW_MAX_MS = 6 * 60 * 60 * 1000;
 
 function asEpochMs(value) {
   if (typeof value === 'number' && Number.isFinite(value)) {
@@ -31,6 +32,13 @@ export function normalizeCheckpoints(list) {
   return [...byTime.values()].sort((a, b) => a.atMs - b.atMs);
 }
 
+export function parseQuotaRecordId(rawId) {
+  const id = String(rawId || '');
+  const sep = id.lastIndexOf('::');
+  if (sep < 0) return { account: '', window: id };
+  return { account: id.slice(0, sep), window: id.slice(sep + 2) };
+}
+
 function recordStamp(rec) {
   const cps = normalizeCheckpoints(rec?.checkpoints);
   const lastCp = cps[cps.length - 1];
@@ -42,18 +50,150 @@ function recordStamp(rec) {
   return { cps, stamp };
 }
 
-function latestRecord(records, idPattern) {
-  let best = null;
+function cloneRecord(rec) {
+  return {
+    ...rec,
+    checkpoints: Array.isArray(rec?.checkpoints)
+      ? rec.checkpoints.map((cp) => ({ ...cp }))
+      : [],
+  };
+}
+
+export function listQuotaAccounts(records) {
+  const byAccount = new Map();
+  if (!Array.isArray(records)) return [];
   for (const rec of records) {
     if (!rec || typeof rec !== 'object') continue;
-    if (!idPattern.test(String(rec.id || ''))) continue;
+    const parsed = parseQuotaRecordId(rec.id);
+    if (!/^gemini-(?:weekly|5h)$/i.test(parsed.window)) continue;
     const normalized = recordStamp(rec);
     if (!normalized.cps.length) continue;
-    if (!best || normalized.stamp > best.stamp) {
-      best = { rec, ...normalized };
+    const prev = byAccount.get(parsed.account);
+    if (!prev || normalized.stamp > prev.latestAt) {
+      byAccount.set(parsed.account, {
+        id: parsed.account,
+        label: parsed.account || '默认账号',
+        latestAt: normalized.stamp,
+      });
     }
   }
-  return best;
+  return [...byAccount.values()].sort((a, b) => b.latestAt - a.latestAt);
+}
+
+/**
+ * Merge the sidecar's own observation ledger into agy-max-style records.
+ * Weekly observations for one account are merged into that account's newest
+ * weekly record so history is not lost; 5h observations are grouped by reset
+ * window so multiple active windows stay separate.
+ */
+export function augmentRecordsWithObservations(records, observations) {
+  const output = (Array.isArray(records) ? records : [])
+    .filter((rec) => rec && typeof rec === 'object')
+    .map(cloneRecord);
+  if (!Array.isArray(observations) || !observations.length) return output;
+
+  const weeklyByAccount = new Map();
+  const fiveByKey = new Map();
+  for (const obs of observations) {
+    if (!obs || typeof obs !== 'object') continue;
+    const atMs = Number(obs.atMs);
+    if (!Number.isFinite(atMs) || atMs <= 0) continue;
+    const account = typeof obs.account === 'string' ? obs.account : '';
+    const weekly = Number(obs.weeklyFraction);
+    if (Number.isFinite(weekly) && weekly >= 0 && weekly <= 1) {
+      if (!weeklyByAccount.has(account)) weeklyByAccount.set(account, []);
+      weeklyByAccount.get(account).push({ atMs, fraction: weekly });
+    }
+    const five = Number(obs.fiveHourFraction);
+    const resetMs = Number(obs.fiveHourResetMs);
+    if (
+      Number.isFinite(five) &&
+      five >= 0 &&
+      five <= 1 &&
+      Number.isFinite(resetMs) &&
+      resetMs > atMs &&
+      resetMs - atMs <= FIVE_HOUR_WINDOW_MAX_MS
+    ) {
+      const key = account + '\u0000' + resetMs;
+      if (!fiveByKey.has(key)) {
+        fiveByKey.set(key, { account, resetMs, cps: [] });
+      }
+      fiveByKey.get(key).cps.push({ atMs, fraction: five });
+    }
+  }
+
+  for (const [account, cps] of weeklyByAccount) {
+    const candidates = [];
+    output.forEach((rec, index) => {
+      const parsed = parseQuotaRecordId(rec.id);
+      if (parsed.window === 'gemini-weekly' && parsed.account === account) {
+        candidates.push({ rec, index, ...recordStamp(rec) });
+      }
+    });
+    candidates.sort((a, b) => b.stamp - a.stamp);
+    if (candidates.length) {
+      const target = candidates[0].rec;
+      target.checkpoints = normalizeCheckpoints([
+        ...target.checkpoints,
+        ...cps,
+      ]);
+      target.lastAt = Math.max(Number(target.lastAt) || 0, ...cps.map((c) => c.atMs));
+    } else {
+      output.push({
+        id: account ? account + '::gemini-weekly' : 'gemini-weekly',
+        lastAt: Math.max(...cps.map((c) => c.atMs)),
+        checkpoints: cps,
+      });
+    }
+  }
+
+  for (const { account, resetMs, cps } of fiveByKey.values()) {
+    const id = account ? account + '::gemini-5h' : 'gemini-5h';
+    let target = null;
+    for (const rec of output) {
+      if (String(rec.id || '') !== id) continue;
+      if (Number(rec.resetTimeMs) !== resetMs) continue;
+      target = rec;
+      break;
+    }
+    if (!target) {
+      target = { id, resetTimeMs: resetMs, checkpoints: [] };
+      output.push(target);
+    }
+    target.checkpoints = normalizeCheckpoints([...target.checkpoints, ...cps]);
+    target.lastAt = Math.max(Number(target.lastAt) || 0, ...cps.map((c) => c.atMs));
+  }
+  return output;
+}
+
+function pickWeeklyRecord(records, preferredAccount = 'auto') {
+  const candidates = [];
+  for (const rec of records) {
+    if (!rec || typeof rec !== 'object') continue;
+    const parsed = parseQuotaRecordId(rec.id);
+    if (!/^gemini-weekly$/i.test(parsed.window)) continue;
+    const normalized = recordStamp(rec);
+    if (!normalized.cps.length) continue;
+    candidates.push({
+      rec,
+      account: parsed.account,
+      accountLabel: parsed.account || '默认账号',
+      cps: normalized.cps,
+      stamp: normalized.stamp,
+    });
+  }
+  if (!candidates.length) return { selected: null, fellBack: false };
+  const auto = candidates.slice().sort((a, b) => b.stamp - a.stamp)[0];
+  if (!preferredAccount || preferredAccount === 'auto') {
+    return { selected: auto, fellBack: false };
+  }
+  const wanted = preferredAccount === 'default' ? '' : preferredAccount;
+  const explicit = candidates
+    .filter((c) => c.account === wanted)
+    .sort((a, b) => b.stamp - a.stamp)[0];
+  return explicit
+    ? { selected: explicit, fellBack: false }
+    : { selected: auto, fellBack: true };
 }
 
 /**
@@ -86,11 +226,11 @@ export function sumObservedDrop(checkpoints, startMs, endMs) {
   return Number((usedFraction * 100).toFixed(6));
 }
 
-export function buildWeeklyQuota(records, nowMs = Date.now()) {
+export function buildWeeklyQuota(records, nowMs = Date.now(), preferredAccount = 'auto') {
   if (!Array.isArray(records)) return null;
-  const selected = latestRecord(records, /(?:^|::)gemini-weekly$/i);
+  const { selected, fellBack } = pickWeeklyRecord(records, preferredAccount);
   if (!selected) return null;
-  const { cps } = selected;
+  const { cps, rec, account, accountLabel } = selected;
   const last = cps[cps.length - 1];
 
   const todayStartDate = new Date(nowMs);
@@ -106,12 +246,19 @@ export function buildWeeklyQuota(records, nowMs = Date.now()) {
       todayStartDate.getDate() - offset
     );
     const next = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
+    const dayStart = day.getTime();
+    const dayEnd = next.getTime() - 1;
     const label =
       String(day.getMonth() + 1).padStart(2, '0') +
       '-' +
       String(day.getDate()).padStart(2, '0');
-    const spent = sumObservedDrop(cps, day.getTime(), next.getTime() - 1);
-    daily7.push({ label, spent: Number(spent.toFixed(1)) });
+    const spent = sumObservedDrop(cps, dayStart, dayEnd);
+    const hasData = cps.some((cp) => cp.atMs >= dayStart && cp.atMs <= dayEnd);
+    daily7.push({
+      label,
+      spent: Number(spent.toFixed(1)),
+      hasData,
+    });
   }
 
   const remainingRaw = Number((last.fraction * 100).toFixed(6));
@@ -122,31 +269,50 @@ export function buildWeeklyQuota(records, nowMs = Date.now()) {
     usedTodayPct: formatPct(usedTodayRaw),
     daily7,
     sampledAt: last.atMs,
+    account,
+    accountLabel,
+    fallback: fellBack,
+    checkpointCount: cps.length,
+    resetTimeMs: Number.isFinite(asEpochMs(rec.resetTimeMs))
+      ? asEpochMs(rec.resetTimeMs)
+      : 0,
   };
 }
 
 /**
  * Cache fallback only: never present an expired 5h window as current.
+ * `account` may be 'auto' (newest active across accounts) or an exact account.
  */
-export function getFiveHourFallback(records, nowMs = Date.now()) {
+export function getFiveHourFallback(records, nowMs = Date.now(), account = 'auto') {
   if (!Array.isArray(records)) return null;
   const candidates = [];
   for (const rec of records) {
     if (!rec || typeof rec !== 'object') continue;
-    if (!/(?:^|::)gemini-5h$/i.test(String(rec.id || ''))) continue;
+    const parsed = parseQuotaRecordId(rec.id);
+    if (!/^gemini-5h$/i.test(parsed.window)) continue;
+    if (account && account !== 'auto' && parsed.account !== account) continue;
     const normalized = recordStamp(rec);
     if (!normalized.cps.length) continue;
     const resetMs = asEpochMs(rec.resetTimeMs);
+    const horizonMs =
+      Number.isFinite(resetMs) && resetMs > 0
+        ? resetMs - normalized.cps[normalized.cps.length - 1].atMs
+        : NaN;
     candidates.push({
       stamp: normalized.stamp,
+      account: parsed.account,
       last: normalized.cps[normalized.cps.length - 1],
       resetMs: Number.isFinite(resetMs) ? resetMs : 0,
+      validHorizon:
+        Number.isFinite(horizonMs) &&
+        horizonMs > 0 &&
+        horizonMs <= FIVE_HOUR_WINDOW_MAX_MS,
     });
   }
   if (!candidates.length) return null;
 
   const chosen = candidates
-    .filter((item) => item.resetMs > nowMs)
+    .filter((item) => item.validHorizon && item.resetMs > nowMs)
     .sort((a, b) => b.stamp - a.stamp)[0];
   if (!chosen) return null;
 
@@ -156,52 +322,79 @@ export function getFiveHourFallback(records, nowMs = Date.now()) {
     fiveHourPct: formatPct(raw),
     fiveHourResetMs: chosen.resetMs,
     sampledAt: chosen.last.atMs,
+    account: chosen.account,
   };
 }
 
 /**
- * Extract the current 5h window from GetUserStatus.
- * The response can contain several model configs. Only a still-active window
- * is accepted; an expired/missing reset time must never overwrite valid cache.
+ * Extract the current 5h window from GetUserStatus. Only still-active windows
+ * are accepted. A preferred model can be fixed by name/label; otherwise a
+ * Gemini candidate is preferred over image/embedding models.
  */
-export function extractLiveFiveHour(data, nowMs = Date.now()) {
+export function extractLiveFiveHour(data, nowMs = Date.now(), preferredModel = 'auto') {
   const configs =
     data?.userStatus?.cascadeModelConfigData?.clientModelConfigs || [];
   if (!Array.isArray(configs)) return null;
 
   const candidates = [];
-  for (const config of configs) {
+  const models = [];
+  configs.forEach((config, index) => {
     const info = config?.quotaInfo;
-    if (!info || info.remainingFraction == null) continue;
+    if (!info || info.remainingFraction == null) return;
     const fraction = Number(info.remainingFraction);
-    if (!Number.isFinite(fraction) || fraction < 0 || fraction > 1) continue;
+    if (!Number.isFinite(fraction) || fraction < 0 || fraction > 1) return;
 
     const resetMs = asEpochMs(info.resetTime);
-    if (!Number.isFinite(resetMs) || resetMs <= nowMs) continue;
-    const name = String(
-      config?.modelOrAlias?.model ||
-        config?.model ||
-        config?.label ||
-        config?.id ||
-        ''
-    ).toLowerCase();
-    let score = 0;
+    if (!Number.isFinite(resetMs) || resetMs <= nowMs) return;
+    // Some model configs expose the weekly window in quotaInfo. Only a window
+    // that resets within roughly the 5h horizon belongs to the 5h bucket.
+    if (resetMs - nowMs > FIVE_HOUR_WINDOW_MAX_MS) return;
+    const model = String(
+      config?.modelOrAlias?.model || config?.model || config?.id || ''
+    ).trim();
+    const label = String(
+      config?.label || config?.displayName || config?.modelOrAlias?.displayName || model || '模型'
+    ).trim();
+    const key = model || label;
+    const name = (model + ' ' + label).toLowerCase();
+    let score = 1;
     if (name.includes('gemini')) score += 2;
-    score += 1;
     if (/image|imagen|embedding/.test(name)) score -= 2;
-    candidates.push({
+    const candidate = {
+      key,
+      model,
+      label,
       score,
+      index,
       raw: Number((fraction * 100).toFixed(6)),
       resetMs,
+    };
+    candidates.push(candidate);
+    models.push({
+      id: key,
+      label: label || model || key,
+      remainingPct: formatPct(candidate.raw),
+      resetMs,
     });
-  }
+  });
   if (!candidates.length) return null;
-  candidates.sort((a, b) => b.score - a.score);
-  const chosen = candidates[0];
+
+  const wanted = preferredModel && preferredModel !== 'auto' ? String(preferredModel) : '';
+  const explicit = wanted
+    ? candidates.find((c) => c.key === wanted || c.model === wanted || c.label === wanted)
+    : null;
+  const auto = candidates
+    .slice()
+    .sort((a, b) => b.score - a.score || a.index - b.index)[0];
+  const chosen = explicit || auto;
   return {
     fiveHourRaw: chosen.raw,
     fiveHourPct: formatPct(chosen.raw),
     fiveHourResetMs: chosen.resetMs,
+    model: chosen.key,
+    modelLabel: chosen.label,
+    models,
+    modelFallback: Boolean(wanted && !explicit),
   };
 }
 
