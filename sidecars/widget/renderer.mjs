@@ -852,7 +852,7 @@ export function buildInjectScript({
           <button class="hj-nbtn ghost" id="hj-s-diag" style="flex:1;">数据来源 / 提示范围</button>
         </div>
         <button class="hj-banner" id="hj-s-ledger">- = 哈基米记账 = -</button>
-        <div class="hj-ver">v${version || '2.0.0'}</div>
+        <div class="hj-ver">v${version || '0.1.0'}</div>
       </div>
       <div class="hj-stage" id="hj-stage" role="button" tabindex="0" aria-label="哈基米角色：左键互动，右键或点菜单打开设置，拖动磁吸" title="左键互动 / 右键或点☰打开设置 / 拖动磁吸 / Alt+H 隐藏">
         <button class="hj-burger" id="hj-burger" title="设置" aria-label="打开挂件设置" aria-expanded="false">☰</button>

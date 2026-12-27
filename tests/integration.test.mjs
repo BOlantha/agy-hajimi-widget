@@ -146,7 +146,7 @@ test('on-demand renderer protocol 3, per-session tokens, waits, drafts and singl
   });
 
   // Injection itself carries no asset base64; assets are requested via the outbox.
-  const injectedScript = buildInjectScript({ quota: quotaNow, bootstrap: store.getStateBundle(), version: '2.0.0', force: false });
+  const injectedScript = buildInjectScript({ quota: quotaNow, bootstrap: store.getStateBundle(), version: '0.1.0', force: false });
   assert.equal(injectedScript.includes(TINY_PNG.split(',')[1]), false);
   assert.ok(Buffer.byteLength(injectedScript) < 160_000);
   assert.equal(await sync(), 1);
@@ -167,7 +167,7 @@ test('on-demand renderer protocol 3, per-session tokens, waits, drafts and singl
   assert.equal(initial.root, true);
   assert.equal(initial.title, 'Gemini 周额度');
   assert.equal(initial.big, '65.0%');
-  assert.equal(initial.version, 'v2.0.0');
+  assert.equal(initial.version, 'v0.1.0');
   assert.equal(initial.protocol, 3);
   assert.equal(initial.bridge, 'function');
   assert.equal(initial.reply, 'function');

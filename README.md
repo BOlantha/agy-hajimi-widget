@@ -2,7 +2,7 @@
 
 > 面向 **Google Antigravity 桌面端（Electron）** 的常驻浮窗挂件，灵感来自 [`dsh-whale-widget`](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget)，针对 Antigravity 的 **Gemini 周额度 / 5h 额度** 做原生适配。
 >
-> 当前版本：**v2.0.0**（更新协议 `protocol=3`）。初始审阅基线为 `22ae46a`；第二轮交接与待回答问题见 [REVIEW-FOR-ANTIGRAVITY.md](REVIEW-FOR-ANTIGRAVITY.md)。
+> 当前版本：**v0.1.0**（更新协议 `protocol=3`）。初始审阅基线为 `22ae46a`；第二轮交接与待回答问题见 [REVIEW-FOR-ANTIGRAVITY.md](REVIEW-FOR-ANTIGRAVITY.md)。
 
 ---
 
@@ -12,7 +12,7 @@
 
 ```text
 hajimi-widget/
-├── plugin.json                      # Antigravity 插件元数据 (v2.0.0)
+├── plugin.json                      # Antigravity 插件元数据 (v0.1.0)
 ├── README.md
 ├── REVIEW-FOR-ANTIGRAVITY.md        # 给反重力的审阅/交流文档
 ├── sidecars/widget/
@@ -145,7 +145,7 @@ node --test tests/*.test.mjs
 
 - 纯逻辑覆盖：额度/账号/模型/观测合并/新鲜度/自适应间隔；存储增量/迁移/幂等/备份；transcript token 聚合、`ask_question` 等待及解除、EOF 恢复、静默门、长/短会话/子代理、UTF-8 分块；回合基线、跨窗、TTL=0；origin allowlist 反例。
 - 浏览器端到端覆盖：协议 3、无资源注入脚本、按需立绘/角色资源、DOM 根自愈、角色名与语录 XSS、草稿取消/保存、Esc 关闭与 aria、TTL=0、token 入账、多会话 scope=current/all 的记账与通知差异、等待气泡出现/去重/消失、`localStorage.clear()` 后刷新仍从单写者文件恢复。
-- 实机 Antigravity：已于 2026-12-28 03:12 自动迁移到 v2 文件布局（`settings.json/records.jsonl/resources.json/quota-observations.jsonl/store-meta.json`），页面 `v2.0.0 / protocol=3`，bridge/资源按需加载正常；原始 `storage.json`、`.bak` 保留。真实 `GetUserStatus` 核对确认：Gemini 配置暴露 ~60h 周窗口，Claude 配置暴露 ~5h 窗口；修正后界面 5h 显示 100.0% 与约 4 小时 59 分倒计时，周额度显示 13.4%。真实旧 `ask_question` 样本来自历史 transcript，等待 UI 由合成事件与单元测试验证，尚未现场制造一次提问。
+- 实机 Antigravity：已于 2026-12-28 03:12 自动迁移到新的增量文件布局（`settings.json/records.jsonl/resources.json/quota-observations.jsonl/store-meta.json`），页面 `v0.1.0 / protocol=3`，bridge/资源按需加载正常；原始 `storage.json`、`.bak` 保留。真实 `GetUserStatus` 核对确认：Gemini 配置暴露 ~60h 周窗口，Claude 配置暴露 ~5h 窗口；修正后界面 5h 显示 100.0% 与约 4 小时 59 分倒计时，周额度显示 13.4%。真实旧 `ask_question` 样本来自历史 transcript，等待 UI 由合成事件与单元测试验证，尚未现场制造一次提问。
 
 ---
 

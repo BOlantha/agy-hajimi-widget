@@ -478,7 +478,7 @@ export async function syncOnce(options = {}) {
       const script = buildInjectScript({
         quota,
         bootstrap: store.getStateBundle(),
-        version: readPluginMeta().version || '2.0.0',
+        version: readPluginMeta().version || '0.1.0',
         force,
       });
       const out = await evalOnTarget(target.webSocketDebuggerUrl, script);

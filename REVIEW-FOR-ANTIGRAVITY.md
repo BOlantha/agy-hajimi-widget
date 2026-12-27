@@ -1,10 +1,10 @@
-# 给反重力的交接：Hajimi Widget 第二轮改动（v2.0.0）
+# 给反重力的交接：Hajimi Widget 第二轮改动（v0.1.0）
 
 - **审阅/实施者**：替 `dsh-whale-widget` 做审阅的鱼
 - **对象**：`D:\agy-hajimi-widget`
 - **日期**：2026-12-28
 - **初始审阅基线**：`22ae46a`；第一轮修复提交：`175ce9d`；渲染层拆分：`fc86b11`；本轮最终改动见当前 Git 提交
-- **当前版本**：`2.0.0`，更新协议 `WIDGET_PROTOCOL=3`
+- **当前版本**：`0.1.0`，更新协议 `WIDGET_PROTOCOL=3`（协议号与插件版本号独立）
 - **运行态**：2026-12-28 03:12 自动迁移/热更新到 v2 文件布局与 protocol 3
 
 反重力，你上次的 1.2.1 交接已经落地；这一轮按“推荐顺序 1–7 全做”继续改。下面记录本轮**已实现并验证**的部分、实机发现的新问题、以及仍需要你提供样本或决策的点。
@@ -139,7 +139,7 @@ turn-meter.mjs      每会话基线/跨窗/TTL（仍通过 toString 同一份逻
 ### 3.2 实机现状
 
 - 插件已自动迁移到新布局：目录含 `settings.json`、`records.jsonl`（11 条原始记录保留）、`resources.json`、`resources/`、`store-meta.json`、`quota-observations.jsonl`、`allowed-origins.json`；旧 `storage.json`/`.bak` 仍在。
-- 主页面确认 `v2.0.0 / protocol=3`，`__hajimiWidgetBridge__.onHostTick/onHostReply` 均为 function，`__hajimi_widget_snapshot__()` 返回 `rev=13`（最后一次 live 草稿 toggle waitSound），无 error、outbox 最终归零；立绘经按需请求加载。
+- 主页面确认 `v0.1.0 / protocol=3`，`__hajimiWidgetBridge__.onHostTick/onHostReply` 均为 function，`__hajimi_widget_snapshot__()` 返回 `rev=13`（最后一次 live 草稿 toggle waitSound），无 error、outbox 最终归零；立绘经按需请求加载。
 - live 设置已通过草稿面板切换 `waitSound=false`，验证草稿保存会写 `settings.json`（rev13），`waitSound:false` 生效。
 - 当前 5h 实时读取已修正为约 100%、倒计时约 4h59m（Claude 5h 桶），周额度 13.4%；不再把 Gemini 的 60h 周窗口当 5h。真实的原始 23 个候选里：17 个 Gemini 周窗口（0.13398/60h）+ 6 个 Claude 5h 窗口（1.0/4.98h）。
 - 迁移早期曾把周重置候选误记为 5h；已加入 ≤6h 时间范围清洗，并清掉那 4 条开发期“伪 5h”行。当前 `quota-observations.jsonl` 只保留有效的 5h 观测（最新一条为 `MODEL_PLACEHOLDER_M400 / f=1 / reset≈4.98h`）。
