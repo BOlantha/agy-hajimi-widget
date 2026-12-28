@@ -21,6 +21,14 @@ test('new settings default safely and bubble sequence resets to the two-card def
   assert.equal(s.bubbleSequence[1].rows[0].items[0].type, 'randomQuote');
   assert.deepEqual(s.customSoundGroups, []);
   assert.equal(s.volume, DEFAULT_SETTINGS.volume);
+  assert.equal(s.doneSoundKey, 'exp');
+  assert.equal(s.doneVolumeFollow, true);
+  assert.equal(s.waitVolumeFollow, true);
+  assert.equal(s.approvalVolumeFollow, true);
+  assert.equal(s.alertAutoCloseSec, 6);
+  assert.equal(s.waitAutoCloseSec, 0);
+  assert.deepEqual(s.moduleLibrary, []);
+  assert.deepEqual(s.reminderCards, { turn: null, alert: null, wait: null });
 });
 
 test('settings sanitize custom sound groups, clip keys and numeric ranges', () => {
@@ -135,4 +143,47 @@ test('prompt templates and volume-follow flags sanitize with safe defaults', () 
   assert.equal(s.turnSubTemplate, DEFAULT_SETTINGS.turnSubTemplate);
   assert.equal(s.alertWeeklyText, '周额度告急 {weekly}（阈值 {threshold}）');
   assert.equal(s.alertTodayText, DEFAULT_SETTINGS.alertTodayText);
+});
+
+test('A/B choices, link/font modules, module library and reminder cards sanitize safely', () => {
+  const out = sanitizeSettings({
+    alertAutoCloseSec: 9999,
+    waitAutoCloseSec: -4,
+    moduleLibrary: [
+      { id: 'm1', type: 'link', text: 'docs', href: 'javascript:alert(1)', font: 'Georgia; color:red', moduleName: ' Docs ' },
+      { id: 'm2', type: 'link', text: 'ok', href: 'https://example.com/a', moduleName: 'Link' },
+      { type: 'unknown' },
+    ],
+    reminderCards: {
+      turn: { name: '消耗', rows: [{ items: [{ type: 'text', text: '本轮 {spent}', font: 'Arial' }] }] },
+      alert: { name: '预警', rows: [{ items: [{ type: 'image', imageId: 'petpet' }, { type: 'link', text: 'more', href: 'https://example.com' }] }] },
+      wait: null,
+    },
+    bubbleSequence: [
+      { id: 'seq_quota', type: 'quota' },
+      {
+        id: 'choice_1', type: 'choice',
+        options: [
+          { id: 'a', type: 'quota', weight: 2 },
+          { id: 'b', type: 'card', name: 'B', weight: 150, rows: [{ items: [{ type: 'text', text: 'hello', font: 'x{y}' }] }] },
+          { type: 'unknown' },
+        ],
+      },
+    ],
+  });
+  assert.equal(out.alertAutoCloseSec, 3600);
+  assert.equal(out.waitAutoCloseSec, 0);
+  assert.equal(out.moduleLibrary.length, 2);
+  assert.equal(out.moduleLibrary[0].href, '', 'non-http links are rejected');
+  assert.equal(out.moduleLibrary[0].font, 'Georgia colorred');
+  assert.equal(out.moduleLibrary[0].moduleName, 'Docs');
+  assert.equal(out.moduleLibrary[1].href, 'https://example.com/a');
+  assert.equal(out.reminderCards.turn.rows[0].items[0].font, 'Arial');
+  assert.equal(out.reminderCards.alert.rows[0].items[0].imageId, 'petpet');
+  assert.equal(out.reminderCards.wait, null);
+  assert.equal(out.bubbleSequence[1].type, 'choice');
+  assert.equal(out.bubbleSequence[1].options.length, 2);
+  assert.equal(out.bubbleSequence[1].options[0].weight, 2);
+  assert.equal(out.bubbleSequence[1].options[1].weight, 100);
+  assert.equal(out.bubbleSequence[1].options[1].rows[0].items[0].font, 'xy');
 });

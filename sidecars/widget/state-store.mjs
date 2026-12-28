@@ -569,6 +569,86 @@ export class StateStore {
     return { records, total, matched, offset, limit, archiveCount: this.archiveCount || lines.length };
   }
 
+  exportArchive() {
+    let jsonl = '';
+    let count = 0;
+    try {
+      jsonl = fs.readFileSync(this.recordsArchivePath, 'utf8');
+      count = jsonl.split(/\r?\n/).filter(Boolean).length;
+    } catch {}
+    return { ok: true, jsonl, count };
+  }
+
+  summarizeLedger(op = {}) {
+    const cutoff = Number.isFinite(Number(op.cutoff)) ? Number(op.cutoff) : 0;
+    const model = typeof op.model === 'string' && op.model && op.model !== 'all' ? op.model : '';
+    const text = typeof op.text === 'string' ? op.text.trim().toLowerCase() : '';
+    const matches = (rec) => {
+      if (!rec) return false;
+      if (cutoff > 0 && rec.ts < cutoff) return false;
+      if (model && rec.model !== model) return false;
+      if (text) {
+        const hay = [rec.model, rec.sessionId, rec.spent5h, rec.remWeekly, rec.rem5h, JSON.stringify(rec.tokens || {}), JSON.stringify(rec.modelUsage || {})].join(' ').toLowerCase();
+        if (!hay.includes(text)) return false;
+      }
+      return true;
+    };
+    const records = [];
+    for (const rec of this.records) if (matches(rec)) records.push(rec);
+    try {
+      const lines = fs.readFileSync(this.recordsArchivePath, 'utf8').split(/\r?\n/).filter(Boolean);
+      for (const line of lines) {
+        let rec;
+        try { rec = sanitizeRecord(JSON.parse(line)); } catch {}
+        if (rec && matches(rec)) records.push(rec);
+      }
+    } catch {}
+    const emptyTokens = () => ({ input: 0, cache: 0, output: 0, total: 0 });
+    const addTokens = (target, src) => {
+      for (const key of ['input', 'cache', 'output', 'total']) target[key] += Number(src && src[key]) || 0;
+    };
+    const totals = { records: 0, tokens: emptyTokens() };
+    const byDay = new Map();
+    const byMonth = new Map();
+    const byModel = new Map();
+    for (const rec of records) {
+      let tokens = rec.tokens || null;
+      if (!tokens && rec.modelUsage) {
+        tokens = emptyTokens();
+        for (const usage of Object.values(rec.modelUsage)) addTokens(tokens, usage.tokens || {});
+      }
+      if (!tokens) tokens = emptyTokens();
+      const d = new Date(rec.ts);
+      const dayKey = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      const monthKey = dayKey.slice(0, 7);
+      totals.records += 1;
+      addTokens(totals.tokens, tokens);
+      for (const [key, map] of [[dayKey, byDay], [monthKey, byMonth]]) {
+        if (!map.has(key)) map.set(key, { key, records: 0, tokens: emptyTokens() });
+        const bucket = map.get(key);
+        bucket.records += 1;
+        addTokens(bucket.tokens, tokens);
+      }
+      const mix = rec.modelUsage && Object.keys(rec.modelUsage).length
+        ? Object.entries(rec.modelUsage).map(([name, usage]) => [name, usage.tokens || {}, usage.steps || 0])
+        : (rec.model ? [[rec.model, tokens, rec.tokenSteps || 0]] : []);
+      for (const [name, modelTokens, steps] of mix) {
+        if (!byModel.has(name)) byModel.set(name, { model: name, records: 0, steps: 0, tokens: emptyTokens() });
+        const bucket = byModel.get(name);
+        bucket.records += 1;
+        bucket.steps += Number(steps) || 0;
+        addTokens(bucket.tokens, modelTokens);
+      }
+    }
+    return {
+      generatedAt: this.now(),
+      totals,
+      byDay: Array.from(byDay.values()).sort((a, b) => b.key.localeCompare(a.key)),
+      byMonth: Array.from(byMonth.values()).sort((a, b) => b.key.localeCompare(a.key)),
+      byModel: Array.from(byModel.values()).sort((a, b) => b.tokens.total - a.tokens.total)
+    };
+  }
+
   addResource(raw) {
     const id = String(raw?.id || '');
     if (!RESOURCE_ID.test(id)) return { ok: false, error: 'invalid resource id' };

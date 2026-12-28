@@ -1,0 +1,322 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import {
+  buildInjectScript,
+  evalOnTarget,
+  syncOnce,
+} from '../sidecars/widget/main.mjs';
+import { StateStore } from '../sidecars/widget/state-store.mjs';
+
+const EDGE_PATHS = [
+  'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+  'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+];
+const SESSION_ID = 'abcdef12-3456-7890-abcd-ef1234567890';
+const FIXED_RESET = Date.now() + 3600_000;
+
+function sleep(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address();
+      server.close(() => resolve(port));
+    });
+  });
+}
+async function waitFor(fn, label, timeoutMs = 12_000) {
+  const deadline = Date.now() + timeoutMs;
+  let lastError;
+  while (Date.now() < deadline) {
+    try { const value = await fn(); if (value) return value; } catch (error) { lastError = error; }
+    await sleep(120);
+  }
+  throw new Error('Timed out waiting for ' + label + (lastError ? ': ' + lastError.message : ''));
+}
+async function getTargets(port) { return (await fetch(`http://127.0.0.1:${port}/json/list`)).json(); }
+function killTree(child) {
+  if (!child || child.exitCode !== null) return;
+  if (process.platform === 'win32') { try { execFileSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' }); } catch {} }
+  else { try { child.kill('SIGKILL'); } catch {} }
+}
+function quota(remaining = 65, five = 80, extra = {}) {
+  return {
+    remainingRaw: remaining,
+    remainingPct: remaining.toFixed(1) + '%',
+    usedTodayRaw: 12.3,
+    usedTodayPct: '12.3%',
+    daily7: [{ label: '12-28', spent: 12.3, hasData: true }],
+    weeklySampledAt: Date.now() - 60_000,
+    weeklySource: 'sample',
+    fiveHourRaw: five,
+    fiveHourPct: five.toFixed(1) + '%',
+    fiveHourResetMs: FIXED_RESET,
+    fiveHourSource: 'live',
+    fiveHourSampledAt: Date.now(),
+    account: 'demo@example.com',
+    accountLabel: 'demo@example.com',
+    activeAccount: 'demo@example.com',
+    fiveHourAccount: 'demo@example.com',
+    requestedAccount: 'auto',
+    accountFallback: false,
+    model: 'model-a',
+    modelLabel: 'Model A',
+    requestedModel: 'auto',
+    modelFallback: false,
+    models: [{ id: 'model-a', label: 'Model A', remainingPct: five.toFixed(1) + '%', resetMs: FIXED_RESET }],
+    accounts: [{ id: 'demo@example.com', label: 'demo@example.com', latestAt: Date.now() - 60_000 }],
+    thirdParty: { window: '3p-weekly', remainingPct: '42.0%', remainingRaw: 42, sampledAt: Date.now() - 60_000, account: 'demo@example.com', accountLabel: 'demo@example.com', fallback: false },
+    liveError: '',
+    warnings: [],
+    freshness: { checkedAt: Date.now(), weeklyAgeMs: 60_000, weeklyStale: false, fiveHourAgeMs: 0, fiveHourStale: false, thirdPartyAgeMs: 60_000 },
+    ...extra,
+  };
+}
+
+test('advanced bubble editor, modular reminders, about panel and ledger summary/export', { timeout: 180_000 }, async (t) => {
+  const edge = EDGE_PATHS.find((candidate) => fs.existsSync(candidate));
+  if (!edge) { t.skip('Microsoft Edge is not installed'); return; }
+  const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'hajimi-e2e-advanced-'));
+  const profileDir = path.join(tempRoot, 'edge-profile');
+  const dataDir = path.join(tempRoot, 'widget-data');
+  const debugPort = await freePort();
+  const pagePort = await freePort();
+  const pageUrl = `http://127.0.0.1:${pagePort}/c/${SESSION_ID}`;
+  const server = http.createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end('<!doctype html><html><head><meta charset="utf-8"><title>Hajimi E2E Advanced</title></head><body><main id="app">advanced target</main></body></html>');
+  });
+  await new Promise((resolve) => server.listen(pagePort, '127.0.0.1', resolve));
+  const child = spawn(edge, [
+    '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+    '--disable-background-networking', '--disable-extensions', '--remote-allow-origins=*',
+    `--remote-debugging-port=${debugPort}`, `--user-data-dir=${profileDir}`, pageUrl,
+  ], { stdio: 'ignore', windowsHide: true });
+  t.after(async () => {
+    killTree(child);
+    await new Promise((resolve) => server.close(resolve));
+    await sleep(300);
+    try { fs.rmSync(tempRoot, { recursive: true, force: true }); } catch {}
+  });
+  const findPage = async () => (await getTargets(debugPort)).find((target) =>
+    target.type === 'page' &&
+    String(target.url || '').startsWith(`http://127.0.0.1:${pagePort}/`) &&
+    /Hajimi E2E Advanced/i.test(String(target.title || ''))
+  );
+  const page = await waitFor(findPage, 'Edge advanced page', 20_000);
+  const allowedOrigins = [`http://127.0.0.1:${pagePort}`];
+  const evalPage = (expression) =>
+    evalOnTarget(page.webSocketDebuggerUrl, expression).catch((error) => {
+      console.error('EVAL_FAILED:', expression.replace(/\s+/g, ' ').slice(0, 200));
+      throw error;
+    });
+  await waitFor(async () => (await evalPage('document.readyState')) === 'complete', 'page ready');
+
+  const now = Date.now();
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(dataDir, 'records-archive.jsonl'),
+    [
+      { ts: now - 40 * 86400_000, turnKey: 'archive-a', model: 'model-a', spendKnown: true, spent5h: '-2.00%', remWeekly: '50.0%', rem5h: '60.0%', tokens: { input: 500_000, cache: 0, output: 0, total: 500_000 } },
+      { ts: now - 50 * 86400_000, turnKey: 'archive-b', model: 'model-b', spendKnown: true, spent5h: '-3.00%', remWeekly: '48.0%', rem5h: '62.0%', tokens: { input: 10_000, cache: 0, output: 0, total: 10_000 } },
+    ].map((r) => JSON.stringify(r)).join('\n') + '\n',
+    'utf8'
+  );
+  const store = new StateStore({ dataDir });
+  store.applyOps([
+    {
+      id: 'seed-r1', type: 'records.add', record: {
+        ts: now - 3600_000, turnKey: 'seed-r1', model: 'model-a', spendKnown: true, spent5h: '-1.00%', remWeekly: '65.0%', rem5h: '80.0%',
+        tokens: { input: 1_000_000, cache: 0, output: 500_000, total: 1_500_000 },
+        modelUsage: {
+          'model-a': { tokens: { input: 1_000_000, cache: 0, output: 500_000, total: 1_500_000 }, steps: 2 },
+          'model-b': { tokens: { input: 200_000, cache: 0, output: 0, total: 200_000 }, steps: 1 },
+        },
+      },
+    },
+  ]);
+  const states = new Map();
+  let quotaNow = quota();
+  const sync = (extra = {}) => syncOnce({
+    port: debugPort, quota: quotaNow, store, targetStates: states, allowedOrigins, ...extra,
+  });
+  const script = buildInjectScript({ quota: quotaNow, bootstrap: store.getStateBundle(), version: '0.1.0', force: false });
+  assert.ok(Buffer.byteLength(script) < 340_000);
+  assert.equal(await sync(), 1);
+  await sync();
+  assert.equal(await evalPage(`Boolean(document.getElementById('__hajimi_floating_widget__'))`), true);
+
+  // Built-in bubble gallery assets are present and requestable on demand.
+  await evalPage(`document.querySelector('#hj-s-bubble-editor').click(); true`);
+  assert.match(await evalPage(`document.querySelector('#hj-modal-bd').textContent`), /petpet/);
+  assert.match(await evalPage(`document.querySelector('#hj-modal-bd').textContent`), /money1/);
+  await sync();
+  await sync();
+  assert.ok(Number(await evalPage(`document.querySelectorAll('.hj-gallery-item img').length`)) >= 2);
+
+  // Choice A/B, module library, link/font, split/merge and reminder cards.
+  await evalPage(`document.querySelector('#be-add-choice').click(); true`);
+  assert.match(await evalPage(`document.querySelector('#hj-modal-bd').textContent`), /A\/B 加权选择/);
+  await evalPage(`document.querySelector('[data-seq-option-edit="2:1"]').click(); true`);
+  await evalPage(`(() => {
+    const name = document.querySelector('#be-card-name'); name.value = '选项 B 卡片'; name.dispatchEvent(new Event('input', { bubbles: true }));
+    document.querySelector('[data-row-add="0"]').click();
+    return true;
+  })()`);
+  await evalPage(`(() => {
+    const type = document.querySelector('.hj-edit-item[data-row="0"][data-item="1"] [data-field="type"]');
+    type.value = 'link'; type.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  })()`);
+  await evalPage(`(() => {
+    const link = document.querySelector('.hj-edit-item[data-row="0"][data-item="1"]');
+    const text = link.querySelector('[data-field="text"]'); text.value = '测试链接'; text.dispatchEvent(new Event('input', { bubbles: true }));
+    const href = link.querySelector('[data-field="href"]'); href.value = 'https://example.com/docs'; href.dispatchEvent(new Event('input', { bubbles: true }));
+    const font = document.querySelector('.hj-edit-item[data-row="0"][data-item="0"] [data-field="font"]'); font.value = 'Georgia'; font.dispatchEvent(new Event('input', { bubbles: true }));
+    window.__origPrompt = window.prompt; window.prompt = () => '测试模块库';
+    document.querySelector('[data-mod-lib="0:1"]').click();
+    window.prompt = window.__origPrompt;
+    return true;
+  })()`);
+  await evalPage(`document.querySelector('[data-mod-split="0:1"]').click(); true`);
+  assert.equal(await evalPage(`document.querySelectorAll('.hj-edit-row').length`), 2, 'module split creates a new row');
+  await evalPage(`document.querySelector('[data-row-merge-up="1"]').click(); true`);
+  assert.equal(await evalPage(`document.querySelectorAll('.hj-edit-row').length`), 1, 'row merge collapses rows');
+  await evalPage(`document.querySelector('[data-lib-insert="0"]').click(); true`);
+  assert.equal(await evalPage(`document.querySelectorAll('.hj-edit-row[data-row="0"] .hj-edit-item').length`), 3, 'module library insertion');
+  await evalPage(`document.querySelector('#be-back').click(); true`);
+  // Alert reminder card with an image module; wait/turn default reminder cards.
+  await evalPage(`document.querySelector('[data-rem-edit="alert"]').click(); true`);
+  await evalPage(`(() => {
+    document.querySelector('[data-row-add="0"]').click();
+    return true;
+  })()`);
+  await evalPage(`(() => {
+    const type = document.querySelector('.hj-edit-item[data-row="0"][data-item="1"] [data-field="type"]');
+    type.value = 'image'; type.dispatchEvent(new Event('change', { bubbles: true }));
+    const sel = document.querySelector('.hj-edit-item[data-row="0"][data-item="1"] [data-field="imageId"]');
+    sel.value = 'petpet'; sel.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  })()`);
+  await evalPage(`document.querySelector('#be-back').click(); true`);
+  await evalPage(`document.querySelector('[data-rem-edit="wait"]').click(); document.querySelector('#be-back').click(); true`);
+  await evalPage(`document.querySelector('[data-rem-edit="turn"]').click(); document.querySelector('#be-back').click(); true`);
+  await evalPage(`document.querySelector('#hj-modal-close').click(); true`);
+  await sync();
+  const settings = store.settings;
+  assert.equal(settings.bubbleSequence[2].type, 'choice');
+  assert.equal(settings.bubbleSequence[2].options.length, 2);
+  const optionB = settings.bubbleSequence[2].options[1];
+  const linkMod = optionB.rows[0].items.find((m) => m.type === 'link');
+  assert.ok(linkMod, 'link module persisted');
+  assert.equal(linkMod.href, 'https://example.com/docs');
+  assert.equal(optionB.rows[0].items[0].font, 'Georgia');
+  assert.equal(settings.moduleLibrary.length, 1);
+  assert.equal(settings.moduleLibrary[0].moduleName, '测试链接');
+  assert.ok(settings.reminderCards.alert && settings.reminderCards.wait && settings.reminderCards.turn);
+  assert.ok(settings.reminderCards.alert.rows.some((row) => row.items.some((m) => m.type === 'image' && m.imageId === 'petpet')));
+
+  // Force the weighted choice to option B and verify link/font/quick edit.
+  await evalPage(`window.__origRandom = Math.random; Math.random = () => 0.99; true`);
+  await evalPage(`document.querySelector('#hj-oval').click(); true`);
+  await evalPage(`document.querySelector('#hj-oval').click(); true`);
+  await evalPage(`document.querySelector('#hj-oval').click(); true`);
+  const choiceView = JSON.parse(await evalPage(`JSON.stringify({
+    open: document.querySelector('#hj-thought').classList.contains('open'),
+    hasLink: Boolean(document.querySelector('.hj-tpl-link')),
+    href: document.querySelector('.hj-tpl-link')?.getAttribute('href') || '',
+    font: document.querySelector('.hj-tpl-text')?.style.fontFamily || '',
+    hasQuick: Boolean(document.querySelector('.hj-quick-edit'))
+  })`));
+  assert.equal(choiceView.open, true);
+  assert.equal(choiceView.hasLink, true);
+  assert.equal(choiceView.href, 'https://example.com/docs');
+  assert.match(choiceView.font, /Georgia/);
+  assert.equal(choiceView.hasQuick, true);
+  // Quick edit is opened from the rendered text module via its pencil button.
+  const quickOpen = await evalPage(`(() => {
+    if (document.querySelector('#__hajimi_modal_mask__').classList.contains('open')) document.querySelector('#hj-modal-close').click();
+    document.querySelector('#hj-thought').classList.add('open');
+    const target = document.querySelector('.hj-tpl-item .hj-quick-edit');
+    if (!target) return false;
+    target.click();
+    return Boolean(document.querySelector('#qe-text'));
+  })()`);
+  assert.equal(quickOpen, true, 'quick edit opens for rendered bubble text');
+  await evalPage(`(() => {
+    const ta = document.querySelector('#qe-text'); ta.value = '快速修改后的文本'; ta.dispatchEvent(new Event('input', { bubbles: true }));
+    document.querySelector('#hj-draft-save').click();
+    return true;
+  })()`);
+  assert.ok((await evalPage(`document.querySelector('#hj-bubble-template').textContent`)).includes('快速修改后的文本'));
+  await evalPage(`Math.random = window.__origRandom; delete window.__origRandom; true`);
+
+  // Turn reminder card shows the spent placeholder.
+  quotaNow = quota(65, 80);
+  await sync();
+  await sync({ events: { started: [{ sessionId: SESSION_ID, key: 'adv-start', at: Date.now() }], done: null } });
+  quotaNow = quota(64.5, 79.5);
+  await sync({ events: { started: [], done: { sessionId: SESSION_ID, key: 'adv-done', at: Date.now(), tokenUsage: { input: 1, output: 1, total: 2 }, tokenSteps: 1, model: 'model-a' } } });
+  const turnReminder = await evalPage(`document.querySelector('#hj-bubble-template').textContent`);
+  assert.match(turnReminder, /本轮消耗 -0\.50%/);
+  assert.equal(await evalPage(`document.querySelector('#hj-bubble-template').style.display`), 'flex');
+
+  // Wait reminder card shows prompt text and can be dismissed by clicking the bubble.
+  quotaNow = quota(65, 80);
+  await sync({ waits: [{ id: 'adv-wait', sessionId: SESSION_ID, kind: 'question', prompt: '需要你回答的测试问题', createdAt: Date.now() }] });
+  const waitReminder = JSON.parse(await evalPage(`JSON.stringify({ display: document.querySelector('#hj-bubble-template').style.display, text: document.querySelector('#hj-bubble-template').textContent })`));
+  assert.equal(waitReminder.display, 'flex');
+  assert.match(waitReminder.text, /需要你回答的测试问题/);
+  await evalPage(`document.querySelector('#hj-oval').click(); true`);
+  assert.equal(await evalPage(`document.querySelector('#hj-thought').classList.contains('open')`), false);
+  await sync({ waits: [] });
+
+  // Modular alert card with built-in image.
+  quotaNow = quota(10, 80, { usedTodayRaw: 40, usedTodayPct: '40.0%' });
+  await sync();
+  await sync();
+  const alertView = JSON.parse(await evalPage(`JSON.stringify({
+    display: document.querySelector('#hj-bubble-template').style.display,
+    text: document.querySelector('#hj-bubble-template').textContent,
+    img: document.querySelector('.hj-tpl-img')?.src?.slice(0, 22) || '',
+    quoteShown: document.querySelector('#hj-bubble-quote').style.display !== 'none'
+  })`));
+  assert.equal(alertView.display, 'flex');
+  assert.equal(alertView.quoteShown, false);
+  assert.match(alertView.text, /周额度预警/);
+  assert.equal(alertView.img, 'data:image/gif;base64,');
+
+  // About/self-check panel opened from the clickable version line.
+  await evalPage(`document.querySelector('#hj-s-about').click(); true`);
+  const aboutText = await evalPage(`document.querySelector('#hj-modal-bd').textContent`);
+  assert.match(aboutText, /v0\.1\.0/);
+  assert.match(aboutText, /protocol 3/);
+  assert.match(aboutText, /数据目录/);
+  await evalPage(`document.querySelector('#about-copy').click(); document.querySelector('#about-update').click(); true`);
+  assert.match(await evalPage(`document.querySelector('#about-status').textContent`), /未配置远程更新源|已复制|复制失败/);
+  await evalPage(`document.querySelector('#hj-modal-close').click(); true`);
+
+  // Ledger summary (active + archive), date folding, model share bars and archive export.
+  await evalPage(`document.querySelector('#hj-s-ledger').click(); true`);
+  await waitFor(async () => {
+    await sync();
+    return (await evalPage(`document.querySelector('#ml-summary')?.textContent || ''`)).includes('累计（活动+归档）');
+  }, 'ledger summary reply');
+  const summaryText = await evalPage(`document.querySelector('#ml-summary').textContent`);
+  assert.match(summaryText, /今日/);
+  assert.match(summaryText, /累计（活动\+归档）/);
+  assert.match(summaryText, /1\.71M|1\.70M|2\.01M/);
+  assert.ok((await evalPage(`document.querySelectorAll('details.hj-day-group').length`)) >= 2, 'date/month collapsible groups');
+  assert.ok((await evalPage(`Boolean(document.querySelector('#hj-modal-bd div[style*="background:#4f6ef7"], #hj-modal-bd div[style*="background: rgb(79, 110, 247)"]'))`)), 'model share bar rendered');
+  await evalPage(`document.querySelector('#ml-archive-export').click(); true`);
+  await sync();
+  assert.match(await evalPage(`document.querySelector('#ml-export-state').textContent`), /已导出归档 2 条/);
+  await evalPage(`document.querySelector('#hj-modal-close').click(); true`);
+});

@@ -152,7 +152,7 @@ test('on-demand renderer protocol 3, per-session tokens, waits, drafts and singl
   // Injection itself carries no asset base64; assets are requested via the outbox.
   const injectedScript = buildInjectScript({ quota: quotaNow, bootstrap: store.getStateBundle(), version: '0.1.0', force: false });
   assert.equal(injectedScript.includes(TINY_PNG.split(',')[1]), false);
-  assert.ok(Buffer.byteLength(injectedScript) < 240_000);
+  assert.ok(Buffer.byteLength(injectedScript) < 340_000);
   assert.equal(await sync(), 1);
   assert.equal(await sync(), 0, 'asset request round-trip');
 

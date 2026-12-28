@@ -198,7 +198,7 @@ test('audio manager, bubble editor, manual refresh, guarded approval, snap/mobil
     port: debugPort, quota: quotaNow, store, targetStates: states, allowedOrigins, ...extra,
   });
   const script = buildInjectScript({ quota: quotaNow, bootstrap: store.getStateBundle(), version: '0.1.0', force: false });
-  assert.ok(Buffer.byteLength(script) < 240_000);
+  assert.ok(Buffer.byteLength(script) < 340_000);
   assert.equal(await sync(), 1);
   await sync();
   assert.equal(await evalPage(`Boolean(document.getElementById('__hajimi_floating_widget__'))`), true);
@@ -319,6 +319,7 @@ test('audio manager, bubble editor, manual refresh, guarded approval, snap/mobil
   await sync();
   assert.equal(store.settings.customSoundGroups[0].press, audioClip.id);
   await evalPage(`document.querySelector('#hj-modal-close').click(); document.querySelector('#hj-s-sound-panel').click(); true`);
+  assert.ok(Number(await evalPage(`document.querySelectorAll('details.hj-fold').length`)) >= 4, 'sound settings sections are collapsible summaries');
   const packOptions = await evalPage(`Array.from(document.querySelectorAll('#m-pack option')).map(o => o.value).join('|')`);
   assert.match(packOptions, new RegExp(groupId));
   await evalPage(`(() => {
@@ -335,7 +336,7 @@ test('audio manager, bubble editor, manual refresh, guarded approval, snap/mobil
     return true;
   })()`);
   const followUi = JSON.parse(await evalPage(`window.__followUi`));
-  assert.equal(followUi.disabled, true);
+  assert.equal(followUi.disabled, false);
   assert.equal(followUi.value, '75');
   assert.equal(followUi.title, '我的额度 {quota}');
   await sync();
@@ -459,7 +460,7 @@ test('audio manager, bubble editor, manual refresh, guarded approval, snap/mobil
   await sync();
   const bubbleId = store.resources.find((r) => r.kind === 'bubble')?.id;
   assert.ok(bubbleId);
-  await waitFor(async () => (await evalPage(`document.querySelectorAll('.hj-gallery-item img').length`)) === 1, 'bubble gallery thumbnail');
+  await waitFor(async () => (await evalPage(`document.querySelectorAll('.hj-gallery-item img').length`)) >= 3, 'bubble gallery thumbnails including built-ins');
 
   await evalPage(`document.querySelector('#be-add-card').click(); true`);
   await evalPage(`(() => {
@@ -663,6 +664,7 @@ test('audio manager, bubble editor, manual refresh, guarded approval, snap/mobil
 
   // Non-GIF images are re-encoded to remove metadata and capped at 1024px on the longest edge.
   await evalPage(`document.querySelector('#hj-modal-close').click(); document.querySelector('#hj-s-res-panel').click(); true`);
+  assert.equal(await evalPage(`Boolean(document.querySelector('#mr-open-audio') && document.querySelector('#mr-open-bubble-editor'))`), true, 'resource manager exposes unified image/audio entries');
   await uploadCanvasImage('#mr-add-role', 'large.png', 'image/png', 2048, 1024);
   await waitFor(async () => Number(await evalPage(`window.__hajimi_widget_snapshot__().resources`)) >= 1, 'optimized role resource added locally');
   await sync();

@@ -283,3 +283,48 @@ test('archive query, archived turnKey dedupe and single-record correction with b
   store.addRecord({ ts: now, turnKey: 'active-del', tokens: { total: 1 } });
   assert.equal(store.records.length, 1, 'an active record that was corrected can be re-added/undone');
 });
+
+test('ledger summary aggregates active and archived records by day/month/model and exports archive JSONL', (t) => {
+  const dir = tempDir(t);
+  const now = new Date(2026, 11, 28, 12, 0, 0).getTime();
+  fs.mkdirSync(dir, { recursive: true });
+  const archive = [
+    { ts: new Date(2026, 11, 20, 9, 0, 0).getTime(), turnKey: 'sum-a', model: 'm1', tokens: { input: 100, cache: 10, output: 20, total: 130 } },
+    { ts: new Date(2026, 10, 5, 9, 0, 0).getTime(), turnKey: 'sum-b', model: 'm2', tokens: { input: 50, cache: 0, output: 5, total: 55 } },
+  ];
+  const archiveBody = archive.map((r) => JSON.stringify(r)).join('\n') + '\n';
+  fs.writeFileSync(path.join(dir, 'records-archive.jsonl'), archiveBody, 'utf8');
+  const store = new StateStore({ dataDir: dir, now: () => now });
+  store.addRecord({
+    ts: new Date(2026, 11, 28, 10, 0, 0).getTime(),
+    turnKey: 'sum-active',
+    model: 'm1',
+    modelUsage: {
+      m1: { tokens: { input: 200, cache: 20, output: 40, total: 260 }, steps: 2 },
+      m3: { tokens: { input: 30, cache: 0, output: 10, total: 40 }, steps: 1 },
+    },
+    tokens: { input: 230, cache: 20, output: 50, total: 300 },
+  });
+  const summary = store.summarizeLedger({});
+  assert.equal(summary.totals.records, 3);
+  assert.equal(summary.totals.tokens.total, 485);
+  assert.equal(summary.byDay.length, 3);
+  assert.equal(summary.byDay[0].key, '2026-12-28');
+  assert.equal(summary.byDay[0].tokens.total, 300);
+  assert.equal(summary.byMonth.length, 2);
+  assert.equal(summary.byMonth[0].key, '2026-12');
+  assert.equal(summary.byMonth[0].tokens.total, 430);
+  assert.equal(summary.byModel.find((m) => m.model === 'm1').tokens.total, 390);
+  assert.equal(summary.byModel.find((m) => m.model === 'm3').steps, 1);
+
+  const filtered = store.summarizeLedger({ model: 'm2' });
+  assert.equal(filtered.totals.records, 1);
+  assert.equal(filtered.totals.tokens.total, 55);
+  assert.equal(store.summarizeLedger({ cutoff: new Date(2026, 11, 15).getTime() }).totals.records, 2);
+  assert.equal(store.summarizeLedger({ text: 'sum-active' }).totals.records, 0, 'text search does not match internal turnKey');
+
+  const exported = store.exportArchive();
+  assert.equal(exported.ok, true);
+  assert.equal(exported.count, 2);
+  assert.equal(exported.jsonl, archiveBody);
+});

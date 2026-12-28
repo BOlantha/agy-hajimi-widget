@@ -33,6 +33,8 @@ const BUILTIN_ASSETS = {
   'done:cost': ['cost-default.wav', 'audio/wav'],
   'done:exp': ['minecraft-exp-orb.wav', 'audio/wav'],
   'done:a': ['task-end-a.wav', 'audio/wav'],
+  'bubble:petpet': ['bubble-petpet.gif', 'image/gif'],
+  'bubble:money1': ['bubble-money1.gif', 'image/gif'],
 };
 const builtinAssetCache = new Map();
 
@@ -360,7 +362,9 @@ function readRequestedAssets(keys, store) {
   for (const key of keys) {
     if (typeof key !== 'string' || !key) continue;
     let uri = null;
-    if (key.startsWith('role:') || key.startsWith('gif:') || key.startsWith('clip:') || key.startsWith('bubble:')) {
+    if (key.startsWith('bubble:')) {
+      uri = store.readResourceDataUri(key.slice(key.indexOf(':') + 1)) || getBuiltinAsset(key);
+    } else if (key.startsWith('role:') || key.startsWith('gif:') || key.startsWith('clip:')) {
       uri = store.readResourceDataUri(key.slice(key.indexOf(':') + 1));
     } else {
       uri = getBuiltinAsset(key);
@@ -461,6 +465,7 @@ export async function syncOnce(options = {}) {
     const runtimeDiag = getRuntimeDiagnostics();
     const diag = {
       rev: storeDiag.rev,
+      dataDir: storeDiag.dataDir,
       recordCount: storeDiag.recordCount,
       archiveCount: storeDiag.archiveCount,
       resourceCount: storeDiag.resourceCount,
@@ -492,6 +497,8 @@ export async function syncOnce(options = {}) {
     let alive = false;
     let refreshedQuota = null;
     let archiveReply = null;
+    let archiveExportReply = null;
+    let ledgerSummaryReply = null;
     try {
       const updateResult = await evalOnTarget(
         target.webSocketDebuggerUrl,
@@ -548,6 +555,26 @@ export async function syncOnce(options = {}) {
               }
               continue;
             }
+            if (op.type === 'records.archive.export') {
+              try {
+                archiveExportReply = store.exportArchive();
+                results.push({ id: op.id, ok: true });
+              } catch (error) {
+                archiveExportReply = { ok: false, error: String(error?.message || error) };
+                results.push({ id: op.id, ok: false, error: String(error?.message || error) });
+              }
+              continue;
+            }
+            if (op.type === 'records.ledger.summary') {
+              try {
+                ledgerSummaryReply = Object.assign({ filterKey: op.filterKey || '' }, store.summarizeLedger(op));
+                results.push({ id: op.id, ok: true });
+              } catch (error) {
+                ledgerSummaryReply = { error: String(error?.message || error) };
+                results.push({ id: op.id, ok: false, error: String(error?.message || error) });
+              }
+              continue;
+            }
             if (ts.processed.has(op.id)) {
               results.push(ts.processed.get(op.id));
               continue;
@@ -575,6 +602,8 @@ export async function syncOnce(options = {}) {
               missingAssets: assetReply.missing,
               quota: refreshedQuota || undefined,
               archive: archiveReply || undefined,
+              archiveExport: archiveExportReply || undefined,
+              ledgerSummary: ledgerSummaryReply || undefined,
             };
             try {
               await evalOnTarget(
