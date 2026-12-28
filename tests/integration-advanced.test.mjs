@@ -549,19 +549,17 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   assert.equal(Number(store.settings.bubbleFrames[0].pinned), 0);
   await evalPage(`document.querySelector('#hj-modal-close').click(); true`);
 
-  // Bubble gallery ships built-in petpet/money1 (not deletable) and accepts user uploads.
+  // Bubble gallery has no bundled images (DSH petpet/money1 removed); only user uploads.
   await evalPage(`document.querySelector('#hj-s-bubble-editor').click(); true`);
-  await waitFor(async () => { await sync(); return (await evalPage(`document.querySelectorAll('.hj-gallery-item img').length`)) === 2; }, 'built-in bubble gallery thumbnails');
-  const builtinGalleryText = await evalPage(`document.querySelector('#hj-modal-bd').textContent`);
-  assert.match(builtinGalleryText, /petpet/);
-  assert.match(builtinGalleryText, /money1/);
+  assert.equal(await evalPage(`document.querySelectorAll('.hj-gallery-item img').length`), 0);
+  assert.equal(await evalPage(`document.querySelector('#hj-modal-bd').textContent.includes('petpet') || document.querySelector('#hj-modal-bd').textContent.includes('money1')`), false);
   await uploadCanvasImage('#be-add-img', 'slot-frame.png', 'image/png', 128, 128);
   const uploadedImgId = await waitFor(async () => {
     await sync();
     return await evalPage(`Array.from(document.querySelectorAll('.hj-gallery-item code')).map((e) => e.textContent).find((t) => /^bi_/.test(t)) || ''`);
   }, 'bubble gallery user upload');
   assert.match(uploadedImgId, /^bi_/);
-  await waitFor(async () => (await evalPage(`document.querySelectorAll('.hj-gallery-item img').length`)) === 3, 'gallery thumbnails including built-ins');
+  await waitFor(async () => (await evalPage(`document.querySelectorAll('.hj-gallery-item img').length`)) === 1, 'single gallery thumbnail after upload');
 
   // Image slot frames: use a gallery image as the big bubble, with image scale/opacity and auto safe area.
   await evalPage(`(() => { const sel = document.querySelector('[data-frame-slot-kind="${customFrameId}"][data-slot="big"]'); sel.value = 'image'; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);

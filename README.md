@@ -164,7 +164,7 @@ hajimi-widget/
 - **快捷编辑**：渲染中的文本/随机文本/超链接模块显示悬浮 `✎`（触摸端常显），点开快速编辑文本或 `权重|文本`；随机语录打开语录库；保存后立即重渲染当前气泡。
 - **模块化提醒**：设置 `reminderCards.{turn,alert,wait}` 可分别启用自定义卡片（完整模块排版，支持图片/随机图/随机语录等）。本轮消耗用 `{spent}`（兼容 `{cost}`）、`{weekly}{fivehour}{today}{session}{tokens}`；预警用 `{weekly}{today}{threshold}{weeklyThreshold}{todayThreshold}`；等待用 `{prompt}{kind}{session}`。未启用时回退原有额度卡/纯文本提醒。
 - **提醒自动关闭**：`alertAutoCloseSec`（默认 6 秒，0=不自动关闭）与 `waitAutoCloseSec`（默认 0=常驻）可配置；每轮摘要继续使用 `turnAutoCloseSec`。
-- **气泡图库**：内置 `petpet` / `money1`（`main.mjs` 登记 `bubble:petpet`/`bubble:money1`，`BUILTIN_BUBBLE_IMAGES` 含两项；不可删），另可上传用户图片（PNG/GIF/WebP/JPEG，单张 ≤8MB、同类 ≤24 张），可删；槽位图片帧/预警卡图片可从内置或用户图库选取。
+- **气泡图库**：**不内置任何图片**（DSH 原版的 petpet/money1 与本插件无关，已从代码与 `assets/` 中移除：`BUILTIN_ASSETS` 不再登记 `bubble:*`，`BUILTIN_BUBBLE_IMAGES=[]`）；图库只显示用户上传的图片（PNG/GIF/WebP/JPEG，单张 ≤8MB、同类 ≤24 张），可删；槽位图片帧/预警卡图片均取用户图库。
 - **默认与音量语义对齐原版**：新安装默认任务结束音改为内置 `Minecraft·经验球`（`exp`）；每轮/等待/授权音量默认跟随全局，移动滑块即切为独立值，也可用“跟随全局”重新跟随。
 - **面板整理**：音效与提示设置的五个区块改为可折叠 `<details>` 摘要（按压 / 每轮消耗 / 提问 / 授权 / 提示与预警文案；显示当前音效/音量/自动关秒数/模板入口）；资源管理改为原版式“图片 / 音频”两个折叠入口（入口行右侧显示角色/气泡图/音效组/片段数量）：图片区含角色导入/切换/删除、气泡图上传/删除/打开编辑器；音频区内嵌片段试听/删除和音效组只读摘要，并可进入音频管理导入/裁剪/编辑；折叠时自动暂停内部试听。
 - **关于 / 自检**：菜单底部版本号改为可点击按钮，打开关于/自检面板：版本/协议、数据目录、rev、活动/归档记录/资源/观测数、轮询 tick/次数/活跃回合、额度与实时错误、最近 sidecar 错误；支持一键复制诊断信息；更新检查暂未接入，按钮明确提示“尚未发布到 GitHub，上 GitHub 后再接真实版本检查”，不会假联网。
@@ -234,7 +234,7 @@ node --test tests/*.test.mjs
 3. **token/费用口径**：按 `PLANNER_RESPONSE` 各步骤字段求和、按当时 `model` 归属；字段是否已将 cached input 独立、output 是否含 thinking 仍以生成端为准。费用估算只用用户自填单价，不内置 Antigravity 价格、不支持峰谷计价。
 4. **长期账本**：活动账本 2000 条/90 天，超出自动写 `records-archive.jsonl`；UI 可按时间/模型/文本只读查询归档并导出 JSONL。**日汇总已持久化为 `daily-summary.json`（365 天）**，无筛选的按日/今日/本月/近7天读该表；月/总累计与带筛选查询仍按需扫描活动+归档（原始归档不裁剪）。归档记录不可单条校正/删除，未实现充值/赠金/余额校正分类（5h 观测口径下暂无对应可靠事件）。活动记录可单条校正/撤销，但撤销仅在账本模态框打开期间可用。
 5. **多窗口通知**：通知目标选择已收敛到 sidecar（同一 `done` 只选一个窗口提示），入账按 `turnKey` 去重；同源 localStorage 仍用于同一目标内防重复提示；极端同事件重放/清 localStorage 后通知幂等性依赖 transcript 不再重放。
-6. **资源**：非 GIF 图片已做 1024px 重编码/元数据剥离，GIF 保留动画不重编码；内置 petpet/money1 不可删除；未生成独立缩略图资源。音频导入上限 8MB/60s，超长裁剪可能仅保留单声道或提示缩短。
+6. **资源**：非 GIF 图片已做 1024px 重编码/元数据剥离，GIF 保留动画不重编码；气泡图库不内置 petpet/money1（默认空，仅用户上传）；未生成独立缩略图资源。音频导入上限 8MB/60s，超长裁剪可能仅保留单声道或提示缩短。
 7. **轮询/存储**：主循环空闲 1800ms、活跃/事件后 15 秒内 800ms，未改为 `fs.watch`；transcript 仍每 tick 扫描目录，CDP 每 tick 发 update；批量 `applyOps` 已合并 meta 写入，但独立 `addRecord` 仍每次 bump；已归档记录的 `turnKey` 已加载进去重集合。
 8. **配置恢复**：`settings.json`/`resources.json` 与资源二进制已有 `.bak` 恢复；`records.jsonl` 仍靠归档+原子写，`store-meta.json` 仍单独写；旧 `storage.json/.bak` 仅作迁移回滚。
 9. **实机 sidecar 托管**：网络/OAuth 失败期间 Antigravity 的 sidecar_manager 曾约 3 秒后停止插件 sidecar，当时用独立 Node sidecar 兜底；现在宿主 sidecar 已能持续运行（`~/.gemini/config/plugins/hajimi-widget` junction 到工作区），**不要再并行启动独立 Node sidecar**：双 sidecar 会各自持有不同 rev 的内存 store、交替回包，导致设置/气泡框切换被旧状态弹回（详见 2.9 实机排障）。若宿主再次停止 sidecar，再临时用独立进程兜底并先确认没有两个 hajimi sidecar 同时连着 CDP。
@@ -298,3 +298,9 @@ node --test tests/*.test.mjs
 - **框编辑预览拖拽（WYSIWYG）**：`framePreviewSvg(f,w,h,interactive)` 叠加槽位透明拖拽命中区（按各槽位 dx/dy/scale 变换；图片槽位按实际图片矩形）与安全区蓝色虚框/四角缩放把手；框库高级区新增 300×205 实时预览。`[data-frame-stage]` 通过事件委托处理 pointerdown，并在 window 上监听 pointermove/pointerup/pointercancel：拖动中只重绘预览，松开时写回 `slots.<kind>.dx/dy` 或 `safe`（安全区限制在 0..1026×0..700，四角缩放最小 40×40，越界钳制）；取消时重渲染还原。
 - **测试**：`settings.test.mjs` 新增框库排序/上限 50/默认框回退用例；`integration-advanced.test.mjs` 新增预览拖拽（大泡 dx 25→125、安全区平移 +40/+25、SE 把手缩小 60×40 并撤回 dx 断言）、框库置顶 zigzag 排首个/同组上移/取消置顶后保持顺序、内置图库缩略图断言。全量 `node --test tests/*.test.mjs` → **80/80 通过**（77 纯逻辑 + 3 Edge E2E）。
 - **实机**：Antigravity 仍未运行（CDP 3060 不可达），本轮未做实机注入，均由无头 Edge E2E 与单测验证。
+
+## 2026-12-28 21:40 按用户要求移除 DSH 内置气泡图（petpet / money1）
+
+- 用户明确：气泡图库的内置图已去掉，与 Antigravity 无关的不要。`main.mjs` 移除 `bubble:petpet`/`bubble:money1` 登记；`renderer.mjs` `BUILTIN_BUBBLE_IMAGES=[]`，图库提示回到“图片模块和随机图片模块从图库取图…”；删除未再使用的 `assets/bubble-petpet.gif`、`assets/bubble-money1.gif`。
+- 测试回到空图库口径：`integration-advanced.test.mjs` 断言初始 0 缩略图且无 petpet/money1 文案，画布上传一张 PNG 后为 1 项；`integration-features.test.mjs` 断言上传后 ≥1。全量 **80/80 通过**。
+- 说明：`assets/dsniang.png` / `assets/rua.gif`（内置角色）与气泡框/安全区/费用/提醒等功能保留；历史小节中“恢复内置图”的记录被本节撤销。

@@ -2715,10 +2715,7 @@ export function buildInjectScript({
       if (value) lastWeightedChoice[moduleId] = value;
       return value;
     }
-    const BUILTIN_BUBBLE_IMAGES = [
-      { id: 'petpet', name: 'petpet（内置）', kind: 'bubble', builtin: true },
-      { id: 'money1', name: 'money1（内置）', kind: 'bubble', builtin: true }
-    ];
+    const BUILTIN_BUBBLE_IMAGES = [];
     function bubbleImageResources() {
       return BUILTIN_BUBBLE_IMAGES.concat(resourcesIndex.filter((r) => r.kind === 'bubble'));
     }
@@ -4397,7 +4394,7 @@ export function buildInjectScript({
             '<div style="font-size:10.5px;color:#64748b;">卡片可自由排版文字、图片、随机语录等；占位符支持 {spent} {weekly} {today} {fivehour} {threshold} {prompt} {session} {tokens}。</div></div>' +
             '<div class="hj-card"><div class="hj-card-t"><span>模块库（' + lib.length + '）</span></div>' + libRows + '</div>' +
             '<div class="hj-card"><div class="hj-card-t"><span>气泡图库（PNG / GIF / WebP）</span><button class="hj-mbtn" id="be-add-img">+ 上传图片</button></div>' + galleryRows +
-            '<div style="font-size:10.5px;color:#64748b;">内置 petpet / money1（不可删）+ 用户上传；图片模块和随机图片模块从图库取图，按权重随机且不连续重复。</div></div>';
+            '<div style="font-size:10.5px;color:#64748b;">图片模块和随机图片模块从图库取图，按权重随机且不连续重复。</div></div>';
           bd.querySelector('#be-add-card').onclick = () => {
             const nowSeq = bubbleSequence();
             if (nowSeq.length >= 12) { alert('点击序列最多 12 项'); return; }
