@@ -11,7 +11,7 @@ const stageName = `agy-hajimi-widget-${version}`;
 const distDir = path.join(root, 'dist');
 const stageDir = path.join(distDir, stageName);
 const tarPath = path.join(distDir, `${stageName}.tar.gz`);
-const include = ['plugin.json', 'README.md', 'README.en.md', 'LICENSE', 'PROVENANCE.md', 'agy-market.json', 'assets', 'sidecars'];
+const include = ['plugin.json', 'README.md', 'README.en.md', 'LICENSE', 'PROVENANCE.md', 'THIRD_PARTY_NOTICES.md', 'agy-market.json', 'assets', 'sidecars'];
 
 // Official Antigravity v1 plugin.json allowed top-level keys.
 const allowedKeys = new Set(['$schema', 'name', 'displayName', 'description', 'version', 'disabled', 'logo', 'suggestedPrompts', 'skills', 'author', 'homepage', 'repository', 'license', 'keywords', 'extensions']);

@@ -16,13 +16,13 @@ Current version: `0.1.0` (renderer protocol `protocol=3`).
 
 ## Install
 
-> After publication, search `agy-hajimi-widget` in the official Antigravity Marketplace or community AGY Market. The repository is not pushed to GitHub yet; generic options:
+> Repository: <https://github.com/BOlantha/agy-hajimi-widget>. You can also search `agy-hajimi-widget` in the official Antigravity Marketplace or community AGY Market.
 
 - **Official Marketplace** (after review): Plugins → Marketplace → search **AGY Hajimi Widget** → Install; if it shows Disabled, enable it in **Plugins → Installed** and restart the App.
 - **AGY Market**: install [AGY Market](https://github.com/azwosile/agy-market) and search `agy-hajimi-widget`.
 - **GitHub / release archive**:
   ```powershell
-  agy plugin install https://github.com/<owner>/agy-hajimi-widget
+  agy plugin install https://github.com/BOlantha/agy-hajimi-widget
   # or extract agy-hajimi-widget-0.1.0.tar.gz into
   #   <home>\.gemini\config\plugins\agy-hajimi-widget
   # then restart Antigravity App
@@ -62,4 +62,4 @@ node scripts/package-release.mjs     # build release staging + tar.gz under dist
 
 ## License
 
-Source code and docs are MIT-licensed, retaining the original `dsh-whale-widget` copyright notice. Media assets sourced from the original are not covered by MIT; see [LICENSE](LICENSE) and [PROVENANCE.md](PROVENANCE.md).
+Source code and docs are licensed under **GPL-3.0** (see [LICENSE](LICENSE)); MIT-licensed portions derived from `dsh-whale-widget` retain their copyright notice in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Media assets sourced from the original project are not covered by the code license; see [PROVENANCE.md](PROVENANCE.md).

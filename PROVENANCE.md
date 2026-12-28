@@ -1,6 +1,6 @@
 # 素材来源与许可范围（PROVENANCE）
 
-本仓库的**代码与文档**按 MIT 许可发布（见 [LICENSE](LICENSE)）。`assets/` 下的**美术素材（图片 / 动图 / 音效）不自动纳入 MIT 覆盖**，来源如下。
+本仓库的**代码与文档**按 **GPL-3.0** 许可发布（见 [LICENSE](LICENSE)）；源自 `dsh-whale-widget` 的 MIT 许可部分的版权声明保留在 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。`assets/` 下的**美术素材（图片 / 动图 / 音效）不自动纳入代码许可覆盖**，来源如下。
 
 ## 素材清单
 

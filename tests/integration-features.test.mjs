@@ -177,7 +177,7 @@ test('audio manager, bubble editor, manual refresh, guarded approval, snap/mobil
   store.applyOps([
     {
       id: 'seed-r1', type: 'records.add', record: {
-        ts: now - 3600_000, turnKey: 'seed-r1', model: 'model-a', spendKnown: true, spent5h: '-1.00%', remWeekly: '65.0%', rem5h: '80.0%',
+        ts: now - 1000, turnKey: 'seed-r1', model: 'model-a', spendKnown: true, spent5h: '-1.00%', remWeekly: '65.0%', rem5h: '80.0%',
         tokens: { input: 1_000_000, cache: 0, output: 500_000, total: 1_500_000 },
         modelUsage: {
           'model-a': { tokens: { input: 1_000_000, cache: 0, output: 500_000, total: 1_500_000 }, steps: 2 },

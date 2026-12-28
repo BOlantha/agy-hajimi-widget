@@ -4,9 +4,9 @@
 
 ## 0. 先决条件（本地现状）
 
-- [ ] **GitHub**：当前仓库没有 `remote`，本机也没有 `gh` CLI / 登录态；需要你创建（或用已有）GitHub 仓库并完成首次 push。
-- [ ] **身份字段**：`plugin.json` 里 `author.name` 目前为 `Hajimi Widget Contributors`，`homepage`/`repository` 留空（拿到 GitHub 地址后补上）。
-- [ ] **许可证**：已加 MIT `LICENSE`（保留 `dsh-whale-widget` 的 MIT 版权声明）；素材许可见下方「素材风险」。
+- [x] **GitHub**：已接入现成仓库 <https://github.com/BOlantha/agy-hajimi-widget>（`origin` 已设为 `git@github.com:BOlantha/agy-hajimi-widget.git`，本地 `core.sshCommand` 指向 Windows OpenSSH 并读取 `~/.ssh/config`；账号 `BOlantha` 已通过 SSH 认证）。
+- [x] **身份字段**：`plugin.json` 的 `author` 为 `BOlantha`、`repository`/`homepage` 已指向该 GitHub 仓库。
+- [x] **许可证**：`LICENSE` 采用仓库现有的 **GPL-3.0**（推送到 `main` 时保留了远端初始提交的 GPL-3.0 LICENSE）；来自 `dsh-whale-widget` 的 MIT 部分保留在 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)；素材决定沿用现有文件，见 [PROVENANCE.md](PROVENANCE.md)。
 - [x] **素材决定（已确认沿用）**：`assets/dsniang.png`、`assets/rua.gif` 以及 7 个提示音继续沿用现有素材，不替换/不移除；来源与许可范围见 [PROVENANCE.md](PROVENANCE.md)（其 `assets/**` 不在 MIT 范围，如实记录 as-is 来源；若原作者提出权利主张再替换或移除）。
 - [ ] **官方市场合规风险**：本插件用插件 sidecar + 本地 CDP 注入 Antigravity App 页面。官方文档支持插件 sidecar；但 UI 注入是否能通过 Google 人工审核无法保证，最终以 Marketplace review 为准。
 
@@ -31,17 +31,16 @@ agy plugin install <解压目录>
 ## 2. 渠道一：GitHub（源码 + Release）
 
 1. 在 GitHub 新建仓库（建议名 `agy-hajimi-widget`，公开）。
-2. 补全 `plugin.json` 的 `repository`（以及可选 `homepage`）。
-3. 推送代码并发布正式 Release：
+2. `plugin.json` 已含 `repository` / `homepage`（https://github.com/BOlantha/agy-hajimi-widget）。
+3. 推送代码并发布正式 Release（以下已由 2026-12-29 的发布流程执行）：
    ```powershell
-   git remote add origin https://github.com/<owner>/agy-hajimi-widget.git
-   git push -u origin master
+   git push -u origin main
    git tag v0.1.0
    git push origin v0.1.0
    # 用网页或 gh CLI 创建 Release，上传 dist/agy-hajimi-widget-0.1.0.tar.gz（正式 Release，不要 Draft/Pre-release）
    ```
-4. 仓库 About 添加 topics：`antigravity-plugin`、`antigravity`、`agy`、`google-antigravity`、`desktop-widget`、`quota-monitor`、`hajimi`（AGY Market Track 2 会扫描 `antigravity-plugin` topic）。
-5. 用户可通过 `agy plugin install https://github.com/<owner>/agy-hajimi-widget` 安装；或下载 Release tar.gz 解压到 `~/.gemini/config/plugins/agy-hajimi-widget` 后重启 Antigravity App。
+4. 仓库 About 添加 topics：`antigravity-plugin`、`antigravity`、`agy`、`google-antigravity`、`desktop-widget`、`quota-monitor`、`hajimi`（AGY Market Track 2 会扫描 `antigravity-plugin` topic）。本机无 GitHub API/网页操作权限，topics 需你在仓库 About 页手动加上（若 API token 可用则会一并设置）。
+5. 用户可通过 `agy plugin install https://github.com/BOlantha/agy-hajimi-widget` 安装；或下载 Release tar.gz 解压到 `~/.gemini/config/plugins/agy-hajimi-widget` 后重启 Antigravity App。
 
 ## 3. 渠道二：官方 Antigravity Marketplace
 
@@ -50,7 +49,7 @@ agy plugin install <解压目录>
 - 提交入口：<https://forms.gle/2EX5RFYPoJe1UgxR9>（Google 表单，需要你的 Google 账号；我无法代填/代登录）
 - 提交前检查：`plugin.json` 含 `name`、`displayName`、`description`、`version`、`logo`、`author`（`suggestedPrompts` 为建议项，本插件暂无对应 agent 技能，故未填）；`README.md` 与 `assets/logo.png` 已随包；建议同时提供 GitHub 仓库与 Release 链接。
 - 已具备：`$schema`、`name=agy-hajimi-widget`（kebab-case）、`displayName=AGY Hajimi Widget`、`version=0.1.0`、`logo=assets/logo.png`（512×512 PNG）、`author`、`license=MIT`、`keywords`。
-- 待补：`repository` / `homepage`（需要你的 GitHub 仓库 URL）、表单里的联系人/邮箱/说明；另外由你自行用 `agy plugin validate --strict` 验证（本机缺 `agy` 命令）。
+- 待补：Google 表单里的联系人/邮箱/说明（`repository`/`homepage` 已填好）；另外由你自行用 `agy plugin validate --strict` 验证（本机缺 `agy` 命令）。
 - 审核通过后（partner 目录）可用深链：
   - `antigravity://plugin/agy-hajimi-widget?marketplace=antigravity-plugins-partners`
   - `antigravity://customizations/marketplaces/antigravity-plugins-partners/plugins/agy-hajimi-widget`
@@ -73,17 +72,17 @@ AGY Market 是 Antigravity 右侧 Sidebar 的社区插件市场（客户端：<h
 
 步骤：
 1. Fork <https://github.com/azwosile/agy-market-catalog>。
-2. 在 `data/plugins/` 新建唯一 YAML 文件：`data/plugins/<owner>__<repo>.yml`（全小写，双下划线；必须与仓库 URL 一致）。
-3. 填入以下模板（替换 `<owner>`、`<repo>`）：
+2. 在 `data/plugins/` 新建唯一 YAML 文件：`data/plugins/bolantha__agy-hajimi-widget.yml`（全小写，双下划线；与仓库 URL 一致）。
+3. 填入以下模板（已按本仓库填好）：
    ```yaml
-   url: https://github.com/<owner>/<repo>
+   url: https://github.com/bolantha/agy-hajimi-widget
    pluginRoot: .
    category: ui-themes
    description:
      zh: 面向 Antigravity 桌面的哈基米娘浮窗挂件：实时额度气泡、逐模型 token 账本、提醒、音效与可拖拽编辑的自定义气泡框。
      en: Hajimi-chan desktop widget for Antigravity with live quota bubbles, a per-model token ledger, reminders, sounds and a draggable speech-bubble frame editor.
    ```
-   （分类可只用 `ui-themes` 或 `monitoring-quota`；YAML 缩进 2 空格、不要 Tab、不要手写 `sha256` 等机算字段；一个 PR 只加这一个 `.yml` 文件；YAML 文件名 `data/plugins/<owner>__agy-hajimi-widget.yml`，`url` 也要与之一致。）
+   （本仓库实际 YAML：`data/plugins/bolantha__agy-hajimi-widget.yml`，`url: https://github.com/bolantha/agy-hajimi-widget`；分类可只用 `ui-themes` 或 `monitoring-quota`；YAML 缩进 2 空格、不要 Tab、不要手写 `sha256` 等机算字段；一个 PR 只加这一个 `.yml` 文件。）
 4. 提 PR，等待自动门禁/维护者审核合并。合并后每 30 分钟自动同步 SemVer Release。
 
 ### 4.2 免 PR 快捷通道：Track 2 / Tier-0
@@ -105,5 +104,5 @@ AGY Market 是 Antigravity 右侧 Sidebar 的社区插件市场（客户端：<h
 ## 7. 我现在能/不能做的
 
 - 已完成：logo、`plugin.json` 完整元数据、`sidecar.json` 清理、`LICENSE`、`PROVENANCE.md`、`agy-market.json`、精简版 `README.md`（中文）+ `README.en.md`、老 README 移至 `docs/DEVELOPMENT.md`、打包脚本 `scripts/package-release.mjs`、本地发布包（见 `dist/`）。
-- 我不能代做：登录 GitHub/创建远程仓库/推送（无 `gh` 登录态、无 remote）、提交 Google 表单（需你的 Google 账号）、Fork PR 到 AGY Market 或 awesome list（需 GitHub 登录）、安装本地 `agy` CLI 验证；也不能替你决定素材再分发授权。
-- 等你给我：**GitHub 用户名 / 仓库名（或已有仓库 URL）、想展示的作者名**（素材已确认沿用现有文件）。给我 GitHub 信息后，我可以把 `repository`/`homepage`、AGY Market YAML 与 README 安装命令里的链接全部填好并提交本地 commit；你只需登录 GitHub 推送 + 填 Google 表单/提 PR。
+- 我不能代做：提交 Google 表单（需你的 Google 账号）、Fork PR 到 AGY Market 或 awesome list（需 GitHub 登录态/浏览器操作）、安装本地 `agy` CLI 验证（本机 PATH 中没有 `agy`）；GitHub 仓库推送已用本机已保存的 SSH 凭据完成。
+- 还需你手动做：官方 Marketplace 的 partner intake 表单、AGY Market 目录的 YAML PR（或允许后在浏览器/API 协助提交）、awesome list 的社区条目、给 GitHub 仓库加 topics（无 API token 权限时在仓库 About 页手动加）。

@@ -16,7 +16,7 @@
 
 ## 安装
 
-> 发布后可从官方 Antigravity Marketplace 或社区 AGY Market 搜索 `agy-hajimi-widget` 安装。当前仓库尚未推送到 GitHub，以下为通用方式。
+> 仓库：<https://github.com/BOlantha/agy-hajimi-widget>。也可从官方 Antigravity Marketplace 或社区 AGY Market 搜索 `agy-hajimi-widget` 安装。
 
 ### 方式 A：Antigravity 插件市场（审核通过后）
 
@@ -31,8 +31,8 @@
 ### 方式 C：GitHub / 本地发布包（推荐先这样用）
 
 ```powershell
-# 从 GitHub 仓库直接安装（仓库公开后）
-agy plugin install https://github.com/<owner>/agy-hajimi-widget
+# 从 GitHub 仓库直接安装
+agy plugin install https://github.com/BOlantha/agy-hajimi-widget
 
 # 或使用 GitHub Release 中的 tar.gz 发布包：解压到
 #   <用户目录>\.gemini\config\plugins\agy-hajimi-widget
@@ -81,4 +81,4 @@ node scripts/package-release.mjs
 
 ## 许可
 
-代码与文档采用 MIT 许可，保留原版 `dsh-whale-widget` 的版权声明；`assets/` 中来自原版的素材不在 MIT 范围内，详见 [LICENSE](LICENSE) 与 [PROVENANCE.md](PROVENANCE.md)。
+本项目代码与文档采用 **GPL-3.0** 许可（见 [LICENSE](LICENSE)）；其中源自 `dsh-whale-widget` 的 MIT 许可部分的版权声明保留在 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。`assets/` 中来自原版的素材不纳入上述代码许可，说明见 [PROVENANCE.md](PROVENANCE.md)。

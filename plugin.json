@@ -6,9 +6,12 @@
   "description": "Cute interactive Hajimi-chan desktop widget for Antigravity: live quota, per-model token ledger, reminders, sounds and customizable speech bubbles.",
   "logo": "assets/logo.png",
   "author": {
-    "name": "Hajimi Widget Contributors"
+    "name": "BOlantha",
+    "url": "https://github.com/BOlantha"
   },
-  "license": "MIT",
+  "repository": "https://github.com/BOlantha/agy-hajimi-widget",
+  "homepage": "https://github.com/BOlantha/agy-hajimi-widget#readme",
+  "license": "GPL-3.0-only",
   "keywords": [
     "antigravity",
     "antigravity-plugin",
