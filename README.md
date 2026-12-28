@@ -42,21 +42,46 @@
 
 ## 📦 快速安装
 
-### Windows（PowerShell）
+### 方式一：一行命令一键安装 / 更新（推荐）
 
-将仓库克隆到 Antigravity 全局插件目录即可自动加载：
+**Windows（PowerShell）**（支持无 Git 环境自动下载压缩包）：
 
 ```powershell
-git clone https://github.com/BOlantha/agy-hajimi-widget.git "$env:USERPROFILE\.gemini\config\plugins\hajimi-widget"
+irm https://raw.githubusercontent.com/BOlantha/agy-hajimi-widget/main/install.ps1 | iex
 ```
 
-### macOS / Linux
+**macOS / Linux**：
 
 ```bash
-git clone https://github.com/BOlantha/agy-hajimi-widget.git ~/.gemini/config/plugins/hajimi-widget
+curl -fsSL https://raw.githubusercontent.com/BOlantha/agy-hajimi-widget/main/install.sh | bash
 ```
 
-> 安装完成后，重启 Antigravity 或在 **Plugins Manager** 中启用 **Hajimi Widget** 即可在窗口右下角看到哈基米娘。
+### 方式二：让 Antigravity 自己帮你装
+
+直接在 Antigravity 对话框里发送下面这句话即可：
+
+> 帮我安装这个 Antigravity 插件：https://github.com/BOlantha/agy-hajimi-widget
+
+### 方式三：手动 Git 安装（开发者）
+
+```powershell
+# Windows
+git clone https://github.com/BOlantha/agy-hajimi-widget.git "$env:USERPROFILE\.gemini\config\plugins\agy-hajimi-widget"
+
+# macOS / Linux
+git clone https://github.com/BOlantha/agy-hajimi-widget.git ~/.gemini/config/plugins/agy-hajimi-widget
+```
+
+> 安装完成后，重启 Antigravity 或在 **Plugins Manager** 中启用 **AGY Hajimi Widget** 即可在窗口右下角看到哈基米娘。
+
+<details>
+<summary>🔄 升级与卸载</summary>
+
+- **升级**：重新运行上方一行安装命令即可自动 `git pull` 更新。
+- **卸载（Windows）**：`& ([scriptblock]::Create((irm https://raw.githubusercontent.com/BOlantha/agy-hajimi-widget/main/install.ps1))) -Uninstall`
+- **卸载（macOS / Linux）**：`curl -fsSL https://raw.githubusercontent.com/BOlantha/agy-hajimi-widget/main/install.sh | bash -s -- --uninstall`
+
+</details>
 
 ---
 
