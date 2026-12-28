@@ -990,7 +990,7 @@ export function buildInjectScript({
           <button class="hj-nbtn ghost" id="hj-s-diag" style="flex:1;">数据来源 / 提示范围</button>
         </div>
         <button class="hj-banner" id="hj-s-ledger">- = 哈基米记账 = -</button>
-        <button class="hj-ver" id="hj-s-about" type="button" title="关于 / 自检">v${version || '0.1.1'}</button>
+        <button class="hj-ver" id="hj-s-about" type="button" title="关于 / 检查更新 / 自检">v${version || '0.1.2'} · 关于与检查更新</button>
       </div>
       <div class="hj-stage" id="hj-stage" role="button" tabindex="0" aria-label="哈基米角色：左键互动，右键或点菜单打开设置，拖动磁吸" title="左键互动 / 右键或点☰打开设置 / 拖动磁吸 / Alt+H 隐藏">
         <button class="hj-burger" id="hj-burger" title="设置" aria-label="打开挂件设置" aria-expanded="false">☰</button>
@@ -5555,7 +5555,8 @@ export function buildInjectScript({
             '</div></div>' +
             '<div class="hj-card"><div class="hj-card-t">sidecar 最近错误</div><div id="about-errors" style="font-size:11px;color:#475569;line-height:1.65;">' + errorHtml + '</div></div>' +
             '<div class="hj-card"><div class="hj-card-t">自检操作</div>' +
-            '<div class="hj-mrow"><button class="hj-mbtn" id="about-copy">复制诊断信息</button><button class="hj-mbtn ghost" id="about-update">检查更新</button><a class="hj-mbtn ghost" href="https://github.com/BOlantha/agy-hajimi-widget" target="_blank" rel="noreferrer noopener" style="text-decoration:none;">GitHub 仓库</a><span id="about-status" style="font-size:11px;color:#64748b;"></span></div>' +
+            '<div class="hj-mrow" style="flex-wrap:wrap;gap:6px;"><button class="hj-mbtn" id="about-copy" style="white-space:nowrap;">复制诊断信息</button><button class="hj-mbtn ghost" id="about-update" style="white-space:nowrap;">检查更新</button><a class="hj-mbtn ghost" href="https://github.com/BOlantha/agy-hajimi-widget" target="_blank" rel="noreferrer noopener" style="text-decoration:none;white-space:nowrap;">GitHub 仓库</a></div>' +
+            '<div id="about-status" style="font-size:11.5px;color:#334155;font-weight:600;min-height:16px;"></div>' +
             '<div style="font-size:10.5px;color:#64748b;">仓库地址：github.com/BOlantha/agy-hajimi-widget（点击“检查更新”查询最新 Release / Tag）。</div></div>';
           const copy = bd.querySelector('#about-copy');
           if (copy) copy.onclick = () => {
@@ -5566,7 +5567,7 @@ export function buildInjectScript({
           const upd = bd.querySelector('#about-update');
           if (upd) upd.onclick = async () => {
             const st = bd.querySelector('#about-status');
-            const cur = String(APP.version || '0.1.1').replace(/^v/i, '');
+            const cur = String(APP.version || '0.1.2').replace(/^v/i, '');
             if (st) st.textContent = '正在检查 GitHub 更新…';
             const cmpVer = (a, b) => {
               const pa = String(a).replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
@@ -5577,18 +5578,21 @@ export function buildInjectScript({
               return 0;
             };
             try {
-              let latest = '';
+              const candidates = [];
               const r = await fetch('https://api.github.com/repos/BOlantha/agy-hajimi-widget/releases/latest', { headers: { Accept: 'application/vnd.github+json' } });
               if (r.ok) {
                 const j = await r.json();
-                latest = String(j?.tag_name || '').trim();
-              } else {
-                const tr = await fetch('https://api.github.com/repos/BOlantha/agy-hajimi-widget/tags?per_page=1', { headers: { Accept: 'application/vnd.github+json' } });
-                if (tr.ok) {
-                  const tj = await tr.json();
-                  if (Array.isArray(tj) && tj[0]?.name) latest = String(tj[0].name).trim();
+                if (j?.tag_name) candidates.push(String(j.tag_name).trim());
+              }
+              const tr = await fetch('https://api.github.com/repos/BOlantha/agy-hajimi-widget/tags?per_page=10', { headers: { Accept: 'application/vnd.github+json' } });
+              if (tr.ok) {
+                const tj = await tr.json();
+                if (Array.isArray(tj)) {
+                  for (const item of tj) if (item?.name) candidates.push(String(item.name).trim());
                 }
               }
+              candidates.sort((a, b) => cmpVer(b, a));
+              const latest = candidates[0] || '';
               if (!latest) {
                 if (st) st.textContent = '当前 v' + cur + '（仓库暂无 Release / Tag）';
               } else if (cmpVer(latest, cur) > 0) {
