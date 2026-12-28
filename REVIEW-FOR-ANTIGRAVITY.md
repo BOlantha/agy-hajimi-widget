@@ -5,7 +5,7 @@
 - **日期**：2026-12-28
 - **基线**：第二轮提交 `61225e8`；第三轮提交 `6772610` / `0bd96e9`；补充轮提交见 `git log -1`
 - **版本/协议**：插件版本保持 **0.1.0**；更新协议 `WIDGET_PROTOCOL=3`
-- **运行态**：实机 Antigravity 已加载按原版 `dsh-whale-widget` 重做、放大字号、修正打开时序并去掉 5h 内联“缓存”后缀的挂件代码，并补上气泡框库、音频波形裁剪、逐模型费用/汇率、原版内置角色 DSniang/rua、对话名/保留长度与角色透明像素穿透（records 11、resources 0、outbox 最终 0、无 signal error，rev 随运行更新）；当前由宿主 sidecar（工作区 junction；15:06:14 重启加载最新代码）独占维护，独立 Node sidecar 已停止以避免双写回弹（详见 3.2）
+- **运行态**：实机 Antigravity 已加载按原版 `dsh-whale-widget` 重做、放大字号、修正打开时序并去掉 5h 内联“缓存”后缀的挂件代码，并补上气泡框库、音频波形裁剪、逐模型费用/汇率（含归档日/月/总汇总逐模型计价）、原版内置角色 DSniang/rua、对话名/保留长度与角色透明像素穿透（records 11、resources 0、outbox 最终 0、无 signal error，rev 随运行更新）；当前由宿主 sidecar（工作区 junction；15:19:19 重启加载最新代码）独占维护，独立 Node sidecar 已停止以避免双写回弹（详见 3.2）
 
 按用户“把昨天列出的全部做完”的要求，本轮完成剩余优化与功能。以下只记录当前状态；前两轮旧文档中“审批未做、音频/气泡未做、200 条上限、60s 心跳、5000 观测”等描述均已被本轮取代。
 
@@ -74,7 +74,7 @@
 | 5h 来源后缀防跳 | ✅ | live/cache 随网络波动时不再在 `#hj-timer` 内拼接/移除 `· 缓存`；5h 行固定为 `百分比 · 倒计时`（无 reset 时仅百分比），来源/警告仅保留在 `#hj-oval.title` 与诊断面板；E2E 断言 cache 回退时 timer 不含“缓存”且格式正确、tooltip 含“5h 缓存” |
 | 气泡框库 / 按步选框 | ✅ | `bubbleFrames`（默认经典/圆角/锯齿，最多 12 个；`fill/stroke/lineW` 可改，锯齿路径移植原版 `frameZigzagBuild`）+ `bubbleFrameId`；编辑器“气泡框库”支持预览、新建、删除、改类型/颜色/粗细、设默认；每步序列 / 卡片 / 提醒卡可单独指定 `frameId`，删框清理引用；实机切换圆角框渲染正常并已恢复经典默认 |
 | 音频波形裁剪 | ✅ | 裁剪窗口画 `<canvas id="au-wave">` 波形图（600 点峰值、选区高亮）；波形上拖动选裁剪区间并与起止滑块同步；缩放 1–16×、`au-offset`/滚轮平移视窗；E2E 校验 canvas 尺寸、缩放标签与偏移上限 |
-| 逐模型费用 / 汇率 | ✅ | 新设置 `modelPrices`（每模型输入/缓存/输出 + CNY/USD）与 `usdRate`（默认 7.2）；账本费用卡含汇率与逐模型单价行；估算统一折算 ¥，有 `modelUsage` 时按模型分别计价再汇总；E2E 验证全局 USD→CNY ¥28.8144 与 model-a CNY 覆盖后 ¥4.8944 |
+| 逐模型费用 / 汇率 | ✅ | 新设置 `modelPrices`（每模型输入/缓存/输出 + CNY/USD）与 `usdRate`（默认 7.2）；账本费用卡含汇率与逐模型单价行；估算统一折算 ¥，有 `modelUsage` 时按模型分别计价再汇总；归档/日/月/总汇总的 `totals` 与每个 `byDay/byMonth` 桶附 `byModel` token 映射并逐模型计价；E2E 验证全局 USD→CNY 活动 ¥31.6944、model-a CNY 覆盖后活动 ¥4.8944、活动+归档累计 ¥5.5384 |
 | 原版内置角色 | ✅ | 打包 `assets/dsniang.png`（原版 DSniang1.png）与 `assets/rua.gif`；角色下拉/资源管理含 哈基米娘、DSniang、rua；`role:dsniang`/`role:rua` 内置资产键按需请求；资源管理总数 = 上传数 + 3 |
 | 实机双 sidecar 抢写修复 | ✅ | 定位到旧宿主 sidecar（PID 7152/16532）与独立 Node sidecar（15868）同时处理同一页面 outbox，交替用旧/新 store bundle（rev 29↔31/33）覆盖设置导致框切换回弹；停掉独立 Node sidecar 与旧宿主进程后由宿主 sidecar（PID 9020，14:56:13 起，junction 指向工作区）独占维护，切换/恢复均持久化且 outbox 归零 |
 | 对话名 / 保留长度 | ✅ | `sessionLabel()` 读取 `document.title` 并去掉 ` - Antigravity`，泛化标题回退短会话 ID；`sessionNameKeep` 默认 12（0–120，0=不截断）；`{session}` 占位符/`session` 模块/提醒卡/诊断统一使用；诊断面板新增 `#md-session-keep`；E2E 验证标题显示与保留 2 字截断为“打磨…” |

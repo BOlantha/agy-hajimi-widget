@@ -598,7 +598,7 @@ test('audio manager, bubble editor, manual refresh, guarded approval, snap/mobil
     await evalPage(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
   }
   const ledgerCost = await evalPage(`document.querySelector('#hj-modal-bd').textContent`);
-  assert.match(ledgerCost, /¥28\.8144/, 'USD unit prices are converted to CNY using usdRate (7.2)');
+  assert.match(ledgerCost, /¥31\.6944/, 'USD unit prices are converted to CNY using usdRate (7.2) and modelUsage is billed per model');
   assert.match(ledgerCost, /model-a/);
   assert.match(ledgerCost, /model-b/);
   for (const [field, value] of [['input', '1'], ['cache', '0'], ['output', '2']]) {
@@ -607,6 +607,8 @@ test('audio manager, bubble editor, manual refresh, guarded approval, snap/mobil
   const perModelCost = await evalPage(`document.querySelector('#hj-modal-bd').textContent`);
   assert.match(perModelCost, /¥4\.8944/, 'per-model CNY price overrides the USD global price and modelUsage is billed per model');
   assert.match(perModelCost, /¥2\.8944/);
+  await sync();
+  assert.ok((await evalPage(`document.querySelector('#hj-modal-bd').textContent`)).includes('¥5.5384'), 'archived day/month/total summary bills each model with its own price');
   assert.match(ledgerCost, /显示 2 \/ 活动账本 2 条/);
   await evalPage(`(() => { const el = document.querySelector('#ml-model'); el.value = 'model-a'; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
   assert.match(await evalPage(`document.querySelector('#hj-modal-bd').textContent`), /显示 1 \/ 活动账本 2 条/);

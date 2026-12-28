@@ -4193,7 +4193,16 @@ export function buildInjectScript({
             summaryResult = null;
             queueOp('records.ledger.summary', { cutoff, model: filterModel, text: filterText, filterKey: summaryKey });
           }
-          const tokenCost = (tokens) => d.costEstimateOn && tokens ? estimateTokenCost(tokens, '', d) : null;
+          const bucketCost = (bucket) => {
+            if (!d.costEstimateOn) return null;
+            const bag = bucket && bucket.byModel && typeof bucket.byModel === 'object' ? bucket.byModel : null;
+            if (bag && Object.keys(bag).length) {
+              let sum = 0;
+              for (const [model, tokens] of Object.entries(bag)) sum += estimateTokenCost(tokens, model, d);
+              return sum;
+            }
+            return estimateTokenCost(bucket && bucket.tokens, '', d);
+          };
           const summaryHtml = () => {
             if (summaryLoading) return '<div style="font-size:11.5px;color:#64748b;text-align:center;padding:8px;">正在汇总活动账本与归档…</div>';
             if (summaryError) return '<div class="hj-warn">' + escHtml(summaryError) + '</div>';
@@ -4206,21 +4215,34 @@ export function buildInjectScript({
             const monthKey = todayKey.slice(0, 7);
             const weekStart = new Date(now); weekStart.setDate(weekStart.getDate() - 6);
             const weekKey = weekStart.getFullYear() + '-' + String(weekStart.getMonth() + 1).padStart(2, '0') + '-' + String(weekStart.getDate()).padStart(2, '0');
-            const tokenLine = (label, tokens, recordsCount) => {
+            const tokenLine = (label, tokens, recordsCount, byModel) => {
               const t = tokens || {};
-              const c = tokenCost(t);
+              const c = bucketCost({ tokens: t, byModel });
               return '<div class="hj-mrow" style="justify-content:space-between;"><span style="font-size:11.5px;color:#64748b;">' + escHtml(label) + ' · ' + escHtml(recordsCount || 0) + ' 轮</span><span style="font-size:11.5px;color:#334155;">' + escHtml(formatTokens(t.total || 0)) + ' tokens' + (c != null ? ' · ' + escHtml(formatMoney(c, d)) : '') + '</span></div>';
             };
+            const mergeBucket = (acc, tokens, byModel) => {
+              const t = tokens || {};
+              for (const key of ['input', 'cache', 'output', 'total']) acc.tokens[key] += Number(t[key]) || 0;
+              for (const [model, mt] of Object.entries(byModel || {})) {
+                if (!acc.byModel[model]) acc.byModel[model] = { input: 0, cache: 0, output: 0, total: 0 };
+                for (const key of ['input', 'cache', 'output', 'total']) acc.byModel[model][key] += Number(mt?.[key]) || 0;
+              }
+            };
             const sumDays = (filter) => days.filter(filter).reduce((acc, day) => {
-              acc.records += Number(day.records) || 0; acc.tokens.total += Number(day.tokens?.total) || 0; acc.tokens.input += Number(day.tokens?.input) || 0; acc.tokens.cache += Number(day.tokens?.cache) || 0; acc.tokens.output += Number(day.tokens?.output) || 0; return acc;
-            }, { records: 0, tokens: { input: 0, cache: 0, output: 0, total: 0 } });
+              acc.records += Number(day.records) || 0;
+              mergeBucket(acc, day.tokens, day.byModel);
+              return acc;
+            }, { records: 0, tokens: { input: 0, cache: 0, output: 0, total: 0 }, byModel: {} });
             const total = s.totals || { records: 0, tokens: {} };
-            const monthRows = months.slice(0, 12).map((m) => tokenLine(m.key, m.tokens, m.records)).join('') || '<div style="font-size:11px;color:#94a3b8;">暂无月汇总</div>';
-            const dayRows = days.slice(0, 30).map((day) => tokenLine(day.key, day.tokens, day.records)).join('');
-            return tokenLine('今日', sumDays((day) => day.key === todayKey).tokens, sumDays((day) => day.key === todayKey).records) +
-              tokenLine('本月', sumDays((day) => day.key.startsWith(monthKey)).tokens, sumDays((day) => day.key.startsWith(monthKey)).records) +
-              tokenLine('近7天', sumDays((day) => day.key >= weekKey).tokens, sumDays((day) => day.key >= weekKey).records) +
-              tokenLine('累计（活动+归档）', total.tokens, total.records) +
+            const todayAgg = sumDays((day) => day.key === todayKey);
+            const monthAgg = sumDays((day) => day.key.startsWith(monthKey));
+            const weekAgg = sumDays((day) => day.key >= weekKey);
+            const monthRows = months.slice(0, 12).map((m) => tokenLine(m.key, m.tokens, m.records, m.byModel)).join('') || '<div style="font-size:11px;color:#94a3b8;">暂无月汇总</div>';
+            const dayRows = days.slice(0, 30).map((day) => tokenLine(day.key, day.tokens, day.records, day.byModel)).join('');
+            return tokenLine('今日', todayAgg.tokens, todayAgg.records, todayAgg.byModel) +
+              tokenLine('本月', monthAgg.tokens, monthAgg.records, monthAgg.byModel) +
+              tokenLine('近7天', weekAgg.tokens, weekAgg.records, weekAgg.byModel) +
+              tokenLine('累计（活动+归档）', total.tokens, total.records, total.byModel || s.byModel) +
               '<details class="hj-day-group" style="margin-top:4px;"><summary style="cursor:pointer;font-size:11px;color:#64748b;">按月汇总（最近12个月）</summary>' + monthRows + '</details>' +
               '<details class="hj-day-group" style="margin-top:4px;"><summary style="cursor:pointer;font-size:11px;color:#64748b;">按日汇总（最近30天，共 ' + days.length + ' 天）</summary>' + (dayRows || '<div style="font-size:11px;color:#94a3b8;">暂无日汇总</div>') + '</details>';
           };

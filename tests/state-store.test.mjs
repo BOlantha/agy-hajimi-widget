@@ -316,6 +316,12 @@ test('ledger summary aggregates active and archived records by day/month/model a
   assert.equal(summary.byMonth[0].tokens.total, 430);
   assert.equal(summary.byModel.find((m) => m.model === 'm1').tokens.total, 390);
   assert.equal(summary.byModel.find((m) => m.model === 'm3').steps, 1);
+  assert.equal(summary.totals.byModel.m1.total, 390);
+  assert.equal(summary.totals.byModel.m2.total, 55);
+  assert.equal(summary.byDay[0].byModel.m1.total, 260);
+  assert.equal(summary.byDay[0].byModel.m3.total, 40);
+  assert.equal(summary.byMonth[0].byModel.m1.total, 390);
+  assert.equal(summary.byMonth[0].byModel.m3.total, 40);
 
   const filtered = store.summarizeLedger({ model: 'm2' });
   assert.equal(filtered.totals.records, 1);

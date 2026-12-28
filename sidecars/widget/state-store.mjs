@@ -607,7 +607,7 @@ export class StateStore {
     const addTokens = (target, src) => {
       for (const key of ['input', 'cache', 'output', 'total']) target[key] += Number(src && src[key]) || 0;
     };
-    const totals = { records: 0, tokens: emptyTokens() };
+    const totals = { records: 0, tokens: emptyTokens(), byModel: {} };
     const byDay = new Map();
     const byMonth = new Map();
     const byModel = new Map();
@@ -624,7 +624,7 @@ export class StateStore {
       totals.records += 1;
       addTokens(totals.tokens, tokens);
       for (const [key, map] of [[dayKey, byDay], [monthKey, byMonth]]) {
-        if (!map.has(key)) map.set(key, { key, records: 0, tokens: emptyTokens() });
+        if (!map.has(key)) map.set(key, { key, records: 0, tokens: emptyTokens(), byModel: {} });
         const bucket = map.get(key);
         bucket.records += 1;
         addTokens(bucket.tokens, tokens);
@@ -633,6 +633,10 @@ export class StateStore {
         ? Object.entries(rec.modelUsage).map(([name, usage]) => [name, usage.tokens || {}, usage.steps || 0])
         : (rec.model ? [[rec.model, tokens, rec.tokenSteps || 0]] : []);
       for (const [name, modelTokens, steps] of mix) {
+        for (const bag of [totals.byModel, byDay.get(dayKey).byModel, byMonth.get(monthKey).byModel]) {
+          if (!bag[name]) bag[name] = emptyTokens();
+          addTokens(bag[name], modelTokens);
+        }
         if (!byModel.has(name)) byModel.set(name, { model: name, records: 0, steps: 0, tokens: emptyTokens() });
         const bucket = byModel.get(name);
         bucket.records += 1;
