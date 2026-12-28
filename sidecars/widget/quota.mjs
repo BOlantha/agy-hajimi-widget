@@ -65,7 +65,7 @@ export function listQuotaAccounts(records) {
   for (const rec of records) {
     if (!rec || typeof rec !== 'object') continue;
     const parsed = parseQuotaRecordId(rec.id);
-    if (!/^gemini-(?:weekly|5h)$/i.test(parsed.window)) continue;
+    if (!/^(?:gemini-(?:weekly|5h)|3p-weekly)$/i.test(parsed.window)) continue;
     const normalized = recordStamp(rec);
     if (!normalized.cps.length) continue;
     const prev = byAccount.get(parsed.account);
@@ -94,6 +94,7 @@ export function augmentRecordsWithObservations(records, observations) {
 
   const weeklyByAccount = new Map();
   const fiveByKey = new Map();
+  const thirdByAccount = new Map();
   for (const obs of observations) {
     if (!obs || typeof obs !== 'object') continue;
     const atMs = Number(obs.atMs);
@@ -103,6 +104,11 @@ export function augmentRecordsWithObservations(records, observations) {
     if (Number.isFinite(weekly) && weekly >= 0 && weekly <= 1) {
       if (!weeklyByAccount.has(account)) weeklyByAccount.set(account, []);
       weeklyByAccount.get(account).push({ atMs, fraction: weekly });
+    }
+    const third = Number(obs.thirdPartyFraction);
+    if (Number.isFinite(third) && third >= 0 && third <= 1) {
+      if (!thirdByAccount.has(account)) thirdByAccount.set(account, []);
+      thirdByAccount.get(account).push({ atMs, fraction: third });
     }
     const five = Number(obs.fiveHourFraction);
     const resetMs = Number(obs.fiveHourResetMs);
@@ -147,6 +153,28 @@ export function augmentRecordsWithObservations(records, observations) {
     }
   }
 
+  for (const [account, cps] of thirdByAccount) {
+    const candidates = [];
+    output.forEach((rec, index) => {
+      const parsed = parseQuotaRecordId(rec.id);
+      if (parsed.window === '3p-weekly' && parsed.account === account) {
+        candidates.push({ rec, index, ...recordStamp(rec) });
+      }
+    });
+    candidates.sort((a, b) => b.stamp - a.stamp);
+    if (candidates.length) {
+      const target = candidates[0].rec;
+      target.checkpoints = normalizeCheckpoints([...target.checkpoints, ...cps]);
+      target.lastAt = Math.max(Number(target.lastAt) || 0, ...cps.map((c) => c.atMs));
+    } else {
+      output.push({
+        id: account ? account + '::3p-weekly' : '3p-weekly',
+        lastAt: Math.max(...cps.map((c) => c.atMs)),
+        checkpoints: cps,
+      });
+    }
+  }
+
   for (const { account, resetMs, cps } of fiveByKey.values()) {
     const id = account ? account + '::gemini-5h' : 'gemini-5h';
     let target = null;
@@ -166,12 +194,12 @@ export function augmentRecordsWithObservations(records, observations) {
   return output;
 }
 
-function pickWeeklyRecord(records, preferredAccount = 'auto') {
+function pickWindowRecord(records, preferredAccount = 'auto', windowName = 'gemini-weekly') {
   const candidates = [];
   for (const rec of records) {
     if (!rec || typeof rec !== 'object') continue;
     const parsed = parseQuotaRecordId(rec.id);
-    if (!/^gemini-weekly$/i.test(parsed.window)) continue;
+    if (parsed.window.toLowerCase() !== windowName.toLowerCase()) continue;
     const normalized = recordStamp(rec);
     if (!normalized.cps.length) continue;
     candidates.push({
@@ -194,6 +222,27 @@ function pickWeeklyRecord(records, preferredAccount = 'auto') {
   return explicit
     ? { selected: explicit, fellBack: false }
     : { selected: auto, fellBack: true };
+}
+
+function pickWeeklyRecord(records, preferredAccount = 'auto') {
+  return pickWindowRecord(records, preferredAccount, 'gemini-weekly');
+}
+
+export function buildSimpleWindowQuota(records, nowMs = Date.now(), windowName = '3p-weekly', preferredAccount = 'auto') {
+  if (!Array.isArray(records)) return null;
+  const { selected, fellBack } = pickWindowRecord(records, preferredAccount, windowName);
+  if (!selected) return null;
+  const last = selected.cps[selected.cps.length - 1];
+  const remainingRaw = Number((last.fraction * 100).toFixed(6));
+  return {
+    window: windowName,
+    remainingRaw,
+    remainingPct: formatPct(remainingRaw),
+    sampledAt: last.atMs,
+    account: selected.account,
+    accountLabel: selected.accountLabel,
+    fallback: fellBack,
+  };
 }
 
 /**
@@ -370,14 +419,25 @@ export function extractLiveFiveHour(data, nowMs = Date.now(), preferredModel = '
       resetMs,
     };
     candidates.push(candidate);
-    models.push({
-      id: key,
-      label: label || model || key,
-      remainingPct: formatPct(candidate.raw),
-      resetMs,
-    });
   });
   if (!candidates.length) return null;
+  const buckets = new Map();
+  for (const candidate of candidates) {
+    const bucketKey = candidate.raw.toFixed(6) + '@' + candidate.resetMs;
+    if (!buckets.has(bucketKey)) buckets.set(bucketKey, []);
+    buckets.get(bucketKey).push(candidate);
+  }
+  for (const bucket of buckets.values()) {
+    const rep = bucket[0];
+    models.push({
+      id: rep.key,
+      label: bucket.length > 1
+        ? (rep.label || rep.model || rep.key) + ' 等 ' + bucket.length + ' 个模型（同额度）'
+        : (rep.label || rep.model || rep.key),
+      remainingPct: formatPct(rep.raw),
+      resetMs: rep.resetMs,
+    });
+  }
 
   const wanted = preferredModel && preferredModel !== 'auto' ? String(preferredModel) : '';
   const explicit = wanted

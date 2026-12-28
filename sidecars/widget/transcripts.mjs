@@ -44,6 +44,15 @@ function addUsage(turn, entry) {
   turn.tokens.total = turn.tokens.input + turn.tokens.cache + turn.tokens.output;
   turn.steps += 1;
   if (typeof entry.model === 'string' && entry.model) turn.model = entry.model.slice(0, 120);
+  const model = turn.model || 'unknown';
+  if (!turn.modelUsage) turn.modelUsage = {};
+  if (!turn.modelUsage[model]) turn.modelUsage[model] = { tokens: { input: 0, cache: 0, output: 0, total: 0 }, steps: 0 };
+  const usage = turn.modelUsage[model];
+  usage.tokens.input += input;
+  usage.tokens.cache += cache;
+  usage.tokens.output += output;
+  usage.tokens.total += input + cache + output;
+  usage.steps += 1;
 }
 
 function parseMaybeJson(value) {
@@ -92,6 +101,7 @@ function cloneTurn(turn) {
     startKey: turn.startKey,
     startedAtMs: turn.startedAtMs,
     model: turn.model,
+    modelUsage: turn.modelUsage ? JSON.parse(JSON.stringify(turn.modelUsage)) : {},
     steps: turn.steps,
     tokens: { ...turn.tokens },
   };
@@ -101,8 +111,8 @@ function cloneTurn(turn) {
  * Watches Antigravity *.system_generated/logs/transcript.jsonl files.
  *
  * Main session transcripts contain USER_INPUT; sub-agent transcripts do not.
- * This avoids the old "< 3000 bytes" heuristic, which both missed short real
- * sessions and let large sub-agents trigger completion sounds.
+ * By default only main sessions emit start/done, avoiding the old
+ * "< 3000 bytes" heuristic. Sub-agent tracking is opt-in via the setting.
  */
 export class TranscriptTurnTracker {
   constructor(options = {}) {
@@ -116,6 +126,7 @@ export class TranscriptTurnTracker {
       );
     this.now = typeof options.now === 'function' ? options.now : () => Date.now();
     this.silenceMs = Math.max(0, Number(options.silenceMs) || 1500);
+    this.includeSubagents = options.includeSubagents === true;
     this.states = new Map();
     this.startQueue = [];
     this.primed = false;
@@ -166,6 +177,7 @@ export class TranscriptTurnTracker {
       pendingTurn: null,
       turn: null,
       activeWait: null,
+      pendingToolWait: null,
       silent: !replay,
       lastModifiedMs: stat.mtimeMs,
     };
@@ -178,6 +190,7 @@ export class TranscriptTurnTracker {
       state.pendingSince = 0;
       state.pendingKey = '';
       state.pendingTurn = null;
+      state.pendingToolWait = null;
       state.silent = false;
     }
     return state;
@@ -198,6 +211,7 @@ export class TranscriptTurnTracker {
     if (entry.type === 'USER_INPUT') {
       state.sawUserInput = true;
       state.activeWait = null;
+      state.pendingToolWait = null;
       state.pendingSince = 0;
       state.pendingKey = '';
       state.pendingTurn = null;
@@ -208,6 +222,7 @@ export class TranscriptTurnTracker {
         model: '',
         steps: 0,
         tokens: { input: 0, cache: 0, output: 0, total: 0 },
+        modelUsage: {},
       };
       if (!state.silent) {
         this.startQueue.push({
@@ -218,9 +233,32 @@ export class TranscriptTurnTracker {
       }
       return;
     }
-    if (!state.sawUserInput) return;
+    if (!state.sawUserInput) {
+      if (!this.includeSubagents) return;
+      if (entry.type !== 'PLANNER_RESPONSE') return;
+      if (!state.turn) {
+        const key = this._eventKey(state, lineEndOffset, entry);
+        state.turn = {
+          startKey: key,
+          startedAtMs: nowMs,
+          model: '',
+          steps: 0,
+          tokens: { input: 0, cache: 0, output: 0, total: 0 },
+          modelUsage: {},
+        };
+        if (!state.silent) {
+          this.startQueue.push({
+            key,
+            sessionId: state.sessionId,
+            at: nowMs,
+            subagent: true,
+          });
+        }
+      }
+    }
     // Any event after a pending ask_question is its tool result / continuation.
     if (state.activeWait) state.activeWait = null;
+    if (state.pendingToolWait) state.pendingToolWait = null;
     if (entry.type === 'PLANNER_RESPONSE') {
       addUsage(state.turn, entry);
       const ask = extractAskQuestion(entry);
@@ -231,6 +269,18 @@ export class TranscriptTurnTracker {
           kind: ask.kind,
           prompt: ask.prompt,
           createdAt: nowMs,
+        };
+      } else if (Array.isArray(entry.tool_calls) && entry.tool_calls.length) {
+        const tools = entry.tool_calls
+          .map((call) => String(call?.name || call?.tool_name || call?.function?.name || ''))
+          .filter(Boolean);
+        state.pendingToolWait = {
+          id: this._eventKey(state, lineEndOffset, entry) + ':toolwait',
+          sessionId: state.sessionId,
+          tools,
+          prompt: '工具调用等待确认：' + (tools.slice(0, 3).join(' / ') || '工具'),
+          createdAt: nowMs,
+          observedAt: nowMs,
         };
       }
       if (isFinalPlanner(entry)) {
@@ -303,6 +353,8 @@ export class TranscriptTurnTracker {
       state.sawUserInput = false;
       state.pendingSince = 0;
       state.pendingKey = '';
+      state.pendingTurn = null;
+      state.turn = null;
     }
     if (size > state.offset) {
       const length = size - state.offset;
@@ -353,7 +405,14 @@ export class TranscriptTurnTracker {
     const started = this.startQueue.splice(0);
     let candidate = null;
     for (const [file, state] of this.states) {
-      if (!state.sawUserInput || state.pendingSince <= 0) continue;
+      if (!state.sawUserInput && !this.includeSubagents) {
+        state.turn = null;
+        state.pendingSince = 0;
+        state.pendingKey = '';
+        state.pendingTurn = null;
+        continue;
+      }
+      if (state.pendingSince <= 0) continue;
       const quietMs = nowMs - Math.max(state.pendingSince, state.lastModifiedMs);
       if (quietMs < this.silenceMs) continue;
       if (
@@ -373,7 +432,9 @@ export class TranscriptTurnTracker {
         at: nowMs,
         tokenUsage: state.pendingTurn ? { ...state.pendingTurn.tokens } : null,
         model: state.pendingTurn?.model || '',
+        modelUsage: state.pendingTurn?.modelUsage || {},
         tokenSteps: state.pendingTurn?.steps || 0,
+        subagent: !state.sawUserInput,
       };
       state.pendingSince = 0;
       state.pendingKey = '';
@@ -386,9 +447,13 @@ export class TranscriptTurnTracker {
 
   getWaits() {
     const waits = [];
+    const nowMs = this.now();
     for (const state of this.states.values()) {
       if (state.sawUserInput && state.activeWait) {
         waits.push({ ...state.activeWait });
+      }
+      if (state.sawUserInput && state.pendingToolWait && nowMs - state.pendingToolWait.observedAt >= 2500) {
+        waits.push({ ...state.pendingToolWait, kind: 'approval', heuristic: true });
       }
     }
     return waits;
@@ -396,7 +461,7 @@ export class TranscriptTurnTracker {
 
   hasActiveTurn() {
     for (const state of this.states.values()) {
-      if (state.sawUserInput && state.turn) return true;
+      if ((state.sawUserInput || this.includeSubagents) && state.turn) return true;
     }
     return false;
   }

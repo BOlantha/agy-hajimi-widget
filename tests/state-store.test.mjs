@@ -57,13 +57,14 @@ test('new store creates incremental layout and patches only settings', (t) => {
 test('records are appended incrementally and cleared by truncation', (t) => {
   const dir = tempDir(t);
   const store = new StateStore({ dataDir: dir });
-  const first = { ts: 1, spent5h: null, spendKnown: false, remWeekly: '--%', rem5h: '--%' };
+  const now = Date.now();
+  const first = { ts: now, spent5h: null, spendKnown: false, remWeekly: '--%', rem5h: '--%' };
   store.applyOps([{ id: '1', type: 'records.add', record: first }]);
   const size1 = fs.statSync(path.join(dir, 'records.jsonl')).size;
-  store.applyOps([{ id: '2', type: 'records.add', record: { ...first, ts: 2 } }]);
+  store.applyOps([{ id: '2', type: 'records.add', record: { ...first, ts: now + 1 } }]);
   const size2 = fs.statSync(path.join(dir, 'records.jsonl')).size;
   assert.ok(size2 > size1);
-  assert.deepEqual(store.records.map((r) => r.ts), [2, 1]);
+  assert.deepEqual(store.records.map((r) => r.ts), [now + 1, now]);
 
   store.applyOps([{ id: '3', type: 'records.clear' }]);
   assert.equal(store.records.length, 0);
@@ -125,11 +126,89 @@ test('observations are appended, bounded and reloadable', (t) => {
 test('record operations are idempotent across retries and missing resource delete succeeds', (t) => {
   const dir = tempDir(t);
   const store = new StateStore({ dataDir: dir });
-  const rec = { ts: 1, opId: 'op-1', tokens: { input: 1, output: 2, total: 3 } };
+  const rec = { ts: Date.now(), opId: 'op-1', tokens: { input: 1, output: 2, total: 3 } };
   store.addRecord(rec);
   const rev = store.rev;
   store.addRecord(rec);
   assert.equal(store.records.length, 1);
   assert.equal(store.rev, rev);
   assert.deepEqual(store.applyOps([{ id: 'del', type: 'resources.delete', resourceId: 'nope' }]), [{ id: 'del', ok: true }]);
+});
+
+test('turnKey makes multi-window records idempotent and per-model usage survives reload', (t) => {
+  const dir = tempDir(t);
+  const now = Date.now();
+  const store = new StateStore({ dataDir: dir, now: () => now });
+  const base = {
+    ts: now,
+    turnKey: 'session-a@1234@evt',
+    model: 'model-final',
+    modelUsage: {
+      'model-a': { tokens: { input: 100, cache: 20, output: 10, total: 130 }, steps: 2 },
+      'model-b': { tokens: { input: 40, cache: 0, output: 8, total: 48 }, steps: 1 },
+    },
+  };
+  store.addRecord({ ...base, opId: 'window-1' });
+  store.addRecord({ ...base, opId: 'window-2' });
+  assert.equal(store.records.length, 1);
+  assert.equal(store.records[0].opId, 'window-1');
+  assert.equal(store.records[0].modelUsage['model-a'].tokens.total, 130);
+
+  const reloaded = new StateStore({ dataDir: dir, now: () => now });
+  assert.equal(reloaded.records.length, 1);
+  assert.equal(reloaded.records[0].turnKey, base.turnKey);
+  assert.equal(reloaded.records[0].modelUsage['model-b'].tokens.output, 8);
+});
+
+test('records compact at 2000 + slack, archive older overflow and enforce 90-day retention', (t) => {
+  const dir = tempDir(t);
+  const now = 200 * 24 * 60 * 60 * 1000;
+  const store = new StateStore({ dataDir: dir, now: () => now });
+  for (let i = 0; i < 2201; i += 1) {
+    store.addRecord({
+      ts: now - i * 1000,
+      turnKey: 'turn-' + i,
+      model: 'm',
+      tokens: { input: 1, output: 1, total: 2 },
+    });
+  }
+  assert.equal(store.records.length, 2000);
+  assert.equal(store.records[0].turnKey, 'turn-2200');
+  assert.equal(store.records.at(-1).turnKey, 'turn-201');
+  const archiveLines = fs.readFileSync(path.join(dir, 'records-archive.jsonl'), 'utf8').trim().split('\n');
+  assert.equal(archiveLines.length, 201);
+  assert.equal(JSON.parse(archiveLines[0]).turnKey, 'turn-0');
+  assert.equal(JSON.parse(archiveLines.at(-1)).turnKey, 'turn-200');
+  const activeLines = fs.readFileSync(path.join(dir, 'records.jsonl'), 'utf8').trim().split('\n');
+  assert.equal(activeLines.length, 2000);
+  const reloaded = new StateStore({ dataDir: dir, now: () => now });
+  assert.equal(reloaded.records.length, 2000);
+  assert.equal(reloaded.records[0].turnKey, 'turn-2200');
+
+  const oldDir = tempDir(t);
+  const oldStore = new StateStore({ dataDir: oldDir, now: () => now });
+  oldStore.addRecord({ ts: now - 91 * 24 * 60 * 60 * 1000, turnKey: 'expired', tokens: { total: 1 } });
+  oldStore.addRecord({ ts: now - 1000, turnKey: 'fresh', tokens: { total: 1 } });
+  assert.deepEqual(oldStore.records.map((r) => r.turnKey), ['fresh']);
+  assert.equal(fs.readFileSync(path.join(oldDir, 'records-archive.jsonl'), 'utf8').includes('"expired"'), true);
+});
+
+test('audio and bubble image resources validate kind, delete and reload; observations keep 3p fraction', (t) => {
+  const dir = tempDir(t);
+  const store = new StateStore({ dataDir: dir });
+  const wav = 'data:audio/wav;base64,AA==';
+  assert.equal(store.addResource({ id: 'clip_test', name: 'Clip', kind: 'audio', dataUri: wav }).ok, true);
+  assert.equal(store.readResourceDataUri('clip_test'), wav);
+  assert.equal(store.addResource({ id: 'bubble_test', name: 'Bubble', kind: 'bubble', dataUri: TINY_PNG }).ok, true);
+  assert.equal(store.addResource({ id: 'wrong_kind', name: 'Wrong', kind: 'role', dataUri: wav }).ok, false);
+  assert.equal(store.addResource({ id: 'wrong_audio', name: 'Wrong', kind: 'audio', dataUri: TINY_PNG }).ok, false);
+  assert.equal(store.resources.find((r) => r.id === 'clip_test').mime, 'audio/wav');
+  assert.equal(store.resources.find((r) => r.id === 'bubble_test').kind, 'bubble');
+  assert.equal(store.deleteResource('clip_test').ok, true);
+  assert.equal(fs.existsSync(path.join(dir, 'resources', 'clip_test.bin')), false);
+  assert.equal(store.appendObservation({ atMs: 5000, account: 'a@example.com', weeklyFraction: 0.5, thirdPartyFraction: 0.3 }), true);
+  const reloaded = new StateStore({ dataDir: dir });
+  assert.equal(reloaded.resources.length, 1);
+  assert.equal(reloaded.resources[0].kind, 'bubble');
+  assert.equal(reloaded.observations[0].thirdPartyFraction, 0.3);
 });

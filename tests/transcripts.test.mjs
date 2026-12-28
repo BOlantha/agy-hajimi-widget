@@ -350,3 +350,127 @@ test('priming detects an unanswered ask_question at EOF without replaying old co
   assert.equal(waits[0].prompt, '确认继续吗？');
   assert.equal(tracker.hasActiveTurn(), true, 'a pending ask still belongs to an unfinished turn');
 });
+
+test('per-model token usage accumulates separately when a turn switches models', (t) => {
+  const root = setup(t);
+  let clock = Date.now() + 100;
+  const tracker = new TranscriptTurnTracker({ brainDir: root, now: () => clock });
+  tracker.poll(clock);
+  const file = logFile(root, 'multi-model');
+  append(
+    file,
+    USER,
+    {
+      type: 'PLANNER_RESPONSE',
+      tool_calls: [{ name: 'read_file', args: {} }],
+      model: 'model-a',
+      input_tokens: 100,
+      cache_read_tokens: 20,
+      output_tokens: 10,
+    },
+    GENERIC
+  );
+  clock += 2000;
+  tracker.poll(clock);
+  append(file, {
+    ...FINAL,
+    model: 'model-b',
+    input_tokens: 50,
+    cache_read_tokens: 5,
+    output_tokens: 7,
+  });
+  clock += 100;
+  assert.equal(tracker.poll(clock), null);
+  clock += 1600;
+  const events = tracker.poll(clock);
+  const done = events.done;
+  assert.equal(done.model, 'model-b');
+  assert.equal(done.tokenUsage.total, 192);
+  assert.deepEqual(done.modelUsage['model-a'], {
+    tokens: { input: 100, cache: 20, output: 10, total: 130 },
+    steps: 1,
+  });
+  assert.deepEqual(done.modelUsage['model-b'], {
+    tokens: { input: 50, cache: 5, output: 7, total: 62 },
+    steps: 1,
+  });
+});
+
+test('tool call silence produces a guarded approval candidate that clears on the next event', (t) => {
+  const root = setup(t);
+  let clock = Date.now() + 100;
+  const tracker = new TranscriptTurnTracker({ brainDir: root, now: () => clock });
+  tracker.poll(clock);
+  const file = logFile(root, 'approval-main');
+  append(file, USER, {
+    type: 'PLANNER_RESPONSE',
+    created_at: '2026-12-28T01:00:01Z',
+    tool_calls: [{ name: 'run_command', args: { command: 'echo hi' } }],
+  });
+  clock += 100;
+  tracker.poll(clock);
+  assert.deepEqual(tracker.getWaits(), [], 'must stay silent during the observation window');
+  clock += 2500;
+  const waits = tracker.getWaits();
+  assert.equal(waits.length, 1);
+  assert.equal(waits[0].kind, 'approval');
+  assert.equal(waits[0].heuristic, true);
+  assert.equal(waits[0].sessionId, 'approval-main');
+  assert.deepEqual(waits[0].tools, ['run_command']);
+  assert.match(waits[0].id, /:toolwait$/);
+  append(file, GENERIC);
+  clock += 100;
+  tracker.poll(clock);
+  assert.deepEqual(tracker.getWaits(), [], 'tool result resolves the candidate');
+});
+
+test('subagent notifications are opt-in and emit their own start/done events only when enabled', (t) => {
+  const root = setup(t);
+  let clock = Date.now() + 100;
+  const tracker = new TranscriptTurnTracker({ brainDir: root, now: () => clock });
+  tracker.poll(clock);
+  const sub = logFile(root, 'sub-agent-opt-in');
+  tracker.includeSubagents = true;
+  append(
+    sub,
+    {
+      type: 'PLANNER_RESPONSE',
+      tool_calls: [{ name: 'read_file', args: {} }],
+      model: 'sub-model',
+      input_tokens: 30,
+      output_tokens: 5,
+    },
+    GENERIC
+  );
+  clock += 2000;
+  let events = tracker.poll(clock);
+  assert.equal(events.started.length, 1);
+  assert.equal(events.started[0].sessionId, 'sub-agent-opt-in');
+  assert.equal(events.started[0].subagent, true);
+  assert.equal(tracker.hasActiveTurn(), true);
+
+  append(sub, { ...FINAL, model: 'sub-model', input_tokens: 20, output_tokens: 3 });
+  clock += 100;
+  assert.equal(tracker.poll(clock), null);
+  clock += 1600;
+  events = tracker.poll(clock);
+  assert.ok(events.done);
+  assert.equal(events.done.subagent, true);
+  assert.equal(events.done.tokenUsage.total, 58);
+  assert.equal(events.done.model, 'sub-model');
+  assert.equal(tracker.hasActiveTurn(), false);
+
+  // Disabling hides already-pending subagent turns without ever emitting a late completion.
+  tracker.includeSubagents = false;
+  append(sub, {
+    type: 'PLANNER_RESPONSE',
+    tool_calls: [{ name: 'read_file', args: {} }],
+    model: 'sub-model',
+  });
+  clock += 100;
+  tracker.poll(clock);
+  append(sub, { ...FINAL, model: 'sub-model' });
+  clock += 2000;
+  assert.equal(tracker.poll(clock), null);
+  assert.equal(tracker.hasActiveTurn(), false);
+});

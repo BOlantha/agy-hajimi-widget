@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   augmentRecordsWithObservations,
+  buildSimpleWindowQuota,
   buildWeeklyQuota,
   extractLiveFiveHour,
   formatPct,
@@ -58,6 +59,8 @@ export async function getQuotaInfo(options = {}) {
     modelFallback: false,
     models: [],
     accounts: [],
+    thirdParty: null,
+    liveError: '',
     warnings: [],
     freshness: {
       weeklyAgeMs: null,
@@ -110,6 +113,18 @@ export async function getQuotaInfo(options = {}) {
   } else if (preferredAccount !== 'auto') {
     out.account = preferredAccount === 'default' ? '' : preferredAccount;
     out.accountLabel = out.account || '默认账号';
+  }
+  const third = buildSimpleWindowQuota(augmented, nowMs, '3p-weekly', preferredAccount);
+  if (third) {
+    out.thirdParty = {
+      window: '3p-weekly',
+      remainingPct: third.remainingPct,
+      remainingRaw: third.remainingRaw,
+      sampledAt: third.sampledAt,
+      account: third.account,
+      accountLabel: third.accountLabel,
+      fallback: third.fallback,
+    };
   }
 
   const selectedAccount =
@@ -166,8 +181,10 @@ export async function getQuotaInfo(options = {}) {
         out.models = live.models;
         out.modelFallback = live.modelFallback;
         if (!out.fiveHourAccount && activeAccount) out.fiveHourAccount = activeAccount;
-      }
-    } catch {}
+      } else out.liveError = '无有效 5h 实时窗口';
+    } catch (error) {
+      out.liveError = String(error?.message || error || '实时额度读取失败').slice(0, 160);
+    }
   }
 
   out.fiveHourPct = formatPct(out.fiveHourRaw);
@@ -176,12 +193,15 @@ export async function getQuotaInfo(options = {}) {
   const fiveAgeMs =
     out.fiveHourSampledAt == null ? null : Math.max(0, nowMs - out.fiveHourSampledAt);
   out.freshness = {
+    checkedAt: nowMs,
     weeklyAgeMs,
     weeklyStale: weeklyAgeMs != null && weeklyAgeMs > WEEKLY_STALE_MS,
     fiveHourAgeMs: fiveAgeMs,
     fiveHourStale:
       out.fiveHourSource === 'none' ||
       (fiveAgeMs != null && fiveAgeMs > FIVE_HOUR_STALE_MS),
+    thirdPartyAgeMs:
+      out.thirdParty?.sampledAt == null ? null : Math.max(0, nowMs - out.thirdParty.sampledAt),
   };
 
   if (!weekly) out.warnings.push('暂无周额度采样');
@@ -202,6 +222,7 @@ export async function getQuotaInfo(options = {}) {
     out.warnings.push('所选账号不是当前登录账号，5h 仅使用该账号缓存');
   }
   if (out.modelFallback) out.warnings.push('所选模型无有效窗口，已回退到自动选择');
+  if (out.liveError) out.warnings.push('5h 实时：' + out.liveError);
 
   return out;
 }
@@ -213,11 +234,15 @@ export function observationFromQuota(quota, atMs = Date.now()) {
   const fiveHourFraction =
     typeof quota.fiveHourRaw === 'number' ? quota.fiveHourRaw / 100 : null;
   const resetMs = Number(quota.fiveHourResetMs) || 0;
+  const thirdFraction =
+    typeof quota.thirdParty?.remainingRaw === 'number'
+      ? quota.thirdParty.remainingRaw / 100
+      : null;
   const validFiveHour =
     fiveHourFraction != null &&
     resetMs > atMs &&
     resetMs - atMs <= 6 * 60 * 60 * 1000;
-  if (weeklyFraction == null && !validFiveHour) return null;
+  if (weeklyFraction == null && !validFiveHour && thirdFraction == null) return null;
   return {
     atMs,
     account: quota.fiveHourAccount || quota.account || '',
@@ -225,6 +250,7 @@ export function observationFromQuota(quota, atMs = Date.now()) {
     weeklyFraction,
     fiveHourFraction: validFiveHour ? fiveHourFraction : null,
     fiveHourResetMs: validFiveHour ? resetMs : 0,
+    thirdPartyFraction: thirdFraction,
     source: quota.fiveHourSource || quota.weeklySource || 'none',
   };
 }

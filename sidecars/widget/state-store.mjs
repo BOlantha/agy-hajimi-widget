@@ -11,14 +11,18 @@ import {
   StorageMirror,
 } from './storage.mjs';
 
-const MAX_RECORDS = 200;
-const MAX_RESOURCES = 24;
+const MAX_RECORDS = 2000;
+const RECORD_SLACK = 200;
+const RECORD_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
+const MAX_RESOURCES = 64;
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
-const MAX_OBSERVATIONS = 5000;
+const MAX_OBSERVATIONS = 20000;
 const FIVE_HOUR_WINDOW_MAX_MS = 6 * 60 * 60 * 1000;
 const RESOURCE_ID = /^[a-zA-Z0-9_-]{1,80}$/;
-const DATA_URI = /^data:(image\/(png|jpeg|jpg|webp|gif));base64,([a-zA-Z0-9+/=\s]+)$/i;
-const RESOURCE_KIND = new Set(['role', 'gif']);
+const DATA_URI = /^data:((?:image|audio)\/[a-z0-9.+-]+);base64,([a-zA-Z0-9+/=\s]+)$/i;
+const IMAGE_MIME = /^image\/(png|jpeg|jpg|webp|gif)$/i;
+const AUDIO_MIME = /^audio\/(mpeg|mp3|wav|ogg|webm|mp4|x-m4a)$/i;
+const RESOURCE_KIND = new Set(['role', 'gif', 'audio', 'bubble']);
 
 export function atomicWriteFile(filePath, data, options = {}) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
@@ -70,6 +74,9 @@ function sanitizeRecord(raw) {
   if (typeof raw.opId === 'string' && raw.opId) {
     rec.opId = raw.opId.slice(0, 100);
   }
+  if (typeof raw.turnKey === 'string' && raw.turnKey) {
+    rec.turnKey = raw.turnKey.slice(0, 120);
+  }
   if (typeof raw.model === 'string' && raw.model) {
     rec.model = raw.model.slice(0, 120);
   }
@@ -81,22 +88,48 @@ function sanitizeRecord(raw) {
     }
     if (Object.keys(tokens).length) rec.tokens = tokens;
   }
+  if (raw.modelUsage && typeof raw.modelUsage === 'object' && !Array.isArray(raw.modelUsage)) {
+    const usage = {};
+    let count = 0;
+    for (const [model, value] of Object.entries(raw.modelUsage)) {
+      if (count >= 20 || !value || typeof value !== 'object') continue;
+      const tokens = {};
+      for (const key of ['input', 'cache', 'output', 'total']) {
+        const n = Number(value.tokens?.[key] ?? value[key]);
+        if (Number.isFinite(n) && n >= 0) tokens[key] = Math.round(n);
+      }
+      if (!Object.keys(tokens).length) continue;
+      usage[String(model).slice(0, 120)] = {
+        tokens,
+        steps: Math.max(0, Math.round(Number(value.steps) || 0)),
+      };
+      count += 1;
+    }
+    if (count) rec.modelUsage = usage;
+  }
   if (Number.isFinite(Number(raw.tokenSteps)) && Number(raw.tokenSteps) > 0) {
     rec.tokenSteps = Math.round(Number(raw.tokenSteps));
   }
   return rec;
 }
 
-function parseDataUri(dataUri) {
+function parseDataUri(dataUri, kind) {
   if (typeof dataUri !== 'string') return null;
   const match = DATA_URI.exec(dataUri);
   if (!match) return null;
-  const mime = match[1].toLowerCase();
-  const base64 = match[3].replace(/\s+/g, '');
+  let mime = match[1].toLowerCase();
+  const base64 = match[2].replace(/\s+/g, '');
+  if (kind === 'audio') {
+    if (!AUDIO_MIME.test(mime)) return null;
+    if (mime === 'audio/mp3') mime = 'audio/mpeg';
+    if (mime === 'audio/x-m4a') mime = 'audio/mp4';
+  } else {
+    if (!IMAGE_MIME.test(mime)) return null;
+    if (mime === 'image/jpg') mime = 'image/jpeg';
+  }
   const bytes = Buffer.from(base64, 'base64');
   if (!bytes.length || bytes.length > MAX_UPLOAD_BYTES) return null;
-  const normalizedMime = mime === 'image/jpg' ? 'image/jpeg' : mime;
-  return { mime: normalizedMime, bytes };
+  return { mime, bytes };
 }
 
 function resourceFileName(id) {
@@ -113,6 +146,7 @@ function sanitizeObservation(raw) {
   if (!Number.isFinite(atMs) || atMs <= 0) return null;
   const weekly = Number(raw.weeklyFraction);
   const five = Number(raw.fiveHourFraction);
+  const third = Number(raw.thirdPartyFraction);
   const resetMs = Number(raw.fiveHourResetMs) || 0;
   const validWeekly =
     raw.weeklyFraction != null && Number.isFinite(weekly) && weekly >= 0 && weekly <= 1;
@@ -123,7 +157,12 @@ function sanitizeObservation(raw) {
     five <= 1 &&
     resetMs > atMs &&
     resetMs - atMs <= FIVE_HOUR_WINDOW_MAX_MS;
-  if (!validWeekly && !validFive) return null;
+  const validThird =
+    raw.thirdPartyFraction != null &&
+    Number.isFinite(third) &&
+    third >= 0 &&
+    third <= 1;
+  if (!validWeekly && !validFive && !validThird) return null;
   return {
     atMs,
     account: typeof raw.account === 'string' ? raw.account.slice(0, 160) : '',
@@ -131,6 +170,7 @@ function sanitizeObservation(raw) {
     weeklyFraction: validWeekly ? weekly : null,
     fiveHourFraction: validFive ? five : null,
     fiveHourResetMs: validFive ? resetMs : 0,
+    thirdPartyFraction: validThird ? third : null,
     source: typeof raw.source === 'string' ? raw.source.slice(0, 24) : '',
   };
 }
@@ -140,6 +180,7 @@ export class StateStore {
     this.dataDir = path.resolve(options.dataDir || defaultDataDir());
     this.settingsPath = path.join(this.dataDir, 'settings.json');
     this.recordsPath = path.join(this.dataDir, 'records.jsonl');
+    this.recordsArchivePath = path.join(this.dataDir, 'records-archive.jsonl');
     this.resourcesIndexPath = path.join(this.dataDir, 'resources.json');
     this.resourcesDir = path.join(this.dataDir, 'resources');
     this.metaPath = path.join(this.dataDir, 'store-meta.json');
@@ -194,13 +235,13 @@ export class StateStore {
             .split(/\r?\n/)
             .filter(Boolean);
           const parsed = [];
-          for (const line of lines.slice(-MAX_RECORDS)) {
+          for (const line of lines.slice(-(MAX_RECORDS + RECORD_SLACK))) {
             try {
               const rec = sanitizeRecord(JSON.parse(line));
               if (rec) parsed.push(rec);
             } catch {}
           }
-          this.records = parsed.slice(-MAX_RECORDS).reverse();
+          this.records = parsed.slice(-(MAX_RECORDS + RECORD_SLACK)).reverse();
         } catch {}
       }
       this.resources = [];
@@ -348,9 +389,22 @@ export class StateStore {
     return {
       rev: this.rev,
       settings: cloneJson(this.settings),
-      records: cloneJson(this.records),
+      records: cloneJson(this.records.slice(0, MAX_RECORDS)),
       resources: cloneJson(this.resources),
     };
+  }
+
+  _archiveRecords(list) {
+    if (!Array.isArray(list) || !list.length) return;
+    const body = list.slice().reverse().map((r) => JSON.stringify(r)).join('\n') + '\n';
+    try {
+      fs.appendFileSync(this.recordsArchivePath, body, { encoding: 'utf8', mode: 0o600 });
+    } catch {
+      try {
+        fs.mkdirSync(path.dirname(this.recordsArchivePath), { recursive: true });
+        fs.appendFileSync(this.recordsArchivePath, body, { encoding: 'utf8', mode: 0o600 });
+      } catch {}
+    }
   }
 
   addRecord(rawRecord) {
@@ -360,9 +414,22 @@ export class StateStore {
       const existing = this.records.find((r) => r.opId === rec.opId);
       if (existing) return existing;
     }
+    if (rec.turnKey) {
+      const existing = this.records.find((r) => r.turnKey === rec.turnKey);
+      if (existing) return existing;
+    }
     this.records.unshift(rec);
-    if (this.records.length > MAX_RECORDS) this.records.length = MAX_RECORDS;
-    if (this.records.length >= MAX_RECORDS) {
+    const cutoff = this.now() - RECORD_RETENTION_MS;
+    const oldest = this.records[this.records.length - 1];
+    if (this.records.length > MAX_RECORDS + RECORD_SLACK || (oldest && oldest.ts < cutoff)) {
+      const keep = [];
+      const archive = [];
+      for (const item of this.records) {
+        if (archive.length === 0 && keep.length < MAX_RECORDS && item.ts >= cutoff) keep.push(item);
+        else archive.push(item);
+      }
+      this.records = keep;
+      this._archiveRecords(archive);
       this._writeRecords();
     } else {
       try {
@@ -391,7 +458,7 @@ export class StateStore {
       (typeof raw.name === 'string' ? raw.name.trim().slice(0, 80) : '') ||
       '自定义角色';
     const kind = RESOURCE_KIND.has(raw.kind) ? raw.kind : 'role';
-    const parsed = parseDataUri(raw.dataUri);
+    const parsed = parseDataUri(raw.dataUri, kind);
     if (!parsed) return { ok: false, error: 'invalid image data' };
     const existing = this.resources.find((r) => r.id === id);
     if (!existing && this.resources.length >= MAX_RESOURCES) {

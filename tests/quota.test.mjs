@@ -3,9 +3,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { getQuotaInfo, quotaRefreshInterval } from '../sidecars/widget/quota-service.mjs';
+import { getQuotaInfo, observationFromQuota, quotaRefreshInterval } from '../sidecars/widget/quota-service.mjs';
+import { maybeRecordObservation } from '../sidecars/widget/main.mjs';
 import {
   augmentRecordsWithObservations,
+  buildSimpleWindowQuota,
   buildWeeklyQuota,
   extractLiveFiveHour,
   getFiveHourFallback,
@@ -430,4 +432,93 @@ test('adaptive quota refresh is fast during a turn and slow while idle', () => {
   assert.equal(quotaRefreshInterval(true), 2000);
   assert.equal(quotaRefreshInterval(false), 15000);
   assert.ok(quotaRefreshInterval(true) < quotaRefreshInterval(false));
+});
+
+test('identical 5h live values are merged into one bucket while a preferred model still resolves', () => {
+  const now = local(2026, 12, 28, 11, 30);
+  const resetTime = new Date(now + 2 * 3600_000).toISOString();
+  const configs = [
+    ['claude-a', 'Claude A', 0.5],
+    ['claude-b', 'Claude B', 0.5],
+    ['claude-c', 'Claude C', 0.5],
+    ['gemini-x', 'Gemini X', 0.7],
+  ].map(([model, label, remainingFraction]) => ({
+    modelOrAlias: { model },
+    label,
+    quotaInfo: { remainingFraction, resetTime },
+  }));
+  const data = { userStatus: { cascadeModelConfigData: { clientModelConfigs: configs } } };
+  const live = extractLiveFiveHour(data, now);
+  assert.equal(live.models.length, 2);
+  const bucket = live.models.find((m) => m.label.includes('等 3 个模型'));
+  assert.ok(bucket);
+  assert.match(bucket.label, /同额度/);
+  assert.equal(bucket.remainingPct, '50.0%');
+  // A hidden same-bucket model is still honored explicitly without modelFallback.
+  const chosen = extractLiveFiveHour(data, now, 'claude-b');
+  assert.equal(chosen.model, 'claude-b');
+  assert.equal(chosen.fiveHourRaw, 50);
+  assert.equal(chosen.modelFallback, false);
+});
+
+test('3p-weekly records and owned observations produce a separate third-party window', () => {
+  const now = local(2026, 12, 28, 11, 30);
+  const records = [
+    { id: 'a@example.com::gemini-weekly', lastAt: now - 5000, checkpoints: [{ atMs: now - 5000, fraction: 0.8 }] },
+    { id: 'a@example.com::3p-weekly', lastAt: now - 4000, checkpoints: [{ atMs: now - 4000, fraction: 0.6 }] },
+    { id: 'b@example.com::3p-weekly', lastAt: now - 1000, checkpoints: [{ atMs: now - 1000, fraction: 0.25 }] },
+  ];
+  assert.deepEqual(listQuotaAccounts(records).map((a) => a.id), ['b@example.com', 'a@example.com']);
+  const under = buildSimpleWindowQuota(records, now, '3p-weekly', 'auto');
+  assert.equal(under.account, 'b@example.com');
+  assert.equal(under.remainingRaw, 25);
+  assert.equal(under.remainingPct, '25.0%');
+  assert.equal(buildSimpleWindowQuota(records, now, '3p-weekly', 'a@example.com').remainingRaw, 60);
+  assert.equal(buildSimpleWindowQuota(records, now, '3p-weekly', 'missing@example.com').fallback, true);
+
+  const merged = augmentRecordsWithObservations(
+    [{ id: 'a@example.com::gemini-weekly', lastAt: now - 5000, checkpoints: [{ atMs: now - 5000, fraction: 0.8 }] }],
+    [{ atMs: now - 2000, account: 'a@example.com', weeklyFraction: 0.75, thirdPartyFraction: 0.4 }]
+  );
+  const synthesized = merged.find((r) => r.id === 'a@example.com::3p-weekly');
+  assert.ok(synthesized);
+  assert.equal(normalizeCheckpoints(synthesized.checkpoints)[0].fraction, 0.4);
+  assert.equal(buildSimpleWindowQuota(merged, now, '3p-weekly', 'a@example.com').remainingRaw, 40);
+});
+
+test('observationFromQuota carries third-party fraction and heartbeat throttles unchanged telemetry', () => {
+  const now = local(2026, 12, 28, 11, 30);
+  const q = {
+    remainingRaw: 80,
+    fiveHourRaw: 70,
+    fiveHourResetMs: now + 3600_000,
+    thirdParty: { remainingRaw: 45, remainingPct: '45.0%' },
+    account: 'a@example.com',
+    model: 'gemini-test',
+    fiveHourSource: 'live',
+  };
+  const obs = observationFromQuota(q, now);
+  assert.equal(obs.thirdPartyFraction, 0.45);
+  assert.equal(obs.weeklyFraction, 0.8);
+
+  const appended = [];
+  const rt = {
+    store: { appendObservation: (value) => { appended.push(value); return true; } },
+    lastObservation: null,
+    lastObservationAt: 0,
+  };
+  assert.equal(maybeRecordObservation(rt, q, now), true);
+  assert.equal(appended.length, 1);
+  // No change: even 10s / 60s ticks stay silent; only the 10-minute heartbeat writes.
+  assert.equal(maybeRecordObservation(rt, q, now + 10_000), false);
+  assert.equal(maybeRecordObservation(rt, q, now + 60_000), false);
+  assert.equal(maybeRecordObservation(rt, q, now + 10 * 60_000 - 1), false);
+  assert.equal(maybeRecordObservation(rt, q, now + 10 * 60_000), true);
+  assert.equal(appended.length, 2);
+  // A genuine 3p change is recorded after the 10s minimum gap.
+  const changed = { ...q, thirdParty: { remainingRaw: 40, remainingPct: '40.0%' } };
+  assert.equal(maybeRecordObservation(rt, changed, now + 10 * 60_000 + 9_999), false);
+  assert.equal(maybeRecordObservation(rt, changed, now + 10 * 60_000 + 10_000), true);
+  assert.equal(appended.at(-1).thirdPartyFraction, 0.4);
+  assert.equal(appended.length, 3);
 });

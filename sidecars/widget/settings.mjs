@@ -7,6 +7,37 @@ export const DEFAULT_QUOTES = [
   '哈基米记账本已就绪 📒',
 ];
 
+export const RGB_SCHEMES = [
+  'indigo', 'macaron', 'candy', 'rouge', 'bamboo', 'aurora',
+  'deepsea', 'sunset', 'forest', 'champagne', 'lavender', 'mint',
+  'lava', 'galaxy',
+];
+export const BUBBLE_MODULE_TYPES = [
+  'text', 'randomQuote', 'randomText', 'quota', 'fivehour', 'today',
+  'session', 'tokens', 'image', 'randomImage',
+];
+export const DEFAULT_BUBBLE_SEQUENCE = [
+  { id: 'seq_quota', type: 'quota' },
+  {
+    id: 'seq_quotes',
+    type: 'card',
+    name: '随机语录',
+    rows: [
+      {
+        items: [
+          {
+            id: 'm_quote',
+            type: 'randomQuote',
+            text: '', template: '', size: 16, bold: true, italic: false,
+            underline: false, color: '#536ba9', rgb: '', bg: '', bgRgb: '',
+            randomText: [], randomImage: [], imageId: '',
+          },
+        ],
+      },
+    ],
+  },
+];
+
 export const DEFAULT_SETTINGS = {
   right: 14,
   bottom: 0,
@@ -46,6 +77,23 @@ export const DEFAULT_SETTINGS = {
   waitBubbleOn: true,
   waitSoundKey: 'a',
   waitVolume: 75,
+  approvalSound: false,
+  approvalSoundKey: 'a',
+  approvalVolume: 75,
+  waitCharClose: false,
+  subagentNotify: false,
+  snapMode: 'px',
+  snapLeftRatio: 0.12,
+  snapRightRatio: 0.12,
+  snapBottomRatio: 0.18,
+  snapTopRatio: 0,
+  customSoundGroups: [],
+  bubbleSequence: DEFAULT_BUBBLE_SEQUENCE,
+  costEstimateOn: false,
+  priceInput: 0,
+  priceCache: 0,
+  priceOutput: 0,
+  priceCurrency: 'CNY',
 };
 
 export const SETTINGS_KEYS = Object.keys(DEFAULT_SETTINGS);
@@ -61,6 +109,92 @@ function cleanString(value, max, fallback) {
     : fallback;
 }
 
+function cloneJson(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+function cleanId(value, fallback) {
+  const s = cleanString(value, 80, fallback || '');
+  return /^[a-zA-Z0-9_-]+$/.test(s) ? s : (fallback || '');
+}
+
+function weightedList(raw, key) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const item of raw.slice(0, 40)) {
+    if (!item || typeof item !== 'object') continue;
+    const value = typeof item[key] === 'string' ? item[key].trim().slice(0, 240) : '';
+    if (value) out.push({ [key]: value, weight: clampNumber(item.weight, 1, 100, 1) });
+  }
+  return out;
+}
+
+export function sanitizeBubbleSequence(raw) {
+  if (!Array.isArray(raw) || !raw.length) return cloneJson(DEFAULT_BUBBLE_SEQUENCE);
+  const out = [];
+  for (const seq of raw.slice(0, 12)) {
+    if (!seq || typeof seq !== 'object') continue;
+    if (seq.type === 'quota') {
+      out.push({ id: cleanId(seq.id, 'seq_' + out.length) || ('seq_' + out.length), type: 'quota' });
+      continue;
+    }
+    if (seq.type !== 'card') continue;
+    const cardId = cleanId(seq.id, 'card_' + out.length) || ('card_' + out.length);
+    const rows = [];
+    for (const row of (Array.isArray(seq.rows) ? seq.rows : []).slice(0, 6)) {
+      const items = [];
+      for (const item of (Array.isArray(row?.items) ? row.items : []).slice(0, 6)) {
+        if (!item || !BUBBLE_MODULE_TYPES.includes(item.type)) continue;
+        items.push({
+          id: cleanId(item.id, 'm_' + rows.length + '_' + items.length) || ('m_' + rows.length + '_' + items.length),
+          type: item.type,
+          text: typeof item.text === 'string' ? item.text.slice(0, 240) : '',
+          template: typeof item.template === 'string' ? item.template.slice(0, 240) : '',
+          size: clampNumber(item.size, 8, 40, 14),
+          bold: Boolean(item.bold),
+          italic: Boolean(item.italic),
+          underline: Boolean(item.underline),
+          color: cleanString(item.color, 32, '#536ba9'),
+          rgb: RGB_SCHEMES.includes(item.rgb) ? item.rgb : '',
+          bg: cleanString(item.bg, 40, ''),
+          bgRgb: RGB_SCHEMES.includes(item.bgRgb) ? item.bgRgb : '',
+          randomText: weightedList(item.randomText, 'text'),
+          randomImage: weightedList(item.randomImage, 'imageId'),
+          imageId: cleanId(item.imageId, ''),
+        });
+      }
+      if (items.length) rows.push({ items });
+    }
+    if (!rows.length) {
+      rows.push({ items: [{ id: 'm_text', type: 'text', text: '新模块', size: 14, bold: true, italic: false, underline: false, color: '#536ba9', rgb: '', bg: '', bgRgb: '', randomText: [], randomImage: [], imageId: '' }] });
+    }
+    out.push({
+      id: cardId,
+      type: 'card',
+      name: cleanString(seq.name, 40, '自定义卡片'),
+      rows,
+    });
+  }
+  return out.length ? out : cloneJson(DEFAULT_BUBBLE_SEQUENCE);
+}
+
+function sanitizeSoundGroups(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const g of raw.slice(0, 24)) {
+    if (!g || typeof g !== 'object') continue;
+    const id = cleanId(g.id, '');
+    if (!id) continue;
+    out.push({
+      id,
+      name: cleanString(g.name, 40, '自定义音效组'),
+      press: cleanId(g.press, ''),
+      release: cleanId(g.release, ''),
+    });
+  }
+  return out;
+}
+
 export function sanitizeSettings(raw, fallback = DEFAULT_SETTINGS) {
   const base = fallback && typeof fallback === 'object' ? fallback : DEFAULT_SETTINGS;
   const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
@@ -72,6 +206,7 @@ export function sanitizeSettings(raw, fallback = DEFAULT_SETTINGS) {
   merged.volume = clampNumber(merged.volume, 0, 100, 75);
   merged.doneVolume = clampNumber(merged.doneVolume, 0, 100, merged.volume);
   merged.waitVolume = clampNumber(merged.waitVolume, 0, 100, merged.doneVolume);
+  merged.approvalVolume = clampNumber(merged.approvalVolume, 0, 100, merged.doneVolume);
   merged.turnAutoCloseSec = clampNumber(merged.turnAutoCloseSec, 0, 3600, 4.5);
   merged.scrollbarWidth = clampNumber(merged.scrollbarWidth, 0, 60, 17);
   merged.snapLeft = clampNumber(merged.snapLeft, 0, 300, 36);
@@ -80,14 +215,31 @@ export function sanitizeSettings(raw, fallback = DEFAULT_SETTINGS) {
   merged.snapTop = clampNumber(merged.snapTop, 0, 300, 0);
   merged.alertWeeklyLow = clampNumber(merged.alertWeeklyLow, 0, 100, 20);
   merged.alertTodayHigh = clampNumber(merged.alertTodayHigh, 0, 100, 30);
+  merged.snapLeftRatio = clampNumber(merged.snapLeftRatio, 0, 0.5, 0.12);
+  merged.snapRightRatio = clampNumber(merged.snapRightRatio, 0, 0.5, 0.12);
+  merged.snapBottomRatio = clampNumber(merged.snapBottomRatio, 0, 0.5, 0.18);
+  merged.snapTopRatio = clampNumber(merged.snapTopRatio, 0, 0.5, 0);
+  merged.priceInput = clampNumber(merged.priceInput, 0, 1e9, 0);
+  merged.priceCache = clampNumber(merged.priceCache, 0, 1e9, 0);
+  merged.priceOutput = clampNumber(merged.priceOutput, 0, 1e9, 0);
+  merged.priceCurrency = cleanString(merged.priceCurrency, 12, 'CNY');
+  merged.customSoundGroups = sanitizeSoundGroups(merged.customSoundGroups);
+  merged.snapMode = merged.snapMode === 'ratio' ? 'ratio' : 'px';
 
-  merged.pressPack = merged.pressPack === 'd1' ? 'd1' : 'duck';
-  merged.doneSoundKey = ['cost', 'exp', 'a'].includes(merged.doneSoundKey)
-    ? merged.doneSoundKey
-    : 'cost';
-  merged.waitSoundKey = ['cost', 'exp', 'a'].includes(merged.waitSoundKey)
-    ? merged.waitSoundKey
-    : 'a';
+  merged.pressPack = merged.pressPack === 'd1' || merged.pressPack === 'duck' ||
+    merged.customSoundGroups.some((g) => g.id === merged.pressPack)
+    ? merged.pressPack
+    : 'duck';
+  const validSoundKey = (value, fallback) => {
+    if (['cost', 'exp', 'a'].includes(value)) return value;
+    if (typeof value === 'string' && value.startsWith('clip:') && /^clip:[a-zA-Z0-9_-]{1,80}$/.test(value)) {
+      return value;
+    }
+    return fallback;
+  };
+  merged.doneSoundKey = validSoundKey(merged.doneSoundKey, 'cost');
+  merged.waitSoundKey = validSoundKey(merged.waitSoundKey, 'a');
+  merged.approvalSoundKey = validSoundKey(merged.approvalSoundKey, 'a');
   merged.sessionScope = merged.sessionScope === 'all' ? 'all' : 'current';
   merged.quotaAccount = cleanString(merged.quotaAccount, 160, 'auto');
   merged.quotaModel = cleanString(merged.quotaModel, 120, 'auto');
@@ -108,6 +260,10 @@ export function sanitizeSettings(raw, fallback = DEFAULT_SETTINGS) {
     'alertOn',
     'waitSound',
     'waitBubbleOn',
+    'approvalSound',
+    'waitCharClose',
+    'subagentNotify',
+    'costEstimateOn',
   ]) {
     merged[key] = Boolean(merged[key]);
   }
@@ -120,6 +276,7 @@ export function sanitizeSettings(raw, fallback = DEFAULT_SETTINGS) {
         .map((q) => q.trim().slice(0, 500))
     : [];
   if (!merged.quotes.length) merged.quotes = DEFAULT_QUOTES.slice();
+  merged.bubbleSequence = sanitizeBubbleSequence(merged.bubbleSequence);
 
   const out = {};
   for (const key of SETTINGS_KEYS) out[key] = merged[key];

@@ -152,7 +152,7 @@ test('on-demand renderer protocol 3, per-session tokens, waits, drafts and singl
   // Injection itself carries no asset base64; assets are requested via the outbox.
   const injectedScript = buildInjectScript({ quota: quotaNow, bootstrap: store.getStateBundle(), version: '0.1.0', force: false });
   assert.equal(injectedScript.includes(TINY_PNG.split(',')[1]), false);
-  assert.ok(Buffer.byteLength(injectedScript) < 160_000);
+  assert.ok(Buffer.byteLength(injectedScript) < 240_000);
   assert.equal(await sync(), 1);
   assert.equal(await sync(), 0, 'asset request round-trip');
 
@@ -202,6 +202,8 @@ test('on-demand renderer protocol 3, per-session tokens, waits, drafts and singl
   assert.equal(await evalPage(`document.querySelector('#hj-big').textContent`), '65.0%');
   await sleep(1100);
   assert.equal(await evalPage(`document.querySelector('#hj-big').textContent`), '70.0%');
+  await sleep(1200);
+  assert.equal(await evalPage(`document.querySelector('#hj-big').textContent`), '70.0%', 'periodic telemetry must not restart the roll');
   quotaNow = quota(80, 65);
   await sync();
   await sleep(1100);

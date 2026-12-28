@@ -405,6 +405,7 @@ export function buildInjectScript({
         transform: scaleY(1) scaleX(1);
         transition: transform 0.22s cubic-bezier(.34,1.56,.64,1), width 0.2s ease, opacity 0.2s ease;
         display: block;
+        touch-action: none;
       }
       #\${ROOT_ID}.flipped .hj-stage {
         transform: scaleX(-1);
@@ -432,6 +433,67 @@ export function buildInjectScript({
         max-width: 192px;
         word-break: break-word;
       }
+      #\${ROOT_ID} .hj-tpl-row {
+        display: flex; align-items: center; justify-content: center;
+        gap: 4px; flex-wrap: nowrap; max-width: 192px;
+      }
+      #\${ROOT_ID} #hj-bubble-template {
+        display: none; width: 100%; flex-direction: column;
+        align-items: center; justify-content: center; gap: 3px;
+      }
+      #\${ROOT_ID} .hj-tpl-item {
+        display: inline-flex; align-items: center; justify-content: center;
+        padding: 1px 5px; border-radius: 7px; line-height: 1.2;
+        max-width: 188px; box-sizing: border-box;
+      }
+      #\${ROOT_ID} .hj-tpl-text { display: inline-block; white-space: normal; word-break: normal; overflow-wrap: break-word; }
+      #\${ROOT_ID} .hj-tpl-img { display: block; max-width: 150px; max-height: 80px; border-radius: 8px; object-fit: contain; }
+      #\${ROOT_ID} .hj-rgb {
+        background-size: 200% auto; -webkit-background-clip: text; background-clip: text;
+        color: transparent; -webkit-text-fill-color: transparent; text-shadow: none;
+        animation: hj-shimmer 2.8s linear infinite;
+      }
+      #\${ROOT_ID} .hj-bgrgb { background-size: 200% auto; animation: hj-shimmer 2.8s linear infinite; }
+      #\${ROOT_ID} .hj-rgb-indigo { background-image: linear-gradient(90deg, rgb(32,49,112), rgb(52,76,146), rgb(74,102,180), rgb(100,126,210), rgb(130,132,224), rgb(130,132,224), rgb(100,126,210), rgb(74,102,180), rgb(52,76,146), rgb(32,49,112)); }
+      #\${ROOT_ID} .hj-rgb-macaron { background-image: linear-gradient(90deg, rgb(255,180,200), rgb(255,205,170), rgb(255,225,165), rgb(245,240,180), rgb(190,240,210), rgb(180,230,245), rgb(190,215,250), rgb(220,200,245), rgb(240,200,230), rgb(255,180,200)); }
+      #\${ROOT_ID} .hj-rgb-candy { background-image: linear-gradient(90deg, rgb(255,145,170), rgb(255,170,130), rgb(255,195,110), rgb(240,220,115), rgb(140,220,175), rgb(115,210,205), rgb(130,195,240), rgb(160,170,235), rgb(210,155,230), rgb(235,135,190), rgb(255,145,170)); }
+      #\${ROOT_ID} .hj-rgb-rouge { background-image: linear-gradient(90deg, rgb(140,25,45), rgb(175,35,60), rgb(120,20,55), rgb(160,40,75), rgb(190,55,80), rgb(130,30,65), rgb(140,25,45)); }
+      #\${ROOT_ID} .hj-rgb-bamboo { background-image: linear-gradient(90deg, rgb(70,180,85), rgb(95,200,105), rgb(55,165,70), rgb(110,215,120), rgb(80,190,95), rgb(60,172,78), rgb(70,180,85)); }
+      #\${ROOT_ID} .hj-rgb-aurora { background-image: linear-gradient(90deg, rgb(70,240,200), rgb(90,200,255), rgb(120,140,255), rgb(180,120,255), rgb(240,140,255), rgb(70,240,200)); }
+      #\${ROOT_ID} .hj-rgb-deepsea { background-image: linear-gradient(90deg, rgb(20,90,180), rgb(30,140,210), rgb(40,180,220), rgb(20,120,190), rgb(50,160,230), rgb(25,100,200), rgb(20,90,180)); }
+      #\${ROOT_ID} .hj-rgb-sunset { background-image: linear-gradient(90deg, rgb(255,180,80), rgb(255,130,90), rgb(255,90,110), rgb(220,90,150), rgb(160,90,190), rgb(255,180,80)); }
+      #\${ROOT_ID} .hj-rgb-forest { background-image: linear-gradient(90deg, rgb(30,100,60), rgb(60,140,80), rgb(90,180,90), rgb(140,200,80), rgb(180,210,90), rgb(30,100,60)); }
+      #\${ROOT_ID} .hj-rgb-champagne { background-image: linear-gradient(90deg, rgb(220,180,100), rgb(240,205,130), rgb(255,225,160), rgb(230,190,110), rgb(245,210,140), rgb(220,180,100)); }
+      #\${ROOT_ID} .hj-rgb-lavender { background-image: linear-gradient(90deg, rgb(180,150,255), rgb(200,170,255), rgb(230,180,240), rgb(255,190,220), rgb(240,160,200), rgb(180,150,255)); }
+      #\${ROOT_ID} .hj-rgb-mint { background-image: linear-gradient(90deg, rgb(120,230,180), rgb(150,240,200), rgb(170,240,230), rgb(140,220,240), rgb(120,200,220), rgb(120,230,180)); }
+      #\${ROOT_ID} .hj-rgb-lava { background-image: linear-gradient(90deg, rgb(255,60,40), rgb(255,110,30), rgb(255,170,40), rgb(255,210,70), rgb(255,140,50), rgb(255,60,40)); }
+      #\${ROOT_ID} .hj-rgb-galaxy { background-image: linear-gradient(90deg, rgb(40,30,90), rgb(70,50,130), rgb(110,70,170), rgb(160,90,190), rgb(220,120,180), rgb(40,30,90)); }
+      #\${ROOT_ID} .hj-bgrgb-indigo { background-image: linear-gradient(90deg, rgb(32,49,112), rgb(52,76,146), rgb(74,102,180), rgb(100,126,210), rgb(130,132,224), rgb(130,132,224), rgb(100,126,210), rgb(74,102,180), rgb(52,76,146), rgb(32,49,112)); }
+      #\${ROOT_ID} .hj-bgrgb-macaron { background-image: linear-gradient(90deg, rgb(255,180,200), rgb(255,205,170), rgb(255,225,165), rgb(245,240,180), rgb(190,240,210), rgb(180,230,245), rgb(190,215,250), rgb(220,200,245), rgb(240,200,230), rgb(255,180,200)); }
+      #\${ROOT_ID} .hj-bgrgb-candy { background-image: linear-gradient(90deg, rgb(255,145,170), rgb(255,170,130), rgb(255,195,110), rgb(240,220,115), rgb(140,220,175), rgb(115,210,205), rgb(130,195,240), rgb(160,170,235), rgb(210,155,230), rgb(235,135,190), rgb(255,145,170)); }
+      #\${ROOT_ID} .hj-bgrgb-rouge { background-image: linear-gradient(90deg, rgb(140,25,45), rgb(175,35,60), rgb(120,20,55), rgb(160,40,75), rgb(190,55,80), rgb(130,30,65), rgb(140,25,45)); }
+      #\${ROOT_ID} .hj-bgrgb-bamboo { background-image: linear-gradient(90deg, rgb(70,180,85), rgb(95,200,105), rgb(55,165,70), rgb(110,215,120), rgb(80,190,95), rgb(60,172,78), rgb(70,180,85)); }
+      #\${ROOT_ID} .hj-bgrgb-aurora { background-image: linear-gradient(90deg, rgb(70,240,200), rgb(90,200,255), rgb(120,140,255), rgb(180,120,255), rgb(240,140,255), rgb(70,240,200)); }
+      #\${ROOT_ID} .hj-bgrgb-deepsea { background-image: linear-gradient(90deg, rgb(20,90,180), rgb(30,140,210), rgb(40,180,220), rgb(20,120,190), rgb(50,160,230), rgb(25,100,200), rgb(20,90,180)); }
+      #\${ROOT_ID} .hj-bgrgb-sunset { background-image: linear-gradient(90deg, rgb(255,180,80), rgb(255,130,90), rgb(255,90,110), rgb(220,90,150), rgb(160,90,190), rgb(255,180,80)); }
+      #\${ROOT_ID} .hj-bgrgb-forest { background-image: linear-gradient(90deg, rgb(30,100,60), rgb(60,140,80), rgb(90,180,90), rgb(140,200,80), rgb(180,210,90), rgb(30,100,60)); }
+      #\${ROOT_ID} .hj-bgrgb-champagne { background-image: linear-gradient(90deg, rgb(220,180,100), rgb(240,205,130), rgb(255,225,160), rgb(230,190,110), rgb(245,210,140), rgb(220,180,100)); }
+      #\${ROOT_ID} .hj-bgrgb-lavender { background-image: linear-gradient(90deg, rgb(180,150,255), rgb(200,170,255), rgb(230,180,240), rgb(255,190,220), rgb(240,160,200), rgb(180,150,255)); }
+      #\${ROOT_ID} .hj-bgrgb-mint { background-image: linear-gradient(90deg, rgb(120,230,180), rgb(150,240,200), rgb(170,240,230), rgb(140,220,240), rgb(120,200,220), rgb(120,230,180)); }
+      #\${ROOT_ID} .hj-bgrgb-lava { background-image: linear-gradient(90deg, rgb(255,60,40), rgb(255,110,30), rgb(255,170,40), rgb(255,210,70), rgb(255,140,50), rgb(255,60,40)); }
+      #\${ROOT_ID} .hj-bgrgb-galaxy { background-image: linear-gradient(90deg, rgb(40,30,90), rgb(70,50,130), rgb(110,70,170), rgb(160,90,190), rgb(220,120,180), rgb(40,30,90)); }
+      .hj-snap-preview { position: relative; height: 86px; border: 1px dashed #9aa7c7; border-radius: 10px; background: #f8fafc; overflow: hidden; margin: 4px 0 2px; }
+      .hj-snap-zone { position: absolute; background: rgba(79,110,247,.14); border: 1px solid rgba(79,110,247,.35); }
+      .hj-edit-row { border: 1px dashed #b8c2db; border-radius: 9px; padding: 8px; background: #fff; display: flex; flex-direction: column; gap: 6px; }
+      .hj-edit-item { border: 1px solid #e2e8f0; border-radius: 8px; padding: 7px; background: #f8fafc; display: flex; flex-direction: column; gap: 5px; }
+      .hj-edit-item.dragging, .hj-edit-row.dragging { opacity: .45; }
+      .hj-edit-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+      .hj-edit-bar .hj-textarea { min-height: 0; padding: 4px 6px; }
+      .hj-drag-handle { cursor: grab; user-select: none; color: #64748b; font-size: 15px; }
+      .hj-seq-item { display: flex; align-items: center; gap: 6px; padding: 7px 8px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; }
+      .hj-gallery { display: flex; flex-wrap: wrap; gap: 7px; }
+      .hj-gallery-item { width: 72px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; font-size: 10px; }
+      .hj-gallery-item img { width: 52px; height: 38px; object-fit: contain; background: #f1f5f9; border-radius: 5px; }
       #\${ROOT_ID} .hj-sel {
         flex: 1;
         min-width: 0;
@@ -738,6 +800,7 @@ export function buildInjectScript({
             <div class="hj-title" id="hj-title">Gemini 周额度</div>
             <div class="hj-big" id="hj-big">${quota.remainingPct}</div>
             <div class="hj-sub" id="hj-sub">今日已用 ${quota.usedTodayPct}</div>
+            <div id="hj-third" style="display:none;font-size:11px;color:#9fb0d9;margin-bottom:3px;"></div>
             <div class="hj-status-row">
               <span class="hj-tag" id="hj-tag">5h</span>
               <span class="hj-timer" id="hj-timer">${quota.fiveHourPct}</span>
@@ -745,6 +808,7 @@ export function buildInjectScript({
           </div>
           <div class="hj-bubble-custom" id="hj-bubble-custom">
             <div class="hj-bubble-quote" id="hj-bubble-quote"></div>
+            <div id="hj-bubble-template"></div>
           </div>
           <div class="hj-bubble-wait" id="hj-bubble-wait">
             <div class="hj-wait-tag">⏳</div>
@@ -774,6 +838,14 @@ export function buildInjectScript({
           <span class="hj-lbl">气泡全局开关</span>
           <input class="hj-chk" id="hj-s-bubble" type="checkbox" />
           <button class="hj-nbtn" id="hj-s-bubble-panel" style="flex:1;">哈基米语录设置</button>
+        </div>
+        <div class="hj-row">
+          <span class="hj-lbl">气泡编辑</span>
+          <button class="hj-nbtn ghost" id="hj-s-bubble-editor" style="flex:1;">点击序列 / 模块排版 / 图库</button>
+        </div>
+        <div class="hj-row">
+          <span class="hj-lbl">音频管理</span>
+          <button class="hj-nbtn ghost" id="hj-s-audio-panel" style="flex:1;">音频片段 / 音效组</button>
         </div>
         <div class="hj-div"></div>
         <div class="hj-row">
@@ -817,6 +889,7 @@ export function buildInjectScript({
     const bubbleQuotaEl = root.querySelector('#hj-bubble-quota');
     const bubbleCustomEl = root.querySelector('#hj-bubble-custom');
     const bubbleQuoteEl = root.querySelector('#hj-bubble-quote');
+    const bubbleTemplateEl = root.querySelector('#hj-bubble-template');
     const bubbleWaitEl = root.querySelector('#hj-bubble-wait');
     const bubbleWaitTitleEl = root.querySelector('#hj-wait-title');
     const bubbleWaitTextEl = root.querySelector('#hj-wait-text');
@@ -827,6 +900,7 @@ export function buildInjectScript({
     const titleEl = root.querySelector('#hj-title');
     const bigEl = root.querySelector('#hj-big');
     const subEl = root.querySelector('#hj-sub');
+    const thirdEl = root.querySelector('#hj-third');
     const tagEl = root.querySelector('#hj-tag');
     const timerEl = root.querySelector('#hj-timer');
     const menuEl = root.querySelector('#hj-menu');
@@ -873,6 +947,7 @@ export function buildInjectScript({
       s.volume = clampNumber(s.volume, 0, 100, 75);
       s.doneVolume = clampNumber(s.doneVolume, 0, 100, s.volume);
       s.waitVolume = clampNumber(s.waitVolume, 0, 100, s.doneVolume);
+      s.approvalVolume = clampNumber(s.approvalVolume, 0, 100, s.doneVolume);
       s.turnAutoCloseSec = clampNumber(s.turnAutoCloseSec, 0, 3600, 4.5);
       s.scrollbarWidth = clampNumber(s.scrollbarWidth, 0, 60, 17);
       s.snapLeft = clampNumber(s.snapLeft, 0, 300, 36);
@@ -881,16 +956,35 @@ export function buildInjectScript({
       s.snapTop = clampNumber(s.snapTop, 0, 300, 0);
       s.alertWeeklyLow = clampNumber(s.alertWeeklyLow, 0, 100, 20);
       s.alertTodayHigh = clampNumber(s.alertTodayHigh, 0, 100, 30);
-      s.pressPack = s.pressPack === 'd1' ? 'd1' : 'duck';
-      s.doneSoundKey = ['cost', 'exp', 'a'].includes(s.doneSoundKey) ? s.doneSoundKey : 'cost';
-      s.waitSoundKey = ['cost', 'exp', 'a'].includes(s.waitSoundKey) ? s.waitSoundKey : 'a';
+      s.snapLeftRatio = clampNumber(s.snapLeftRatio, 0, 0.5, 0.12);
+      s.snapRightRatio = clampNumber(s.snapRightRatio, 0, 0.5, 0.12);
+      s.snapBottomRatio = clampNumber(s.snapBottomRatio, 0, 0.5, 0.18);
+      s.snapTopRatio = clampNumber(s.snapTopRatio, 0, 0.5, 0);
+      s.priceInput = clampNumber(s.priceInput, 0, 1e9, 0);
+      s.priceCache = clampNumber(s.priceCache, 0, 1e9, 0);
+      s.priceOutput = clampNumber(s.priceOutput, 0, 1e9, 0);
+      s.priceCurrency = typeof s.priceCurrency === 'string' && s.priceCurrency.trim() ? s.priceCurrency.trim().slice(0, 12) : 'CNY';
+      s.snapMode = s.snapMode === 'ratio' ? 'ratio' : 'px';
+      s.customSoundGroups = Array.isArray(s.customSoundGroups)
+        ? s.customSoundGroups.filter((g) => g && typeof g.id === 'string' && /^[a-zA-Z0-9_-]+$/.test(g.id)).slice(0, 24).map((g) => ({
+            id: g.id, name: String(g.name || '自定义音效组').slice(0, 40),
+            press: typeof g.press === 'string' ? g.press : '',
+            release: typeof g.release === 'string' ? g.release : ''
+          }))
+        : [];
+      s.pressPack = (s.pressPack === 'd1' || s.pressPack === 'duck' || s.customSoundGroups.some((g) => g.id === s.pressPack)) ? s.pressPack : 'duck';
+      const soundKey = (value, fallback) => ['cost', 'exp', 'a'].includes(value) || (typeof value === 'string' && /^clip:[a-zA-Z0-9_-]{1,80}$/.test(value)) ? value : fallback;
+      s.doneSoundKey = soundKey(s.doneSoundKey, 'cost');
+      s.waitSoundKey = soundKey(s.waitSoundKey, 'a');
+      s.approvalSoundKey = soundKey(s.approvalSoundKey, 'a');
       s.sessionScope = s.sessionScope === 'all' ? 'all' : 'current';
       s.quotaAccount = typeof s.quotaAccount === 'string' && s.quotaAccount.trim() ? s.quotaAccount.trim().slice(0, 160) : 'auto';
       s.quotaModel = typeof s.quotaModel === 'string' && s.quotaModel.trim() ? s.quotaModel.trim().slice(0, 120) : 'auto';
       [
         'duckSound', 'doneSound', 'turnBubbleOn', 'bubbleOn', 'avoidScrollbar',
         'snapOn', 'flipOn', 'hideBurger', 'hidden', 'alertOn',
-        'waitSound', 'waitBubbleOn'
+        'waitSound', 'waitBubbleOn', 'approvalSound', 'waitCharClose',
+        'subagentNotify', 'costEstimateOn'
       ].forEach((key) => { s[key] = Boolean(s[key]); });
       s.activeRoleId = typeof s.activeRoleId === 'string' && s.activeRoleId ? s.activeRoleId.slice(0, 100) : 'default';
       s.activeGifId = typeof s.activeGifId === 'string' && s.activeGifId ? s.activeGifId.slice(0, 100) : 'petpet';
@@ -898,6 +992,8 @@ export function buildInjectScript({
         ? s.quotes.filter((q) => typeof q === 'string' && q.trim()).map((q) => q.trim().slice(0, 500))
         : [];
       if (!s.quotes.length) s.quotes = defQuotes.slice();
+      s.bubbleSequence = Array.isArray(s.bubbleSequence) && s.bubbleSequence.length
+        ? cloneJson(s.bubbleSequence) : cloneJson(defState.bubbleSequence);
       const out = {};
       for (const key of Object.keys(defState)) out[key] = s[key];
       return out;
@@ -910,7 +1006,11 @@ export function buildInjectScript({
     function validAssetUri(uri) {
       return typeof uri === 'string' &&
         uri.length <= 12 * 1024 * 1024 &&
-        /^data:(?:image|audio)\\/(?:png|jpe?g|webp|gif|mpeg|wav);base64,[a-z0-9+/=\\s]+$/i.test(uri);
+        /^data:(?:image|audio)\\/(?:png|jpe?g|webp|gif|mpeg|mp3|wav|ogg|webm|mp4|x-m4a);base64,[a-z0-9+/=\\s]+$/i.test(uri);
+    }
+    function validAudioUri(uri) {
+      return typeof uri === 'string' && uri.length <= 12 * 1024 * 1024 &&
+        /^data:audio\\/(?:mpeg|mp3|wav|ogg|webm|mp4|x-m4a);base64,[a-z0-9+/=\\s]+$/i.test(uri);
     }
     function sanitizeResourceIndex(raw) {
       if (!Array.isArray(raw)) return [];
@@ -924,11 +1024,11 @@ export function buildInjectScript({
           id,
           name: String(item.name || '自定义角色').trim().slice(0, 80),
           mime: String(item.mime || 'image/png').slice(0, 40),
-          kind: item.kind === 'gif' ? 'gif' : 'role',
+          kind: ['gif', 'audio', 'bubble'].includes(item.kind) ? item.kind : 'role',
           size: clampNumber(item.size, 0, 1e9, 0),
           createdAt: clampNumber(item.createdAt, 0, 1e15, Date.now())
         });
-        if (out.length >= 24) break;
+        if (out.length >= 64) break;
       }
       return out;
     }
@@ -948,6 +1048,7 @@ export function buildInjectScript({
         if (typeof item.spendKnown === 'boolean') rec.spendKnown = item.spendKnown;
         if (typeof item.sessionId === 'string' && item.sessionId) rec.sessionId = item.sessionId.slice(0, 100);
         if (typeof item.opId === 'string' && item.opId) rec.opId = item.opId.slice(0, 100);
+        if (typeof item.turnKey === 'string' && item.turnKey) rec.turnKey = item.turnKey.slice(0, 120);
         if (typeof item.model === 'string' && item.model) rec.model = item.model.slice(0, 120);
         if (item.tokens && typeof item.tokens === 'object') {
           const tokens = {};
@@ -957,9 +1058,25 @@ export function buildInjectScript({
           }
           if (Object.keys(tokens).length) rec.tokens = tokens;
         }
+        if (item.modelUsage && typeof item.modelUsage === 'object' && !Array.isArray(item.modelUsage)) {
+          const usage = {};
+          let count = 0;
+          for (const [model, value] of Object.entries(item.modelUsage)) {
+            if (count >= 20 || !value || typeof value !== 'object') continue;
+            const tokens = {};
+            for (const key of ['input', 'cache', 'output', 'total']) {
+              const n = Number(value.tokens?.[key] ?? value[key]);
+              if (Number.isFinite(n) && n >= 0) tokens[key] = Math.round(n);
+            }
+            if (!Object.keys(tokens).length) continue;
+            usage[String(model).slice(0, 120)] = { tokens, steps: Math.max(0, Math.round(Number(value.steps) || 0)) };
+            count += 1;
+          }
+          if (count) rec.modelUsage = usage;
+        }
         if (Number.isFinite(Number(item.tokenSteps)) && Number(item.tokenSteps) > 0) rec.tokenSteps = Math.round(Number(item.tokenSteps));
         out.push(rec);
-        if (out.length >= 200) break;
+        if (out.length >= 2000) break;
       }
       return out;
     }
@@ -1025,7 +1142,7 @@ export function buildInjectScript({
       const id = newOpId();
       normalized.opId = id;
       recordsState.unshift(normalized);
-      if (recordsState.length > 200) recordsState.length = 200;
+      if (recordsState.length > 2000) recordsState.length = 2000;
       outbox.push({ id, type: 'records.add', record: normalized });
     }
     function loadRecords() {
@@ -1050,15 +1167,15 @@ export function buildInjectScript({
         if (op.type === 'records.clear') nextRecords = [];
         else if (op.type === 'records.add') {
           const rec = sanitizeRecords([op.record])[0];
-          if (rec) nextRecords = [rec].concat(nextRecords).slice(0, 200);
+          if (rec) nextRecords = [rec].concat(nextRecords).slice(0, 2000);
         }
       }
       recordsState = nextRecords;
       resourcesIndex = sanitizeResourceIndex(bundle.resources || []);
       const liveKeys = new Set();
-      for (const r of resourcesIndex) liveKeys.add((r.kind === 'gif' ? 'gif:' : 'role:') + r.id);
+      for (const r of resourcesIndex) liveKeys.add(resourceAssetKey(r.kind, r.id));
       for (const key of Array.from(assetCache.keys())) {
-        if ((key.indexOf('role:') === 0 || key.indexOf('gif:') === 0) && !liveKeys.has(key)) assetCache.delete(key);
+        if ((key.indexOf('role:') === 0 || key.indexOf('gif:') === 0 || key.indexOf('clip:') === 0 || key.indexOf('bubble:') === 0) && !liveKeys.has(key)) assetCache.delete(key);
       }
       lastQueuedForSettings = cloneJson(state);
       applyPos();
@@ -1111,21 +1228,29 @@ export function buildInjectScript({
       };
     }
     function resourceUri(resource) {
-      const key = (resource.kind === 'gif' ? 'gif:' : 'role:') + resource.id;
+      const key = resourceAssetKey(resource.kind, resource.id);
       const uri = assetCache.get(key);
       if (!uri) requestAsset(key);
       return uri || '';
     }
+    function resourceAssetKey(kind, id) {
+      if (kind === 'gif') return 'gif:' + id;
+      if (kind === 'audio') return 'clip:' + id;
+      if (kind === 'bubble') return 'bubble:' + id;
+      return 'role:' + id;
+    }
     function addResource(input) {
       if (!input || typeof input !== 'object') return false;
       const id = String(input.id || '');
-      const name = String(input.name || '').trim().slice(0, 80) || '自定义角色';
-      const kind = input.kind === 'gif' ? 'gif' : 'role';
+      const kind = ['gif', 'audio', 'bubble'].includes(input.kind) ? input.kind : 'role';
+      const name = String(input.name || '').trim().slice(0, 80) || (kind === 'audio' ? '音频片段' : kind === 'bubble' ? '气泡图片' : '自定义角色');
       const uri = String(input.uri || '');
-      if (!/^[a-zA-Z0-9_-]{1,80}$/.test(id) || !validImageUri(uri)) return false;
+      if (!/^[a-zA-Z0-9_-]{1,80}$/.test(id)) return false;
+      if (kind === 'audio' ? !validAudioUri(uri) : !validImageUri(uri)) return false;
       const existing = resourcesIndex.findIndex((r) => r.id === id);
-      if (existing < 0 && resourcesIndex.length >= 24) {
-        alert('最多保存 24 个自定义角色');
+      const sameKind = resourcesIndex.filter((r) => r.kind === kind).length;
+      if (existing < 0 && (sameKind >= 24 || resourcesIndex.length >= 64)) {
+        alert('同类资源最多保存 24 个');
         return false;
       }
       const mime = uri.slice(5, uri.indexOf(';')) || 'image/png';
@@ -1136,14 +1261,13 @@ export function buildInjectScript({
       };
       if (existing >= 0) resourcesIndex[existing] = descriptor;
       else resourcesIndex.push(descriptor);
-      assetCache.set((kind === 'gif' ? 'gif:' : 'role:') + id, uri);
+      assetCache.set(resourceAssetKey(kind, id), uri);
       queueOp('resources.add', { resource: { id, name, kind, dataUri: uri } });
       return true;
     }
     function deleteResource(id) {
       resourcesIndex = resourcesIndex.filter((r) => r.id !== id);
-      assetCache.delete('role:' + id);
-      assetCache.delete('gif:' + id);
+      ['role', 'gif', 'audio', 'bubble'].forEach((kind) => assetCache.delete(resourceAssetKey(kind, id)));
       queueOp('resources.delete', { resourceId: id });
     }
     function getDebugSnapshot() {
@@ -1193,19 +1317,37 @@ export function buildInjectScript({
     }
     function preloadSelectedAssets() {
       requestAsset('mascot');
-      const pack = state.pressPack === 'd1' ? 'd1' : 'duck';
-      requestAsset('press:' + pack + ':0');
-      requestAsset('press:' + pack + ':1');
-      requestAsset('done:' + (state.doneSoundKey || 'cost'));
-      requestAsset('done:' + (state.waitSoundKey || 'a'));
+      const pack = resolvePressPack(state.pressPack || 'duck');
+      if (pack.press) requestAsset(pack.press);
+      if (pack.release) requestAsset(pack.release);
+      requestAsset(soundKeyToAsset(state.doneSoundKey || 'cost'));
+      requestAsset(soundKeyToAsset(state.waitSoundKey || 'a'));
+      requestAsset(soundKeyToAsset(state.approvalSoundKey || 'a'));
       if (state.activeRoleId && state.activeRoleId !== 'default') requestAsset('role:' + state.activeRoleId);
+    }
+    function resolvePressPack(pack) {
+      if (pack === 'duck' || pack === 'd1') {
+        return { press: 'press:' + pack + ':0', release: 'press:' + pack + ':1' };
+      }
+      const group = (state.customSoundGroups || []).find((g) => g.id === pack);
+      if (!group) return { press: 'press:duck:0', release: 'press:duck:1' };
+      return {
+        press: group.press ? 'clip:' + group.press : '',
+        release: group.release ? 'clip:' + group.release : ''
+      };
+    }
+    function soundKeyToAsset(key) {
+      if (['cost', 'exp', 'a'].includes(key)) return 'done:' + key;
+      if (typeof key === 'string' && key.startsWith('clip:')) return key;
+      return 'done:cost';
     }
 
     let curPressA = null;
     function playPress(idx, packOverride, volOverride) {
       if (!packOverride && !state.duckSound) return null;
-      const pack = packOverride === 'd1' || packOverride === 'duck' ? packOverride : (state.pressPack || 'duck');
-      const key = 'press:' + pack + ':' + idx;
+      const pack = resolvePressPack(packOverride || state.pressPack || 'duck');
+      const key = idx === 0 ? pack.press : pack.release;
+      if (!key) return null;
       const uri = getAsset(key);
       if (!uri) return null;
       try {
@@ -1228,7 +1370,7 @@ export function buildInjectScript({
     function playTaskEnd(keyOverride, volOverride) {
       if (!keyOverride && !state.doneSound) return;
       const key = keyOverride || state.doneSoundKey || 'cost';
-      const uri = getAsset('done:' + key);
+      const uri = getAsset(soundKeyToAsset(key));
       if (!uri) return;
       try {
         const a = new Audio(uri);
@@ -1256,11 +1398,19 @@ export function buildInjectScript({
     let alertedToday = false;
     let alertDayKey = new Date().toDateString();
     let displayedWait = null;
+    let bubbleTemplateItem = null;
+    let bubbleSeqIndex = -1;
     let lastWaitKey = '';
     const dismissedWaitIds = new Set();
+    let quotaRefreshOpId = null;
+    let quotaRefreshTimer = null;
+    let quotaRefreshFailedAt = 0;
 
     function setBubbleMode(mode, payload) {
       bubbleWaitEl.style.display = 'none';
+      bubbleTemplateEl.style.display = 'none';
+      bubbleQuoteEl.style.display = '';
+      bubbleTemplateItem = null;
       if (mode === 'quota') {
         bubbleQuotaEl.style.display = '';
         bubbleCustomEl.style.display = 'none';
@@ -1268,6 +1418,13 @@ export function buildInjectScript({
         bubbleQuotaEl.style.display = 'none';
         bubbleCustomEl.style.display = 'flex';
         bubbleQuoteEl.textContent = payload || '';
+      } else if (mode === 'template') {
+        bubbleQuotaEl.style.display = 'none';
+        bubbleCustomEl.style.display = 'flex';
+        bubbleQuoteEl.style.display = 'none';
+        bubbleTemplateEl.style.display = 'flex';
+        bubbleTemplateItem = payload || null;
+        renderTemplateCard(bubbleTemplateItem, true);
       } else if (mode === 'wait') {
         bubbleQuotaEl.style.display = 'none';
         bubbleCustomEl.style.display = 'none';
@@ -1285,10 +1442,26 @@ export function buildInjectScript({
         setBubbleMode('quota');
       }
     }
+    function approvalControlVisible() {
+      const pos = /(?:^|\\b)(allow|approve|accept|run|always allow|允许|批准|接受|运行)(?:\\b|$)/i;
+      const neg = /(?:^|\\b)(deny|reject|decline|cancel|不允许|拒绝|取消)(?:\\b|$)/i;
+      const containers = Array.from(document.querySelectorAll(
+        '[role="dialog"],[role="alertdialog"],[aria-modal="true"],[class*="approval"],[class*="permission"],[class*="confirm"],[data-testid*="approval"]'
+      ));
+      for (const container of containers) {
+        if (root.contains(container) || modalMask.contains(container) || container.getClientRects().length === 0) continue;
+        const labels = Array.from(container.querySelectorAll('button,[role="button"]'))
+          .filter((el) => el.getClientRects().length > 0)
+          .map((el) => ((el.textContent || '') + ' ' + (el.getAttribute('aria-label') || '')).trim());
+        if (labels.some((t) => pos.test(t)) && labels.some((t) => neg.test(t))) return true;
+      }
+      return false;
+    }
     function handleWaits(waits) {
       const list = Array.isArray(waits) ? waits.filter((w) => w && w.id) : [];
+      const usable = list.filter((w) => w.kind !== 'approval' || !w.heuristic || approvalControlVisible());
       const scope = state.sessionScope || 'current';
-      const visible = list.filter((w) => scope === 'all' || !activeSessionId || w.sessionId === activeSessionId);
+      const visible = usable.filter((w) => scope === 'all' || !activeSessionId || w.sessionId === activeSessionId);
       const next = visible[0] || null;
       const nextKey = visible.map((w) => w.id).join('|');
       if (next && nextKey !== lastWaitKey) {
@@ -1299,8 +1472,13 @@ export function buildInjectScript({
         if (isNew) {
           seenIds.unshift(next.id);
           writeLocal(WAIT_SEEN_KEY, JSON.stringify(seenIds.slice(0, 64)));
-          if (state.waitSound) {
-            playTaskEnd(state.waitSoundKey || 'a', state.waitVolume ?? state.doneVolume);
+          const isApproval = next.kind === 'approval';
+          const soundOn = isApproval ? state.approvalSound : state.waitSound;
+          if (soundOn) {
+            playTaskEnd(
+              isApproval ? (state.approvalSoundKey || 'a') : (state.waitSoundKey || 'a'),
+              isApproval ? (state.approvalVolume ?? state.doneVolume) : (state.waitVolume ?? state.doneVolume)
+            );
           }
         }
         if (isNew && state.waitBubbleOn && state.bubbleOn) {
@@ -1316,6 +1494,7 @@ export function buildInjectScript({
         displayedWait = null;
         if (bubbleWaitEl.style.display !== 'none') {
           setBubbleMode('quota');
+          bubbleSeqIndex = 0;
           if (!pinnedOpen) thought.classList.remove('open');
         }
       }
@@ -1324,6 +1503,21 @@ export function buildInjectScript({
     function startTurnEvent(ev, q) {
       const sid = ev && ev.sessionId ? ev.sessionId : (activeSessionId || 'legacy');
       getMeter(sid).beginTurn(q || currentHostQuota);
+    }
+    function finishQuotaRefresh(ok) {
+      if (ok === false) quotaRefreshFailedAt = Date.now();
+      quotaRefreshOpId = null;
+      if (quotaRefreshTimer) clearTimeout(quotaRefreshTimer);
+      quotaRefreshTimer = null;
+      readTelemetry();
+    }
+    function requestQuotaRefresh() {
+      if (quotaRefreshOpId) return;
+      const op = queueOp('quota.refresh', {});
+      quotaRefreshOpId = op.id;
+      tagEl.textContent = '↻';
+      if (quotaRefreshTimer) clearTimeout(quotaRefreshTimer);
+      quotaRefreshTimer = setTimeout(() => finishQuotaRefresh(false), 5000);
     }
     function handleTurnDone(ev, q) {
       const nowMs = Date.now();
@@ -1346,17 +1540,19 @@ export function buildInjectScript({
         remWeekly: q.remainingPct || '--%',
         rem5h: q.fiveHourPct || '--%',
         sessionId: sid,
+        turnKey: key,
         model: ev && ev.model ? ev.model : (q.model || ''),
         tokens: ev && ev.tokenUsage ? ev.tokenUsage : null,
+        modelUsage: ev && ev.modelUsage ? ev.modelUsage : null,
         tokenSteps: ev && ev.tokenSteps ? ev.tokenSteps : 0
       });
-      const scope = state.sessionScope || 'current';
-      const notify = scope === 'all' || !activeSessionId || sid === activeSessionId || sid === 'legacy';
+      const notify = !ev || ev.notify !== false;
       if (!notify) {
         meter.dismiss();
         return false;
       }
       summarySessionId = sid;
+      bubbleSeqIndex = 0;
       pinnedOpen = result.pinned;
       clickStep = 0;
       if (displayedWait && !dismissedWaitIds.has(displayedWait.id) && state.waitBubbleOn) {
@@ -1435,6 +1631,7 @@ export function buildInjectScript({
           if (!pinnedOpen) {
             thought.classList.remove('open');
             clickStep = 0;
+            bubbleSeqIndex = -1;
           }
         }, ms);
       }
@@ -1476,6 +1673,7 @@ export function buildInjectScript({
     let bigAnimFrame = null;
     let bigAnimTimer = null;
     let bigShown = null;
+    let bigAnimTarget = null;
     function parsePctText(text) {
       const match = /^(-?\\d+(?:\\.\\d+)?)%$/.exec(String(text || '').trim());
       return match ? Number(match[1]) : null;
@@ -1483,16 +1681,21 @@ export function buildInjectScript({
     function setBigText(nextText, allowAnimate) {
       const next = parsePctText(nextText);
       const from = bigShown;
+      if (allowAnimate && next !== null && next === bigAnimTarget && (bigAnimTimer || bigAnimFrame)) {
+        return;
+      }
       if (!allowAnimate || next === null || from === null || Math.abs(from - next) < 0.005) {
         if (bigAnimTimer) clearTimeout(bigAnimTimer);
         bigAnimTimer = null;
         if (bigAnimFrame) cancelAnimationFrame(bigAnimFrame);
         bigAnimFrame = null;
+        bigAnimTarget = null;
         bigShown = next;
-        bigEl.textContent = nextText;
+        if (bigEl.textContent !== nextText) bigEl.textContent = nextText;
         return;
       }
       if (bigAnimTimer) clearTimeout(bigAnimTimer);
+      bigAnimTarget = next;
       bigAnimTimer = setTimeout(() => {
         bigAnimTimer = null;
         if (bigAnimFrame) cancelAnimationFrame(bigAnimFrame);
@@ -1509,6 +1712,7 @@ export function buildInjectScript({
             bigAnimFrame = requestAnimationFrame(step);
           } else {
             bigAnimFrame = null;
+            bigAnimTarget = null;
             bigShown = next;
             bigEl.textContent = nextText;
           }
@@ -1532,7 +1736,14 @@ export function buildInjectScript({
         titleEl.textContent = view.title;
         setBigText(view.big, view.title === 'Gemini 周额度' && thought.classList.contains('open'));
         subEl.textContent = view.sub;
-        tagEl.textContent = '5h';
+        if (q.thirdParty && q.thirdParty.remainingPct) {
+          thirdEl.style.display = '';
+          thirdEl.textContent = '3P 周剩余 ' + q.thirdParty.remainingPct;
+        } else {
+          thirdEl.style.display = 'none';
+          thirdEl.textContent = '';
+        }
+        tagEl.textContent = quotaRefreshOpId ? '↻' : (Date.now() - quotaRefreshFailedAt < 6000 ? '!' : '5h');
         if (q.fiveHourResetMs) {
           const left = q.fiveHourResetMs - Date.now();
           const cd = left > 0 ? fmtDur(left) : '已恢复';
@@ -1544,6 +1755,7 @@ export function buildInjectScript({
         }
         const sourceLabel = q.fiveHourSource === 'live' ? '实时' : (q.fiveHourSource === 'cache' ? '缓存' : '无数据');
         ovalEl.title = '账号 ' + (q.accountLabel || '--') + ' · 模型 ' + (q.modelLabel || '自动') + ' · 5h ' + sourceLabel + (q.warnings && q.warnings.length ? ' · ' + q.warnings[0] : '');
+        if (bubbleTemplateItem && bubbleCustomEl.style.display !== 'none') renderTemplateCard(bubbleTemplateItem);
       } catch {}
     }
 
@@ -1558,8 +1770,163 @@ export function buildInjectScript({
       lastQuoteIdx = idx;
       return arr[idx];
     }
+    const lastWeightedChoice = {};
+    let templateSessionCache = {};
+    function chooseWeighted(list, key, moduleId) {
+      if (!Array.isArray(list) || !list.length) return '';
+      const total = list.reduce((sum, item) => sum + Math.max(1, Number(item.weight) || 1), 0);
+      let roll = Math.random() * total;
+      let chosen = list[0];
+      for (const item of list) {
+        roll -= Math.max(1, Number(item.weight) || 1);
+        if (roll <= 0) { chosen = item; break; }
+      }
+      let value = chosen?.[key] || '';
+      if (list.length > 1 && value && lastWeightedChoice[moduleId] === value) {
+        const alternatives = list.filter((item) => item?.[key] && item[key] !== value);
+        if (alternatives.length) value = alternatives[Math.floor(Math.random() * alternatives.length)][key];
+      }
+      if (value) lastWeightedChoice[moduleId] = value;
+      return value;
+    }
+    function bubbleImageResources() {
+      return resourcesIndex.filter((r) => r.kind === 'bubble');
+    }
+    function templateText(mod) {
+      const q = currentHostQuota || {};
+      switch (mod.type) {
+        case 'text': {
+          const vals = {
+            quota: q.remainingPct || '--%',
+            fivehour: q.fiveHourPct || '--%',
+            today: q.usedTodayPct || '--%',
+            session: shortSession(activeSessionId),
+            tokens: (() => { const t = recordsState[0] && recordsState[0].tokens; return t ? formatTokens(t.total) : '--'; })()
+          };
+          return String(mod.text || '').replace(/\\{(quota|fivehour|today|session|tokens)\\}/g, (_, key) => vals[key] || '');
+        }
+        case 'randomQuote': return pickQuote();
+        case 'randomText': return chooseWeighted(mod.randomText, 'text', mod.id);
+        case 'quota': return q.remainingPct || '--%';
+        case 'fivehour': return q.fiveHourPct || '--%';
+        case 'today': return q.usedTodayPct || '--%';
+        case 'session': return shortSession(activeSessionId);
+        case 'tokens': {
+          const rec = recordsState[0];
+          const tokens = rec && rec.tokens;
+          return tokens && Number.isFinite(Number(tokens.total)) ? formatTokens(tokens.total) : '--';
+        }
+        default: return '';
+      }
+    }
+    function renderTemplateCard(item, fresh) {
+      if (!bubbleTemplateEl) return;
+      if (fresh) { templateSessionCache = {}; }
+      bubbleTemplateEl.innerHTML = '';
+      if (!item || !Array.isArray(item.rows)) return;
+      for (const row of item.rows.slice(0, 6)) {
+        const rowEl = document.createElement('div');
+        rowEl.className = 'hj-tpl-row';
+        for (const mod of (row.items || []).slice(0, 6)) {
+          const wrap = document.createElement('span');
+          wrap.className = 'hj-tpl-item';
+          if (mod.bgRgb) {
+            wrap.classList.add('hj-bgrgb', 'hj-bgrgb-' + mod.bgRgb);
+            wrap.style.animationDuration = randomMarqueeMs() + 'ms';
+          } else if (mod.bg) {
+            wrap.style.background = mod.bg;
+          }
+          if (mod.type === 'image' || mod.type === 'randomImage') {
+            let imageId = mod.imageId || '';
+            if (mod.type === 'randomImage') {
+              const cacheKey = item.id + ':' + mod.id;
+              if (!templateSessionCache[cacheKey]) templateSessionCache[cacheKey] = chooseWeighted(mod.randomImage, 'imageId', mod.id);
+              imageId = templateSessionCache[cacheKey];
+            }
+            if (imageId) {
+              const key = 'bubble:' + imageId;
+              let uri = assetCache.get(key) || '';
+              if (!uri) requestAsset(key);
+              if (uri) {
+                const image = document.createElement('img');
+                image.className = 'hj-tpl-img';
+                image.alt = '';
+                image.src = uri;
+                wrap.appendChild(image);
+              } else {
+                const placeholder = document.createElement('span');
+                placeholder.className = 'hj-tpl-text';
+                placeholder.textContent = '[图片]';
+                wrap.appendChild(placeholder);
+              }
+            }
+          } else {
+            const inner = document.createElement('span');
+            inner.className = 'hj-tpl-text';
+            if (mod.type === 'randomQuote' || mod.type === 'randomText') {
+              const cacheKey = item.id + ':' + mod.id;
+              if (!templateSessionCache[cacheKey]) templateSessionCache[cacheKey] = templateText(mod);
+              inner.textContent = templateSessionCache[cacheKey];
+            } else {
+              inner.textContent = templateText(mod);
+            }
+            inner.style.fontSize = Math.max(8, Math.min(40, Number(mod.size) || 14)) + 'px';
+            inner.style.fontWeight = mod.bold ? '800' : '500';
+            inner.style.fontStyle = mod.italic ? 'italic' : 'normal';
+            inner.style.textDecoration = mod.underline ? 'underline' : 'none';
+            if (mod.rgb) {
+              inner.classList.add('hj-rgb', 'hj-rgb-' + mod.rgb);
+              inner.style.animationDuration = randomMarqueeMs() + 'ms';
+            } else {
+              inner.style.color = mod.color || '#536ba9';
+            }
+            wrap.appendChild(inner);
+          }
+          rowEl.appendChild(wrap);
+        }
+        bubbleTemplateEl.appendChild(rowEl);
+      }
+    }
+    function bubbleSequence() {
+      return Array.isArray(state.bubbleSequence) && state.bubbleSequence.length
+        ? state.bubbleSequence : (defState.bubbleSequence || [{ type: 'quota' }]);
+    }
+    function showSequenceItem(item) {
+      if (!item || item.type === 'quota') {
+        bubbleSeqIndex = Math.max(0, bubbleSeqIndex);
+        setBubbleMode('quota');
+      } else {
+        setBubbleMode('template', item);
+      }
+      readTelemetry();
+    }
+    function advanceBubbleSequence(fromRole) {
+      if (!state.bubbleOn) return;
+      const seq = bubbleSequence();
+      if (!fromRole || !state.clickQueueOn) {
+        if (fromRole) {
+          bubbleSeqIndex = 0;
+          showSequenceItem(seq[0]);
+          flashBubble(4500);
+          return;
+        }
+      }
+      if (thought.classList.contains('open') && bubbleSeqIndex >= seq.length - 1) {
+        bubbleSeqIndex = -1;
+        clearTimeout(autoHideTimer);
+        thought.classList.remove('open');
+        return;
+      }
+      bubbleSeqIndex = (bubbleSeqIndex + 1) % seq.length;
+      showSequenceItem(seq[bubbleSeqIndex]);
+      flashBubble(4500);
+    }
 
     function handleMascotClick() {
+      if (displayedWait && bubbleWaitEl.style.display !== 'none' && !state.waitCharClose) {
+        playReleasePress();
+        return;
+      }
       pinnedOpen = false;
       if (summarySessionId) {
         getMeter(summarySessionId).dismiss();
@@ -1569,10 +1936,9 @@ export function buildInjectScript({
       }
       if (displayedWait) dismissedWaitIds.add(displayedWait.id);
       playReleasePress();
+      requestQuotaRefresh();
       if (!state.bubbleOn) return;
-      setBubbleMode('quota');
-      readTelemetry();
-      flashBubble(4500);
+      advanceBubbleSequence(true);
     }
 
     ovalEl.addEventListener('click', (e) => {
@@ -1592,8 +1958,7 @@ export function buildInjectScript({
       } else {
         getMeter(activeSessionId || 'legacy').dismiss();
       }
-      setBubbleMode('quote', pickQuote());
-      flashBubble(4500);
+      advanceBubbleSequence(false);
     });
     ovalEl.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
@@ -1611,6 +1976,24 @@ export function buildInjectScript({
     let dragging = false, moved = false, startX = 0, startY = 0, startRight = 0, startBottom = 0;
     const SQUISH = 'scaleY(0.88) scaleX(1.05)';
     let pressVisualStartedAt = 0;
+    let longPressTimer = null;
+    let longPressFired = false;
+    function getSnapDistances() {
+      if (state.snapMode === 'ratio') {
+        return {
+          right: window.innerWidth * state.snapRightRatio,
+          left: window.innerWidth * state.snapLeftRatio,
+          bottom: window.innerHeight * state.snapBottomRatio,
+          top: window.innerHeight * state.snapTopRatio
+        };
+      }
+      return {
+        right: Math.max(0, Number(state.snapRight) || 0),
+        left: Math.max(0, Number(state.snapLeft) || 0),
+        bottom: Math.max(0, Number(state.snapBottom) || 0),
+        top: Math.max(0, Number(state.snapTop) || 0)
+      };
+    }
     stage.addEventListener('pointerdown', (e) => {
       if (e.button !== 0 || e.target === burgerBtn) return;
       dragging = true;
@@ -1619,16 +2002,30 @@ export function buildInjectScript({
       startY = e.clientY;
       startRight = state.right;
       startBottom = state.bottom;
-      stage.setPointerCapture(e.pointerId);
+      try { stage.setPointerCapture(e.pointerId); } catch {}
       pressVisualStartedAt = performance.now();
       img.style.transform = SQUISH;
       curPressA = playPress(0);
+      longPressFired = false;
+      if (longPressTimer) clearTimeout(longPressTimer);
+      if (e.pointerType !== 'mouse') {
+        longPressTimer = setTimeout(() => {
+          if (!dragging || moved) return;
+          longPressFired = true;
+          dragging = false;
+          img.style.transform = 'scaleY(1) scaleX(1)';
+          try { stage.releasePointerCapture(e.pointerId); } catch {}
+          menuEl.classList.remove('open');
+          toggleMenu();
+        }, 650);
+      }
     });
     stage.addEventListener('pointermove', (e) => {
       if (!dragging) return;
       const dx = e.clientX - startX;
       const dy = e.clientY - startY;
       if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+        if (longPressTimer) clearTimeout(longPressTimer);
         if (!moved) img.style.transform = 'scaleY(1) scaleX(1)';
         moved = true;
       }
@@ -1639,10 +2036,8 @@ export function buildInjectScript({
       let nextRight = Math.max(0, Math.min(maxRight, startRight - dx));
       let nextBottom = Math.max(0, Math.min(maxBottom, startBottom - dy));
       if (state.snapOn) {
-        const sR = Math.max(0, Number(state.snapRight) || 0);
-        const sL = Math.max(0, Number(state.snapLeft) || 0);
-        const sB = Math.max(0, Number(state.snapBottom) || 0);
-        const sT = Math.max(0, Number(state.snapTop) || 0);
+        const sd = getSnapDistances();
+        const sR = sd.right, sL = sd.left, sB = sd.bottom, sT = sd.top;
         if (sR > 0 && nextRight < sR) nextRight = 14;
         else if (sL > 0 && nextRight > maxRight - sL) nextRight = maxRight;
         if (sB > 0 && nextBottom < Math.min(sB, 42)) nextBottom = 0;
@@ -1653,6 +2048,12 @@ export function buildInjectScript({
       applyPos();
     });
     stage.addEventListener('pointerup', (e) => {
+      if (longPressTimer) clearTimeout(longPressTimer);
+      longPressTimer = null;
+      if (longPressFired) {
+        longPressFired = false;
+        return;
+      }
       if (!dragging) return;
       dragging = false;
       if (!moved && performance.now() - pressVisualStartedAt < 32) {
@@ -1669,10 +2070,8 @@ export function buildInjectScript({
         const maxRight = Math.max(0, window.innerWidth - curW - 14);
         const maxBottom = Math.max(0, window.innerHeight - (img.getBoundingClientRect().height || curW * 1.12));
         if (state.snapOn) {
-          const sR = Math.max(0, Number(state.snapRight) || 0);
-          const sL = Math.max(0, Number(state.snapLeft) || 0);
-          const sB = Math.max(0, Number(state.snapBottom) || 0);
-          const sT = Math.max(0, Number(state.snapTop) || 0);
+          const sd = getSnapDistances();
+          const sR = sd.right, sL = sd.left, sB = sd.bottom, sT = sd.top;
           if (sR > 0 || sL > 0) {
             state.right = state.right > maxRight / 2 ? (sL > 0 ? maxRight : state.right) : (sR > 0 ? 14 : state.right);
           }
@@ -1688,11 +2087,15 @@ export function buildInjectScript({
       }
     });
     stage.addEventListener('pointercancel', () => {
+      if (longPressTimer) clearTimeout(longPressTimer);
+      longPressTimer = null;
+      longPressFired = false;
       dragging = false;
       img.style.transform = 'scaleY(1) scaleX(1)';
     });
 
     let modalReturnFocus = null;
+    let diagnosticsLiveRefresh = null;
     function modalFocus() {
       const modal = modalMask.querySelector('.hj-modal');
       if (modal) modal.focus();
@@ -1702,6 +2105,7 @@ export function buildInjectScript({
       modalMask.classList.remove('open');
       modalMask.setAttribute('aria-hidden', 'true');
       openModalRefresh = null;
+      diagnosticsLiveRefresh = null;
       const target = modalReturnFocus;
       modalReturnFocus = null;
       if (target && typeof target.focus === 'function' && document.contains(target)) {
@@ -1716,6 +2120,7 @@ export function buildInjectScript({
       modalFt.innerHTML = '';
       modalFt.style.display = 'none';
       openModalRefresh = null;
+      diagnosticsLiveRefresh = null;
       modalReturnFocus = document.activeElement;
       modalMask.classList.add('open');
       modalMask.setAttribute('aria-hidden', 'false');
@@ -1786,6 +2191,57 @@ export function buildInjectScript({
       if (r && typeof r.spent5h === 'string' && r.spent5h) return r.spent5h;
       return '未观测';
     }
+    function newId(prefix) {
+      return prefix + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+    }
+    function maskAccount(label) {
+      const s = String(label || '');
+      if (!s || s === '默认账号' || s === 'auto') return s || '默认账号';
+      const at = s.indexOf('@');
+      if (at > 1) return s.slice(0, Math.min(2, at)) + '***' + s.slice(at);
+      if (s.length <= 4) return s[0] + '***';
+      return s.slice(0, 2) + '***' + s.slice(-2);
+    }
+    function recordTokens(r) {
+      if (r && r.tokens) return r.tokens;
+      if (r && r.modelUsage) {
+        const sum = { input: 0, cache: 0, output: 0, total: 0 };
+        for (const item of Object.values(r.modelUsage)) {
+          for (const key of ['input', 'cache', 'output', 'total']) sum[key] += Number(item?.tokens?.[key]) || 0;
+        }
+        return sum;
+      }
+      return null;
+    }
+    function formatMoney(value, settings) {
+      const cur = (settings && settings.priceCurrency) || 'CNY';
+      const symbol = cur === 'CNY' ? '¥' : cur === 'USD' ? '$' : cur + ' ';
+      return symbol + Number(value || 0).toFixed(4);
+    }
+    function estimateCost(r, settings) {
+      if (!settings || !settings.costEstimateOn) return null;
+      const t = recordTokens(r);
+      if (!t) return null;
+      return (Number(t.input) || 0) / 1e6 * (Number(settings.priceInput) || 0) +
+        (Number(t.cache) || 0) / 1e6 * (Number(settings.priceCache) || 0) +
+        (Number(t.output) || 0) / 1e6 * (Number(settings.priceOutput) || 0);
+    }
+    function diagnosticsLiveHtml(q) {
+      const quote = q || {};
+      const warn = Array.isArray(quote.warnings) && quote.warnings.length
+        ? '<div class="hj-warn">' + quote.warnings.map(escHtml).join('<br>') + '</div>' : '';
+      return '<div style="font-size:11.5px;color:#475569;line-height:1.7;">' +
+        '账号：' + escHtml(maskAccount(quote.accountLabel || quote.account || '--')) +
+        ' · 周：' + escHtml(quote.remainingPct || '--%') +
+        ' · 3P周：' + escHtml(quote.thirdParty?.remainingPct || '--%') +
+        ' · 5h：' + escHtml(quote.fiveHourPct || '--%') + ' / ' + escHtml(sourceLabel(quote.fiveHourSource)) + '<br/>' +
+        '模型：' + escHtml(quote.modelLabel || quote.model || '自动') +
+        ' · 新近度：周 ' + escHtml(formatAge(quote.freshness ? quote.freshness.weeklyAgeMs : null)) +
+        ' / 5h ' + escHtml(formatAge(quote.freshness ? quote.freshness.fiveHourAgeMs : null)) +
+        ' / 3P ' + escHtml(formatAge(quote.freshness ? quote.freshness.thirdPartyAgeMs : null)) + '<br/>' +
+        '实时检查：' + escHtml(quote.liveError || '正常') + ' · 采样检查：' + escHtml((quote.freshness && quote.freshness.checkedAt) ? formatAge(Date.now() - quote.freshness.checkedAt) : '刚刚') +
+        '</div>' + warn;
+    }
     function formatTokens(n) {
       const value = Number(n);
       if (!Number.isFinite(value)) return '--';
@@ -1844,9 +2300,243 @@ export function buildInjectScript({
       inp.click();
     }
 
+    function pickAudioFile(cb) {
+      const inp = document.createElement('input');
+      inp.type = 'file';
+      inp.accept = 'audio/mpeg,audio/mp3,audio/wav,audio/ogg,audio/webm,audio/mp4';
+      inp.onchange = () => {
+        const f = inp.files?.[0];
+        if (!f) return;
+        if (!/^audio\\/(?:mpeg|mp3|wav|ogg|webm|mp4|x-m4a)$/i.test(f.type)) {
+          alert('只支持 MP3 / WAV / OGG / WebM / M4A 音频');
+          return;
+        }
+        if (f.size > MAX_UPLOAD_BYTES) {
+          alert('单个音频不能超过 8 MB');
+          return;
+        }
+        const reader = new FileReader();
+        reader.onerror = () => alert('音频读取失败');
+        reader.onload = () => cb(String(f.name || '音频片段').replace(/\\.[^.]+$/, '').slice(0, 60), reader.result);
+        reader.readAsArrayBuffer(f);
+      };
+      inp.click();
+    }
+    function writeWavAscii(view, offset, text) {
+      for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+    }
+    function encodeWavChannels(channels, sampleRate) {
+      const count = channels.length;
+      const length = channels[0] ? channels[0].length : 0;
+      const dataSize = length * count * 2;
+      const buffer = new ArrayBuffer(44 + dataSize);
+      const view = new DataView(buffer);
+      writeWavAscii(view, 0, 'RIFF');
+      view.setUint32(4, 36 + dataSize, true);
+      writeWavAscii(view, 8, 'WAVE');
+      writeWavAscii(view, 12, 'fmt ');
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, count, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * count * 2, true);
+      view.setUint16(32, count * 2, true);
+      view.setUint16(34, 16, true);
+      writeWavAscii(view, 36, 'data');
+      view.setUint32(40, dataSize, true);
+      let offset = 44;
+      for (let i = 0; i < length; i++) {
+        for (let ch = 0; ch < count; ch++) {
+          const sample = Math.max(-1, Math.min(1, channels[ch][i]));
+          view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+          offset += 2;
+        }
+      }
+      const bytes = new Uint8Array(buffer);
+      let binary = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) {
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      }
+      return { uri: 'data:audio/wav;base64,' + btoa(binary), durationSec: length / sampleRate };
+    }
+    function cropAudioToWav(audioBuffer, startSec, endSec, mono) {
+      const sr = audioBuffer.sampleRate;
+      const start = Math.max(0, Math.min(audioBuffer.duration, Number(startSec) || 0));
+      const end = Math.max(start + 0.05, Math.min(audioBuffer.duration, Number(endSec) || audioBuffer.duration));
+      const from = Math.floor(start * sr);
+      const to = Math.max(from + 1, Math.min(audioBuffer.length, Math.floor(end * sr)));
+      const channels = [];
+      for (let ch = 0; ch < audioBuffer.numberOfChannels; ch++) {
+        channels.push(audioBuffer.getChannelData(ch).slice(from, to));
+      }
+      if (mono && channels.length > 1) {
+        const mixed = new Float32Array(to - from);
+        for (const channel of channels) {
+          for (let i = 0; i < mixed.length; i++) mixed[i] += channel[i] / channels.length;
+        }
+        channels.length = 0;
+        channels.push(mixed);
+      }
+      return encodeWavChannels(channels, sr).uri;
+    }
+    async function decodeAudioData(arrayBuffer) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      const ctx = new Ctx();
+      try { return await ctx.decodeAudioData(arrayBuffer.slice(0)); }
+      finally { try { await ctx.close(); } catch {} }
+    }
+    function audioClips() {
+      return resourcesIndex.filter((r) => r.kind === 'audio');
+    }
+
+    function openAudioManager() {
+      openModal('音频片段与音效组', (bd) => {
+        let pending = null;
+        let pendingBusy = false;
+        let previewStopTimer = null;
+        const render = () => {
+          if (!modalMask.classList.contains('open')) return;
+          const clips = audioClips();
+          const clipOptions = '<option value="">（留空 = 静音）</option>' + clips.map((c) => '<option value="' + escHtml(c.id) + '">' + escHtml(c.name) + '</option>').join('');
+          const clipRows = clips.length ? clips.map((c) => {
+            const uri = resourceUri(c);
+            return '<div class="hj-card" style="padding:8px 10px;"><div class="hj-card-t"><span>' + escHtml(c.name) + '</span><span style="font-weight:500;color:#64748b;">' + escHtml(c.mime) + ' · ' + Math.round((c.size || 0) / 1024) + ' KB</span></div>' +
+              (uri ? '<audio controls preload="none" src="' + escHtml(uri) + '" style="width:100%;height:30px;"></audio>' : '<div style="font-size:11px;color:#94a3b8;">加载音频中…</div>') +
+              '<div class="hj-mrow"><button class="hj-mbtn" data-edit-audio="' + escHtml(c.id) + '">裁剪 / 改名</button><button class="hj-mbtn danger" data-del-audio="' + escHtml(c.id) + '">删除</button></div></div>';
+          }).join('') : '<div style="font-size:11.5px;color:#94a3b8;text-align:center;padding:8px;">暂无自定义音频片段</div>';
+          let editor = '';
+          if (pending) {
+            editor = '<div class="hj-card" style="border-color:#4f6ef7;">' +
+              '<div class="hj-card-t">裁剪音频</div>' +
+              '<div class="hj-mrow"><span class="hj-mlbl">名称</span><input class="hj-textarea" id="au-name" style="min-height:0;padding:4px 8px;" value="' + escHtml(pending.name) + '" /></div>' +
+              '<div class="hj-mrow"><span class="hj-mlbl">起点</span><input class="hj-range" id="au-start" type="range" min="0" max="' + pending.duration + '" step="0.05" value="' + pending.start + '" /><span id="au-start-v" style="width:42px;text-align:right;">' + pending.start.toFixed(2) + 's</span></div>' +
+              '<div class="hj-mrow"><span class="hj-mlbl">终点</span><input class="hj-range" id="au-end" type="range" min="0" max="' + pending.duration + '" step="0.05" value="' + pending.end + '" /><span id="au-end-v" style="width:42px;text-align:right;">' + pending.end.toFixed(2) + 's</span></div>' +
+              '<div class="hj-mrow"><span style="font-size:11px;color:#64748b;">原长 ' + pending.duration.toFixed(2) + 's · 将保存裁剪为 WAV</span><span style="flex:1;"></span><button class="hj-mbtn ghost" id="au-preview">▶ 试听片段</button><button class="hj-mbtn" id="au-save-clip">保存片段</button><button class="hj-mbtn ghost" id="au-cancel-clip">取消</button></div>' +
+              '<audio id="au-full-audio" preload="auto" src="' + escHtml(pending.previewUri) + '" style="display:none;"></audio></div>';
+          }
+          const groupRows = (state.customSoundGroups || []).map((g) => {
+            const sel = (selected) => clipOptions.replace('value="' + escHtml(selected) + '"', 'value="' + escHtml(selected) + '" selected');
+            return '<div class="hj-card" style="padding:8px 10px;"><div class="hj-mrow"><input class="hj-textarea" data-group-name="' + escHtml(g.id) + '" style="min-height:0;padding:4px 8px;" value="' + escHtml(g.name) + '" /><button class="hj-mbtn danger" data-del-group="' + escHtml(g.id) + '">删组</button></div>' +
+              '<div class="hj-mrow"><span class="hj-mlbl">按压槽</span><select class="hj-sel" data-group-slot="press:' + escHtml(g.id) + '">' + sel(g.press) + '</select></div>' +
+              '<div class="hj-mrow"><span class="hj-mlbl">松开槽</span><select class="hj-sel" data-group-slot="release:' + escHtml(g.id) + '">' + sel(g.release) + '</select></div></div>';
+          }).join('');
+          bd.innerHTML = '<div class="hj-card"><div class="hj-card-t"><span>音频片段</span><button class="hj-mbtn" id="au-add">+ 导入并裁剪音频</button></div>' + clipRows + editor +
+            '<div style="font-size:10.5px;color:#64748b;">支持 MP3/WAV/OGG/WebM/M4A，单文件 ≤8MB；保存时解码并裁剪为 PCM WAV。</div></div>' +
+            '<div class="hj-card"><div class="hj-card-t"><span>自定义音效组（按压 / 松开）</span><button class="hj-mbtn" id="au-add-group">+ 新建音效组</button></div>' +
+            (groupRows || '<div style="font-size:11.5px;color:#94a3b8;text-align:center;padding:8px;">暂无自定义音效组</div>') +
+            '<div style="font-size:10.5px;color:#64748b;">每个槽位可选一个片段或留空（静音）。创建后可在“音效与提示”选择该音效组。</div></div>';
+          bd.querySelector('#au-add').onclick = () => pickAudioFile(async (name, buf) => {
+            if (pendingBusy) return;
+            pendingBusy = true;
+            try {
+              const decoded = await decodeAudioData(buf);
+              if (decoded.duration > 60) { alert('单个音频时长不能超过 60 秒'); return; }
+              const full = encodeWavChannels(Array.from({ length: decoded.numberOfChannels }, (_, ch) => decoded.getChannelData(ch)), decoded.sampleRate);
+              pending = { id: '', name: name || '音频片段', buffer: decoded, duration: decoded.duration, start: 0, end: decoded.duration, previewUri: full.uri };
+              render();
+            } catch { alert('音频解码失败，请换一个文件'); }
+            finally { pendingBusy = false; }
+          });
+          bd.querySelectorAll('[data-edit-audio]').forEach((btn) => {
+            btn.onclick = async () => {
+              if (pendingBusy) return;
+              pendingBusy = true;
+              try {
+                const clip = clips.find((c) => c.id === btn.dataset.editAudio);
+                const uri = assetCache.get('clip:' + btn.dataset.editAudio) || '';
+                if (!clip || !uri) { alert('音频还未加载完成'); return; }
+                const bytes = await (await fetch(uri)).arrayBuffer();
+                const decoded = await decodeAudioData(bytes);
+                const full = encodeWavChannels(Array.from({ length: decoded.numberOfChannels }, (_, ch) => decoded.getChannelData(ch)), decoded.sampleRate);
+                pending = { id: clip.id, name: clip.name, buffer: decoded, duration: decoded.duration, start: 0, end: decoded.duration, previewUri: full.uri };
+                render();
+              } catch { alert('音频解码失败'); }
+              finally { pendingBusy = false; }
+            };
+          });
+          bd.querySelectorAll('[data-del-audio]').forEach((btn) => {
+            btn.onclick = () => {
+              const id = btn.dataset.delAudio;
+              deleteResource(id);
+              setTimeout(render, 120);
+            };
+          });
+          if (pending) {
+            const nameInp = bd.querySelector('#au-name');
+            const startInp = bd.querySelector('#au-start');
+            const endInp = bd.querySelector('#au-end');
+            nameInp.oninput = () => { pending.name = nameInp.value; };
+            startInp.oninput = () => {
+              pending.start = Math.min(Number(startInp.value), pending.end - 0.05);
+              startInp.value = String(pending.start);
+              bd.querySelector('#au-start-v').textContent = pending.start.toFixed(2) + 's';
+            };
+            endInp.oninput = () => {
+              pending.end = Math.max(Number(endInp.value), pending.start + 0.05);
+              endInp.value = String(pending.end);
+              bd.querySelector('#au-end-v').textContent = pending.end.toFixed(2) + 's';
+            };
+            bd.querySelector('#au-preview').onclick = () => {
+              const audio = bd.querySelector('#au-full-audio');
+              if (!audio) return;
+              if (previewStopTimer) clearTimeout(previewStopTimer);
+              try { audio.pause(); audio.currentTime = pending.start; audio.play().catch(() => {}); } catch {}
+              previewStopTimer = setTimeout(() => { try { audio.pause(); } catch {} }, Math.max(100, (pending.end - pending.start) * 1000));
+            };
+            bd.querySelector('#au-save-clip').onclick = () => {
+              let uri = cropAudioToWav(pending.buffer, pending.start, pending.end, false);
+              if (uri.length * 0.75 > MAX_UPLOAD_BYTES) uri = cropAudioToWav(pending.buffer, pending.start, pending.end, true);
+              if (uri.length * 0.75 > MAX_UPLOAD_BYTES) { alert('裁剪片段仍然超过 8 MB，请缩短片段'); return; }
+              if (!validAudioUri(uri)) { alert('裁剪后的音频生成失败'); return; }
+              const id = pending.id || newId('a_');
+              if (!addResource({ id, name: pending.name || '音频片段', kind: 'audio', uri })) { alert('保存音频失败'); return; }
+              pending = null;
+              setTimeout(render, 120);
+            };
+            bd.querySelector('#au-cancel-clip').onclick = () => { pending = null; render(); };
+          }
+          bd.querySelector('#au-add-group').onclick = () => {
+            const groups = (state.customSoundGroups || []).slice();
+            groups.push({ id: newId('g_'), name: '自定义音效组' + (groups.length + 1), press: '', release: '' });
+            state.customSoundGroups = groups;
+            save();
+            render();
+          };
+          bd.querySelectorAll('[data-group-name]').forEach((inp) => {
+            inp.onchange = () => {
+              const g = (state.customSoundGroups || []).find((x) => x.id === inp.dataset.groupName);
+              if (g) { g.name = inp.value.trim().slice(0, 40) || g.name; save(); }
+            };
+          });
+          bd.querySelectorAll('[data-group-slot]').forEach((sel) => {
+            sel.onchange = () => {
+              const parts = sel.dataset.groupSlot.split(':');
+              const g = (state.customSoundGroups || []).find((x) => x.id === parts[1]);
+              if (!g) return;
+              if (parts[0] === 'press') g.press = sel.value;
+              else g.release = sel.value;
+              save();
+            };
+          });
+          bd.querySelectorAll('[data-del-group]').forEach((btn) => {
+            btn.onclick = () => {
+              const id = btn.dataset.delGroup;
+              state.customSoundGroups = (state.customSoundGroups || []).filter((g) => g.id !== id);
+              if (state.pressPack === id) state.pressPack = 'duck';
+              save();
+              render();
+            };
+          });
+        };
+        openModalRefresh = render;
+        render();
+      });
+    }
+
     function openSoundModal() {
-      const keys = ['duckSound', 'pressPack', 'volume', 'turnBubbleOn', 'doneSound', 'doneSoundKey', 'doneVolume', 'turnAutoCloseSec', 'waitSound', 'waitSoundKey', 'waitBubbleOn', 'waitVolume'];
+      const keys = ['duckSound', 'pressPack', 'volume', 'turnBubbleOn', 'doneSound', 'doneSoundKey', 'doneVolume', 'turnAutoCloseSec', 'waitSound', 'waitSoundKey', 'waitBubbleOn', 'waitVolume', 'approvalSound', 'approvalSoundKey', 'approvalVolume', 'waitCharClose'];
       ['press:duck:0', 'press:duck:1', 'press:d1:0', 'press:d1:1', 'done:cost', 'done:exp', 'done:a'].forEach(requestAsset);
+      audioClips().forEach((clip) => requestAsset('clip:' + clip.id));
       openDraftModal({
         title: '音效与提示设置',
         initial: pickFields(state, keys),
@@ -1854,6 +2544,15 @@ export function buildInjectScript({
         render: (bd, d) => {
           const sel = (value, current) => value === current ? 'selected' : '';
           const checked = (value) => value ? 'checked' : '';
+          const soundOptions = (current, includeDefault = false) => {
+            const builtins = [['a', 'A (清脆提示)'], ['cost', '每轮消耗·默认'], ['exp', 'Minecraft·经验球']];
+            let html = includeDefault ? '' : builtins.map(([v, label]) => '<option value="' + v + '"' + sel(v, current) + '>' + label + '</option>').join('');
+            if (includeDefault) html += builtins.map(([v, label]) => '<option value="' + v + '"' + sel(v, current) + '>' + label + '</option>').join('');
+            html += audioClips().map((clip) => '<option value="clip:' + escHtml(clip.id) + '"' + sel('clip:' + clip.id, current) + '>片段：' + escHtml(clip.name) + '</option>').join('');
+            return html;
+          };
+          const packOptions = '<option value="duck"' + sel('duck', d.pressPack) + '>小黄鸭 (Ya1/Ya2)</option><option value="d1"' + sel('d1', d.pressPack) + '>音效1 (D1/D2)</option>' +
+            (state.customSoundGroups || []).map((g) => '<option value="' + escHtml(g.id) + '"' + sel(g.id, d.pressPack) + '>自定义组：' + escHtml(g.name) + '</option>').join('');
           bd.innerHTML = \`
             <div class="hj-card">
               <div class="hj-card-t">
@@ -1865,8 +2564,7 @@ export function buildInjectScript({
               <div class="hj-mrow">
                 <span class="hj-mlbl">音效组</span>
                 <select class="hj-sel" id="m-pack">
-                  <option value="duck" \${sel('duck', d.pressPack)}>小黄鸭 (Ya1/Ya2)</option>
-                  <option value="d1" \${sel('d1', d.pressPack)}>音效1 (D1/D2)</option>
+                  \${packOptions}
                 </select>
                 <button class="hj-mbtn" id="m-test-press">▶ 试听</button>
               </div>
@@ -1887,9 +2585,7 @@ export function buildInjectScript({
                 <span class="hj-mlbl">任务结束音</span>
                 <input class="hj-chk" id="m-done" type="checkbox" \${checked(d.doneSound)} />
                 <select class="hj-sel" id="m-done-k">
-                  <option value="cost" \${sel('cost', d.doneSoundKey)}>每轮消耗·默认</option>
-                  <option value="exp" \${sel('exp', d.doneSoundKey)}>Minecraft·经验球</option>
-                  <option value="a" \${sel('a', d.doneSoundKey)}>A (清脆提示)</option>
+                  \${soundOptions(d.doneSoundKey)}
                 </select>
                 <button class="hj-mbtn" id="m-test-done">▶</button>
               </div>
@@ -1915,9 +2611,7 @@ export function buildInjectScript({
                 <span class="hj-mlbl">等待音效</span>
                 <input class="hj-chk" id="m-wait" type="checkbox" \${checked(d.waitSound)} />
                 <select class="hj-sel" id="m-wait-k">
-                  <option value="a" \${sel('a', d.waitSoundKey)}>A (清脆提示)</option>
-                  <option value="cost" \${sel('cost', d.waitSoundKey)}>每轮消耗·默认</option>
-                  <option value="exp" \${sel('exp', d.waitSoundKey)}>Minecraft·经验球</option>
+                  \${soundOptions(d.waitSoundKey)}
                 </select>
                 <button class="hj-mbtn" id="m-test-wait">▶</button>
               </div>
@@ -1926,11 +2620,28 @@ export function buildInjectScript({
                 <input class="hj-range" id="m-wvol" type="range" min="0" max="100" step="5" value="\${d.waitVolume}" />
                 <span id="m-wvol-v" style="min-width:34px;text-align:right;">\${d.waitVolume}%</span>
               </div>
-              <div style="font-size:11px;color:#64748b;">提问提示基于已核实的 ask_question 事件；授权提示通道已预留，待采样到稳定信号后启用。</div>
+              <div class="hj-mrow">
+                <span class="hj-mlbl">授权等待音</span>
+                <input class="hj-chk" id="m-approval" type="checkbox" \${checked(d.approvalSound)} />
+                <select class="hj-sel" id="m-approval-k">\${soundOptions(d.approvalSoundKey)}</select>
+                <button class="hj-mbtn" id="m-test-approval">▶</button>
+              </div>
+              <div class="hj-mrow">
+                <span class="hj-mlbl">授权音量</span>
+                <input class="hj-range" id="m-avol" type="range" min="0" max="100" step="5" value="\${d.approvalVolume}" />
+                <span id="m-avol-v" style="min-width:34px;text-align:right;">\${d.approvalVolume}%</span>
+                <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;margin-left:6px;"><input class="hj-chk" id="m-wait-char" type="checkbox" \${checked(d.waitCharClose)} /> 点角色也收起等待气泡</label>
+              </div>
+              <div style="font-size:11px;color:#64748b;">提问提示基于已核实的 ask_question；授权提示需同时检测到工具调用静默与页面批准/拒绝控件，避免长命令误报。</div>
             </div>
           \`;
           bd.querySelector('#m-duck').onchange = (e) => { d.duckSound = e.target.checked; };
-          bd.querySelector('#m-pack').onchange = (e) => { d.pressPack = e.target.value; requestAsset('press:' + d.pressPack + ':0'); requestAsset('press:' + d.pressPack + ':1'); };
+          bd.querySelector('#m-pack').onchange = (e) => {
+            d.pressPack = e.target.value;
+            const resolved = resolvePressPack(d.pressPack);
+            if (resolved.press) requestAsset(resolved.press);
+            if (resolved.release) requestAsset(resolved.release);
+          };
           bd.querySelector('#m-vol').oninput = (e) => { d.volume = Number(e.target.value); bd.querySelector('#m-vol-v').textContent = d.volume + '%'; };
           bd.querySelector('#m-test-press').onclick = () => {
             curPressA = playPress(0, d.pressPack, d.volume);
@@ -1938,15 +2649,20 @@ export function buildInjectScript({
           };
           bd.querySelector('#m-tbub').onchange = (e) => { d.turnBubbleOn = e.target.checked; };
           bd.querySelector('#m-done').onchange = (e) => { d.doneSound = e.target.checked; };
-          bd.querySelector('#m-done-k').onchange = (e) => { d.doneSoundKey = e.target.value; requestAsset('done:' + d.doneSoundKey); };
+          bd.querySelector('#m-done-k').onchange = (e) => { d.doneSoundKey = e.target.value; requestAsset(soundKeyToAsset(d.doneSoundKey)); };
           bd.querySelector('#m-dvol').oninput = (e) => { d.doneVolume = Number(e.target.value); bd.querySelector('#m-dvol-v').textContent = d.doneVolume + '%'; };
           bd.querySelector('#m-test-done').onclick = () => playTaskEnd(d.doneSoundKey, d.doneVolume);
           bd.querySelector('#m-ttl').onchange = (e) => { d.turnAutoCloseSec = clampNumber(e.target.value, 0, 3600, 4.5); };
           bd.querySelector('#m-wait-bubble').onchange = (e) => { d.waitBubbleOn = e.target.checked; };
           bd.querySelector('#m-wait').onchange = (e) => { d.waitSound = e.target.checked; };
-          bd.querySelector('#m-wait-k').onchange = (e) => { d.waitSoundKey = e.target.value; requestAsset('done:' + d.waitSoundKey); };
+          bd.querySelector('#m-wait-k').onchange = (e) => { d.waitSoundKey = e.target.value; requestAsset(soundKeyToAsset(d.waitSoundKey)); };
           bd.querySelector('#m-wvol').oninput = (e) => { d.waitVolume = Number(e.target.value); bd.querySelector('#m-wvol-v').textContent = d.waitVolume + '%'; };
           bd.querySelector('#m-test-wait').onclick = () => playTaskEnd(d.waitSoundKey, d.waitVolume);
+          bd.querySelector('#m-approval').onchange = (e) => { d.approvalSound = e.target.checked; };
+          bd.querySelector('#m-approval-k').onchange = (e) => { d.approvalSoundKey = e.target.value; requestAsset(soundKeyToAsset(d.approvalSoundKey)); };
+          bd.querySelector('#m-avol').oninput = (e) => { d.approvalVolume = Number(e.target.value); bd.querySelector('#m-avol-v').textContent = d.approvalVolume + '%'; };
+          bd.querySelector('#m-test-approval').onclick = () => playTaskEnd(d.approvalSoundKey, d.approvalVolume);
+          bd.querySelector('#m-wait-char').onchange = (e) => { d.waitCharClose = e.target.checked; };
         },
         commit: (d) => {
           Object.assign(state, d);
@@ -1957,13 +2673,23 @@ export function buildInjectScript({
     }
 
     function openSnapModal() {
-      const keys = ['snapOn', 'flipOn', 'snapLeft', 'snapRight', 'snapBottom', 'snapTop', 'right', 'bottom'];
+      const keys = ['snapOn', 'flipOn', 'snapMode', 'snapLeft', 'snapRight', 'snapBottom', 'snapTop', 'snapLeftRatio', 'snapRightRatio', 'snapBottomRatio', 'snapTopRatio', 'right', 'bottom'];
       openDraftModal({
         title: '吸附与翻转自定义',
         initial: pickFields(state, keys),
         defaults: pickFields(defState, keys),
-        render: (bd, d) => {
+        render: (bd, d, redraw) => {
           const checked = (value) => value ? 'checked' : '';
+          const isRatio = d.snapMode === 'ratio';
+          const L = isRatio ? d.snapLeftRatio * 100 : Math.min(50, d.snapLeft / (window.innerWidth || 1) * 100);
+          const R = isRatio ? d.snapRightRatio * 100 : Math.min(50, d.snapRight / (window.innerWidth || 1) * 100);
+          const T = isRatio ? d.snapTopRatio * 100 : Math.min(50, d.snapTop / (window.innerHeight || 1) * 100);
+          const B = isRatio ? d.snapBottomRatio * 100 : Math.min(50, d.snapBottom / (window.innerHeight || 1) * 100);
+          const zoneFields = isRatio
+            ? '<div class="hj-mrow"><span class="hj-mlbl">左侧比例</span><input class="hj-num" id="ms-l" type="number" min="0" max="50" step="1" value="' + Math.round(d.snapLeftRatio * 100) + '" style="width:58px;"/>%<span class="hj-mlbl" style="margin-left:8px;">右侧</span><input class="hj-num" id="ms-r" type="number" min="0" max="50" step="1" value="' + Math.round(d.snapRightRatio * 100) + '" style="width:58px;"/>%</div>' +
+              '<div class="hj-mrow"><span class="hj-mlbl">底部比例</span><input class="hj-num" id="ms-b" type="number" min="0" max="50" step="1" value="' + Math.round(d.snapBottomRatio * 100) + '" style="width:58px;"/>%<span class="hj-mlbl" style="margin-left:8px;">顶部</span><input class="hj-num" id="ms-t" type="number" min="0" max="50" step="1" value="' + Math.round(d.snapTopRatio * 100) + '" style="width:58px;"/>%</div>'
+            : '<div class="hj-mrow"><span class="hj-mlbl">左侧吸附</span><input class="hj-num" id="ms-l" type="number" min="0" max="300" value="' + d.snapLeft + '" style="width:68px;"/>px<span class="hj-mlbl" style="margin-left:8px;">右侧</span><input class="hj-num" id="ms-r" type="number" min="0" max="300" value="' + d.snapRight + '" style="width:68px;"/>px</div>' +
+              '<div class="hj-mrow"><span class="hj-mlbl">底部吸附</span><input class="hj-num" id="ms-b" type="number" min="0" max="300" value="' + d.snapBottom + '" style="width:68px;"/>px<span class="hj-mlbl" style="margin-left:8px;">顶部</span><input class="hj-num" id="ms-t" type="number" min="0" max="300" value="' + d.snapTop + '" style="width:68px;"/>px</div>';
           bd.innerHTML = \`
             <div class="hj-card">
               <div class="hj-mrow">
@@ -1974,27 +2700,26 @@ export function buildInjectScript({
                   <input class="hj-chk" id="ms-flip" type="checkbox" \${checked(d.flipOn)} /> 贴左水平翻转
                 </label>
               </div>
-              <div style="font-size:11.5px;color:#64748b;">四边吸附范围（px，设为 0 表示关闭该方向吸附）</div>
               <div class="hj-mrow">
-                <span class="hj-mlbl">左侧吸附</span>
-                <input class="hj-num" id="ms-l" type="number" min="0" max="300" value="\${d.snapLeft}" style="width:68px;" /> px
-                <span class="hj-mlbl" style="margin-left:8px;">右侧吸附</span>
-                <input class="hj-num" id="ms-r" type="number" min="0" max="300" value="\${d.snapRight}" style="width:68px;" /> px
+                <span class="hj-mlbl">吸附模式</span>
+                <select class="hj-sel" id="ms-mode">
+                  <option value="px" \${d.snapMode === 'px' ? 'selected' : ''}>绝对像素</option>
+                  <option value="ratio" \${d.snapMode === 'ratio' ? 'selected' : ''}>屏幕比例</option>
+                </select>
               </div>
-              <div class="hj-mrow">
-                <span class="hj-mlbl">底部吸附</span>
-                <input class="hj-num" id="ms-b" type="number" min="0" max="300" value="\${d.snapBottom}" style="width:68px;" /> px
-                <span class="hj-mlbl" style="margin-left:8px;">顶部吸附</span>
-                <input class="hj-num" id="ms-t" type="number" min="0" max="300" value="\${d.snapTop}" style="width:68px;" /> px
-              </div>
+              <div style="font-size:11.5px;color:#64748b;">四边吸附范围，设为 0 表示关闭该方向吸附</div>
+              \${zoneFields}
+              <div class="hj-snap-preview"><div class="hj-snap-zone" style="left:0;top:0;bottom:0;width:\${L}%;"></div><div class="hj-snap-zone" style="right:0;top:0;bottom:0;width:\${R}%;"></div><div class="hj-snap-zone" style="left:0;right:0;top:0;height:\${T}%;"></div><div class="hj-snap-zone" style="left:0;right:0;bottom:0;height:\${B}%;"></div></div>
             </div>
           \`;
           bd.querySelector('#ms-snap').onchange = (e) => { d.snapOn = e.target.checked; };
           bd.querySelector('#ms-flip').onchange = (e) => { d.flipOn = e.target.checked; };
-          bd.querySelector('#ms-l').onchange = (e) => { d.snapLeft = clampNumber(e.target.value, 0, 300, 36); };
-          bd.querySelector('#ms-r').onchange = (e) => { d.snapRight = clampNumber(e.target.value, 0, 300, 36); };
-          bd.querySelector('#ms-b').onchange = (e) => { d.snapBottom = clampNumber(e.target.value, 0, 300, 160); };
-          bd.querySelector('#ms-t').onchange = (e) => { d.snapTop = clampNumber(e.target.value, 0, 300, 0); };
+          bd.querySelector('#ms-mode').onchange = (e) => { d.snapMode = e.target.value; redraw(); };
+          const readSnap = (value, fallback) => isRatio ? clampNumber(Number(value) / 100, 0, 0.5, fallback) : clampNumber(value, 0, 300, fallback === 1 ? 36 : fallback);
+          bd.querySelector('#ms-l').onchange = (e) => { if (isRatio) d.snapLeftRatio = readSnap(e.target.value, 0.12); else d.snapLeft = readSnap(e.target.value, 36); redraw(); };
+          bd.querySelector('#ms-r').onchange = (e) => { if (isRatio) d.snapRightRatio = readSnap(e.target.value, 0.12); else d.snapRight = readSnap(e.target.value, 36); redraw(); };
+          bd.querySelector('#ms-b').onchange = (e) => { if (isRatio) d.snapBottomRatio = readSnap(e.target.value, 0.18); else d.snapBottom = readSnap(e.target.value, 160); redraw(); };
+          bd.querySelector('#ms-t').onchange = (e) => { if (isRatio) d.snapTopRatio = readSnap(e.target.value, 0); else d.snapTop = readSnap(e.target.value, 0); redraw(); };
         },
         commit: (d) => {
           Object.assign(state, d);
@@ -2033,8 +2758,188 @@ export function buildInjectScript({
       return '输入 ' + formatTokens(r.tokens.input) + ' · 缓存 ' + formatTokens(r.tokens.cache) + ' · 输出 ' + formatTokens(r.tokens.output) + ' · 共 ' + formatTokens(r.tokens.total);
     }
 
+    function defaultBubbleSequence() {
+      return cloneJson(defState.bubbleSequence || [{ id: 'seq_quota', type: 'quota' }]);
+    }
+    function rgbOptions(current) {
+      return '<option value="">无</option>' + ['indigo','macaron','candy','rouge','bamboo','aurora','deepsea','sunset','forest','champagne','lavender','mint','lava','galaxy']
+        .map((x) => '<option value="' + x + '"' + (x === current ? ' selected' : '') + '>' + x + '</option>').join('');
+    }
+    function openBubbleEditor() {
+      openModal('气泡编辑器（点击序列 / 模块排版 / 图库）', (bd) => {
+        let editingIndex = -1;
+        let editingCard = null;
+        let dragged = null;
+        const renderRoot = () => {
+          if (!modalMask.classList.contains('open')) return;
+          const seq = bubbleSequence();
+          const images = resourcesIndex.filter((r) => r.kind === 'bubble');
+          const seqRows = seq.map((item, i) => {
+            const label = item.type === 'quota' ? '额度卡片（内置周/5h/今日视图）' : '自定义卡片：' + (item.name || '未命名');
+            return '<div class="hj-seq-item"><b style="width:22px;">' + (i + 1) + '</b><span style="flex:1;">' + escHtml(label) + '</span>' +
+              '<button class="hj-mbtn ghost" data-seq-up="' + i + '"' + (i === 0 ? ' disabled' : '') + '>↑</button>' +
+              '<button class="hj-mbtn ghost" data-seq-down="' + i + '"' + (i === seq.length - 1 ? ' disabled' : '') + '>↓</button>' +
+              (item.type === 'card' ? '<button class="hj-mbtn" data-seq-edit="' + i + '">编辑</button>' : '') +
+              (seq.length > 1 ? '<button class="hj-mbtn danger" data-seq-del="' + i + '">删</button>' : '') + '</div>';
+          }).join('');
+          const galleryRows = images.length ? '<div class="hj-gallery">' + images.map((img) => {
+            const uri = resourceUri(img);
+            return '<div class="hj-gallery-item"><img src="' + escHtml(uri || '') + '" alt=""/><span title="' + escHtml(img.name) + '">' + escHtml(img.name) + '</span><code style="font-size:9px;color:#64748b;max-width:64px;overflow:hidden;text-overflow:ellipsis;" title="' + escHtml(img.id) + '">' + escHtml(img.id) + '</code><button class="hj-mbtn danger" data-del-bubble-img="' + escHtml(img.id) + '" style="padding:2px 7px;">删</button></div>';
+          }).join('') + '</div>' : '<div style="font-size:11.5px;color:#94a3b8;text-align:center;padding:8px;">暂无气泡图片 / GIF</div>';
+          bd.innerHTML = '<div class="hj-card"><div class="hj-card-t"><span>点击序列</span><span><button class="hj-mbtn" id="be-add-card">+ 自定义卡片</button> <button class="hj-mbtn ghost" id="be-reset">恢复默认</button></span></div>' +
+            seqRows +
+            '<div style="font-size:11px;color:#64748b;">点角色/气泡按顺序推进；最后一项再点一次收起。设置里“点按角色推进队列”关闭时，点角色始终回到第 1 项。</div></div>' +
+            '<div class="hj-card"><div class="hj-card-t"><span>气泡图库（PNG / GIF / WebP）</span><button class="hj-mbtn" id="be-add-img">+ 上传图片</button></div>' + galleryRows +
+            '<div style="font-size:10.5px;color:#64748b;">图片模块和随机图片模块从图库取图，按权重随机且不连续重复。</div></div>';
+          bd.querySelector('#be-add-card').onclick = () => {
+            const nowSeq = bubbleSequence();
+            if (nowSeq.length >= 12) { alert('点击序列最多 12 项'); return; }
+            const card = { id: newId('card_'), type: 'card', name: '新卡片', rows: [{ items: [{ id: newId('m_'), type: 'text', text: '新模块', template: '', size: 16, bold: true, italic: false, underline: false, color: '#536ba9', rgb: '', bg: '', bgRgb: '', randomText: [], randomImage: [], imageId: '' }] }] };
+            state.bubbleSequence = nowSeq.concat([card]); save();
+            bubbleSeqIndex = -1;
+            editingIndex = state.bubbleSequence.length - 1;
+            editingCard = cloneJson(card);
+            renderEditor();
+          };
+          bd.querySelector('#be-reset').onclick = () => { state.bubbleSequence = defaultBubbleSequence(); save(); bubbleSeqIndex = -1; renderRoot(); };
+          bd.querySelector('#be-add-img').onclick = () => pickImageFile((name, uri) => {
+            addResource({ id: newId('bi_'), name, kind: 'bubble', uri });
+            setTimeout(() => { if (editingCard) renderEditor(); else renderRoot(); }, 150);
+          });
+          bd.querySelectorAll('[data-seq-up]').forEach((btn) => { btn.onclick = () => { const i = Number(btn.dataset.seqUp); if (i <= 0) return; const arr = bubbleSequence().slice(); [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]]; state.bubbleSequence = arr; save(); renderRoot(); }; });
+          bd.querySelectorAll('[data-seq-down]').forEach((btn) => { btn.onclick = () => { const arr = bubbleSequence().slice(); const i = Number(btn.dataset.seqDown); if (i >= arr.length - 1) return; [arr[i + 1], arr[i]] = [arr[i], arr[i + 1]]; state.bubbleSequence = arr; save(); renderRoot(); }; });
+          bd.querySelectorAll('[data-seq-del]').forEach((btn) => { btn.onclick = () => { const arr = bubbleSequence().slice(); arr.splice(Number(btn.dataset.seqDel), 1); state.bubbleSequence = arr.length ? arr : defaultBubbleSequence(); save(); bubbleSeqIndex = -1; renderRoot(); }; });
+          bd.querySelectorAll('[data-seq-edit]').forEach((btn) => { btn.onclick = () => { editingIndex = Number(btn.dataset.seqEdit); editingCard = cloneJson(bubbleSequence()[editingIndex]); renderEditor(); }; });
+          bd.querySelectorAll('[data-del-bubble-img]').forEach((btn) => { btn.onclick = () => { deleteResource(btn.dataset.delBubbleImg); setTimeout(renderRoot, 120); }; });
+        };
+        const parseWeighted = (text, key) => String(text || '').split(/\\r?\\n/).map((line) => {
+          const idx = line.indexOf('|');
+          if (idx < 0) return null;
+          const weight = Math.max(1, Number(line.slice(0, idx).trim()) || 1);
+          const value = line.slice(idx + 1).trim();
+          return value ? { weight, [key]: value } : null;
+        }).filter(Boolean).slice(0, 40);
+        const renderEditor = () => {
+          if (!modalMask.classList.contains('open')) return;
+          const images = resourcesIndex.filter((r) => r.kind === 'bubble');
+          const imageOpts = (current) => '<option value="">（请选择）</option>' + images.map((img) => '<option value="' + escHtml(img.id) + '"' + (img.id === current ? ' selected' : '') + '>' + escHtml(img.name) + '</option>').join('');
+          const galleryHint = images.length
+            ? '<div style="font-size:10.5px;color:#64748b;">可用图片ID：' + images.map((img) => escHtml(img.name) + ' = ' + escHtml(img.id)).join('；') + '</div>'
+            : '<div style="font-size:10.5px;color:#94a3b8;">请先在气泡图库上传图片</div>';
+          const modTypes = ['text','randomQuote','randomText','quota','fivehour','today','session','tokens','image','randomImage'];
+          const rowsHtml = editingCard.rows.map((row, ri) => {
+            const itemsHtml = row.items.map((mod, ii) => {
+              let extra = '';
+              if (mod.type === 'text') extra = '<input class="hj-textarea" data-field="text" placeholder="文字内容 / 支持 {quota} {fivehour} {today} {session}" style="min-height:0;padding:4px 6px;" value="' + escHtml(mod.text || '') + '"/>';
+              else if (mod.type === 'randomQuote') extra = '<div style="font-size:10.5px;color:#64748b;">从“哈基米语录设置”的语录库随机抽一条</div>';
+              else if (mod.type === 'randomText') extra = '<textarea class="hj-textarea" data-field="randomText" placeholder="每行：权重|文本" style="min-height:44px;">' + escHtml((mod.randomText || []).map((x) => x.weight + '|' + x.text).join('\\n')) + '</textarea>';
+              else if (mod.type === 'image') extra = '<select class="hj-sel" data-field="imageId">' + imageOpts(mod.imageId) + '</select>';
+              else if (mod.type === 'randomImage') extra = '<textarea class="hj-textarea" data-field="randomImage" placeholder="每行：权重|图库图片ID" style="min-height:44px;">' + escHtml((mod.randomImage || []).map((x) => x.weight + '|' + x.imageId).join('\\n')) + '</textarea>' + galleryHint;
+              else extra = '<div style="font-size:10.5px;color:#64748b;">动态值：' + escHtml(mod.type) + '</div>';
+              return '<div class="hj-edit-item" data-row="' + ri + '" data-item="' + ii + '">' +
+                '<div class="hj-edit-bar"><span class="hj-drag-handle" draggable="true" data-drag="item">⠿ 拖拽</span>' +
+                '<select class="hj-sel" data-field="type" style="max-width:110px;">' + modTypes.map((t) => '<option value="' + t + '"' + (t === mod.type ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>' +
+                '<input class="hj-num" data-field="size" type="number" min="8" max="40" value="' + mod.size + '" style="width:48px;" title="字号 px"/>' +
+                '<label><input class="hj-chk" data-field="bold" type="checkbox"' + (mod.bold ? ' checked' : '') + '/> B</label>' +
+                '<label><input class="hj-chk" data-field="italic" type="checkbox"' + (mod.italic ? ' checked' : '') + '/> I</label>' +
+                '<label><input class="hj-chk" data-field="underline" type="checkbox"' + (mod.underline ? ' checked' : '') + '/> U</label>' +
+                '<span style="flex:1;"></span><button class="hj-mbtn ghost" data-mod-up="' + ri + ':' + ii + '">↑</button><button class="hj-mbtn ghost" data-mod-down="' + ri + ':' + ii + '">↓</button><button class="hj-mbtn danger" data-mod-del="' + ri + ':' + ii + '">删</button></div>' +
+                extra +
+                '<div class="hj-edit-bar"><span style="font-size:10.5px;color:#64748b;">文字</span><select class="hj-sel" data-field="rgb" style="max-width:94px;">' + rgbOptions(mod.rgb) + '</select>' +
+                '<input class="hj-num" data-field="color" value="' + escHtml(mod.color || '') + '" style="width:74px;" title="纯色 #hex"/>' +
+                '<span style="font-size:10.5px;color:#64748b;">底色</span><select class="hj-sel" data-field="bgRgb" style="max-width:94px;">' + rgbOptions(mod.bgRgb) + '</select>' +
+                '<input class="hj-num" data-field="bg" value="' + escHtml(mod.bg || '') + '" style="width:74px;" title="底色 #hex"/></div></div>';
+            }).join('');
+            return '<div class="hj-edit-row" data-row="' + ri + '"><div class="hj-edit-bar"><span class="hj-drag-handle" draggable="true" data-drag="row">⠿ 拖拽整行</span><b>第 ' + (ri + 1) + ' 行</b>' +
+              '<button class="hj-mbtn ghost" data-row-up="' + ri + '">↑</button><button class="hj-mbtn ghost" data-row-down="' + ri + '">↓</button><span style="flex:1;"></span>' +
+              '<button class="hj-mbtn" data-row-add="' + ri + '">+ 模块</button><button class="hj-mbtn danger" data-row-del="' + ri + '">删行</button></div>' +
+              (itemsHtml || '<div style="font-size:10.5px;color:#94a3b8;text-align:center;">空行</div>') + '</div>';
+          }).join('');
+          bd.innerHTML = '<div class="hj-card"><div class="hj-card-t"><button class="hj-mbtn ghost" id="be-back">← 返回并保存</button><button class="hj-mbtn ghost" id="be-cancel-edit">返回不保存</button></div>' +
+            '<div class="hj-mrow"><span class="hj-mlbl">卡片名</span><input class="hj-textarea" id="be-card-name" style="min-height:0;padding:4px 7px;" value="' + escHtml(editingCard.name || '') + '"/></div>' +
+            '<div style="font-size:10.5px;color:#64748b;">拖拽 ⠿ 可重排整行/模块；每卡最多 6 行、每行 6 个模块。支持模板占位符 {quota} {fivehour} {today} {session} {tokens}。</div></div>' +
+            '<div id="be-edit-body" style="display:flex;flex-direction:column;gap:8px;">' + rowsHtml + '</div>' +
+            '<button class="hj-mbtn" id="be-add-row">+ 添加一行</button>';
+          bd.querySelector('#be-card-name').oninput = (e) => { editingCard.name = e.target.value; };
+          bd.querySelector('#be-back').onclick = () => { const arr = bubbleSequence().slice(); arr[editingIndex] = cloneJson(editingCard); state.bubbleSequence = arr; save(); editingCard = null; editingIndex = -1; bubbleSeqIndex = -1; renderRoot(); };
+          bd.querySelector('#be-cancel-edit').onclick = () => { editingCard = null; editingIndex = -1; renderRoot(); };
+          bd.querySelector('#be-add-row').onclick = () => { if (editingCard.rows.length >= 6) return; editingCard.rows.push({ items: [] }); renderEditor(); };
+          const body = bd.querySelector('#be-edit-body');
+          const findItem = (r, i) => editingCard.rows[r] && editingCard.rows[r].items[i];
+          bd.querySelectorAll('[data-row-up]').forEach((b) => { b.onclick = () => { const i = Number(b.dataset.rowUp); if (i <= 0) return; [editingCard.rows[i - 1], editingCard.rows[i]] = [editingCard.rows[i], editingCard.rows[i - 1]]; renderEditor(); }; });
+          bd.querySelectorAll('[data-row-down]').forEach((b) => { b.onclick = () => { const i = Number(b.dataset.rowDown); if (i >= editingCard.rows.length - 1) return; [editingCard.rows[i + 1], editingCard.rows[i]] = [editingCard.rows[i], editingCard.rows[i + 1]]; renderEditor(); }; });
+          bd.querySelectorAll('[data-row-add]').forEach((b) => { b.onclick = () => { const i = Number(b.dataset.rowAdd); if (editingCard.rows[i].items.length >= 6) return; editingCard.rows[i].items.push({ id: newId('m_'), type: 'text', text: '新模块', template: '', size: 14, bold: true, italic: false, underline: false, color: '#536ba9', rgb: '', bg: '', bgRgb: '', randomText: [], randomImage: [], imageId: '' }); renderEditor(); }; });
+          bd.querySelectorAll('[data-row-del]').forEach((b) => { b.onclick = () => { const i = Number(b.dataset.rowDel); editingCard.rows.splice(i, 1); renderEditor(); }; });
+          bd.querySelectorAll('[data-mod-up]').forEach((b) => { b.onclick = () => { const [r, i] = b.dataset.modUp.split(':').map(Number); if (i <= 0) return; const arr = editingCard.rows[r].items; [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]]; renderEditor(); }; });
+          bd.querySelectorAll('[data-mod-down]').forEach((b) => { b.onclick = () => { const [r, i] = b.dataset.modDown.split(':').map(Number); const arr = editingCard.rows[r].items; if (i >= arr.length - 1) return; [arr[i + 1], arr[i]] = [arr[i], arr[i + 1]]; renderEditor(); }; });
+          bd.querySelectorAll('[data-mod-del]').forEach((b) => { b.onclick = () => { const [r, i] = b.dataset.modDel.split(':').map(Number); editingCard.rows[r].items.splice(i, 1); renderEditor(); }; });
+          bd.querySelectorAll('.hj-edit-item').forEach((el) => {
+            const r = Number(el.dataset.row), i = Number(el.dataset.item);
+            const mod = findItem(r, i);
+            el.querySelectorAll('[data-field]').forEach((inp) => {
+              const field = inp.dataset.field;
+              const handler = () => {
+                if (field === 'type') { mod.type = inp.value; renderEditor(); return; }
+                if (field === 'randomText') { mod.randomText = parseWeighted(inp.value, 'text'); return; }
+                if (field === 'randomImage') { mod.randomImage = parseWeighted(inp.value, 'imageId'); return; }
+                if (field === 'size') mod.size = clampNumber(inp.value, 8, 40, 14);
+                else if (field === 'bold' || field === 'italic' || field === 'underline') mod[field] = inp.checked;
+                else if (field === 'imageId') mod.imageId = inp.value;
+                else mod[field] = inp.value;
+              };
+              inp.addEventListener(inp.tagName === 'SELECT' || inp.type === 'checkbox' ? 'change' : 'change', handler);
+              if (inp.tagName !== 'SELECT' && inp.type !== 'checkbox' && field !== 'type') inp.addEventListener('input', handler);
+            });
+          });
+          body.addEventListener('dragstart', (e) => {
+            const handle = e.target.closest('.hj-drag-handle');
+            if (!handle) return;
+            if (handle.dataset.drag === 'item') {
+              const itemEl = handle.closest('.hj-edit-item');
+              dragged = { kind: 'item', row: Number(itemEl.dataset.row), item: Number(itemEl.dataset.item) };
+              itemEl.classList.add('dragging');
+            } else {
+              const rowEl = handle.closest('.hj-edit-row');
+              dragged = { kind: 'row', row: Number(rowEl.dataset.row) };
+              rowEl.classList.add('dragging');
+            }
+            try { e.dataTransfer.setData('text/plain', dragged.kind); e.dataTransfer.effectAllowed = 'move'; } catch {}
+          });
+          body.addEventListener('dragover', (e) => { if (dragged) e.preventDefault(); });
+          body.addEventListener('drop', (e) => {
+            if (!dragged) return;
+            e.preventDefault();
+            const overItem = e.target.closest('.hj-edit-item');
+            const overRow = e.target.closest('.hj-edit-row');
+            if (dragged.kind === 'row') {
+              if (!overRow) return;
+              const to = Number(overRow.dataset.row);
+              const moved = editingCard.rows.splice(dragged.row, 1)[0];
+              editingCard.rows.splice(to, 0, moved);
+            } else {
+              if (!overRow) return;
+              const toRow = Number(overRow.dataset.row);
+              const toItem = overItem ? Number(overItem.dataset.item) : editingCard.rows[toRow].items.length;
+              const moved = editingCard.rows[dragged.row].items.splice(dragged.item, 1)[0];
+              let insertAt = toItem;
+              if (dragged.row === toRow && dragged.item < toItem) insertAt = Math.max(0, toItem - 1);
+              editingCard.rows[toRow].items.splice(Math.min(insertAt, editingCard.rows[toRow].items.length), 0, moved);
+            }
+            dragged = null;
+            renderEditor();
+          });
+          body.addEventListener('dragend', () => { dragged = null; bd.querySelectorAll('.dragging').forEach((el) => el.classList.remove('dragging')); });
+        };
+        openModalRefresh = () => { if (editingCard) renderEditor(); else renderRoot(); };
+        renderRoot();
+      });
+    }
+
     function openLedgerModal() {
-      const keys = ['alertOn', 'alertWeeklyLow', 'alertTodayHigh'];
+      const keys = ['alertOn', 'alertWeeklyLow', 'alertTodayHigh', 'costEstimateOn', 'priceInput', 'priceCache', 'priceOutput', 'priceCurrency'];
+      let filterRange = 'all';
+      let filterModel = 'all';
+      let filterText = '';
       openDraftModal({
         title: '哈基米记账 · 用量记录',
         initial: pickFields(state, keys),
@@ -2051,15 +2956,55 @@ export function buildInjectScript({
                 return '<div class="hj-bar-col"><div class="hj-bar-val">' + escHtml(val) + '</div><div class="hj-bar' + (has ? '' : ' missing') + '" style="height:' + h + 'px;"></div><div class="hj-bar-d">' + escHtml(item.label || '') + '</div></div>';
               }).join('')
             : '<div style="color:#94a3b8;margin:auto;">暂无 7 天采样数据</div>';
-          const recs = loadRecords();
-          const recsHtml = recs.length
-            ? recs.slice(0, 30).map((r) => {
+          const allRecs = loadRecords();
+          const now = Date.now();
+          const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+          const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0);
+          const cutoff = filterRange === 'today' ? dayStart.getTime() : filterRange === 'month' ? monthStart.getTime() : filterRange === '7d' ? now - 7 * 86400000 : filterRange === '30d' ? now - 30 * 86400000 : 0;
+          const modelNames = Array.from(new Set(allRecs.map((r) => r.model).filter(Boolean))).sort();
+          const filtered = allRecs.filter((r) => {
+            if (r.ts < cutoff) return false;
+            if (filterModel !== 'all' && r.model !== filterModel) return false;
+            if (filterText) {
+              const hay = [r.model, r.sessionId, r.spent5h, r.remWeekly, r.rem5h, JSON.stringify(r.tokens || {})].join(' ').toLowerCase();
+              if (!hay.includes(filterText.toLowerCase())) return false;
+            }
+            return true;
+          });
+          let filteredCost = 0;
+          for (const r of filtered) filteredCost += estimateCost(r, d) || 0;
+          const modelAgg = {};
+          for (const r of filtered) {
+            const mix = r.modelUsage && Object.keys(r.modelUsage).length
+              ? Object.fromEntries(Object.entries(r.modelUsage).map(([m, v]) => [m, { tokens: v.tokens || {}, steps: v.steps || 0 }]))
+              : (r.model && r.tokens ? { [r.model]: { tokens: r.tokens, steps: r.tokenSteps || 0 } } : {});
+            for (const [model, usage] of Object.entries(mix)) {
+              const agg = modelAgg[model] || (modelAgg[model] = { tokens: { input: 0, cache: 0, output: 0, total: 0 }, steps: 0, rounds: 0 });
+              for (const key of ['input', 'cache', 'output', 'total']) agg.tokens[key] += Number(usage.tokens?.[key]) || 0;
+              agg.steps += Number(usage.steps) || 0;
+              agg.rounds += 1;
+            }
+          }
+          const modelTotal = Object.values(modelAgg).reduce((sum, agg) => sum + agg.tokens.total, 0);
+          const modelAggHtml = Object.entries(modelAgg)
+            .sort((a, b) => b[1].tokens.total - a[1].tokens.total)
+            .map(([model, agg]) => {
+              const share = modelTotal > 0 ? (agg.tokens.total / modelTotal * 100).toFixed(1) + '%' : '0%';
+              const cost = d.costEstimateOn
+                ? (agg.tokens.input / 1e6 * (Number(d.priceInput) || 0) + agg.tokens.cache / 1e6 * (Number(d.priceCache) || 0) + agg.tokens.output / 1e6 * (Number(d.priceOutput) || 0))
+                : null;
+              return '<div class="hj-mrow" style="align-items:flex-start;"><span class="hj-mlbl" style="width:130px;overflow:hidden;text-overflow:ellipsis;" title="' + escHtml(model) + '">' + escHtml(model) + '</span><span style="flex:1;font-size:11.5px;color:#475569;line-height:1.55;">' + share + ' · ' + escHtml(formatTokens(agg.tokens.total)) + ' tokens（输入 ' + escHtml(formatTokens(agg.tokens.input)) + ' / 缓存 ' + escHtml(formatTokens(agg.tokens.cache)) + ' / 输出 ' + escHtml(formatTokens(agg.tokens.output)) + '）· ' + agg.rounds + ' 轮' + (cost != null ? ' · 估算 ' + escHtml(formatMoney(cost, d)) : '') + '</span></div>';
+            }).join('') || '<div style="font-size:11.5px;color:#94a3b8;text-align:center;padding:6px;">当前筛选范围暂无 token 数据</div>';
+          const recsHtml = filtered.length
+            ? filtered.slice(0, 60).map((r) => {
                 const t = new Date(r.ts);
                 const ts = String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0') + ' ' + String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
                 const tokenLine = recordTokenLine(r);
-                return '<div class="hj-rec-item"><div class="hj-rec-main"><span style="color:#64748b;">' + escHtml(ts) + '</span><b>5h ' + escHtml(recordSpentLabel(r)) + '</b><span style="color:#223670;">周剩 ' + escHtml(r.remWeekly) + '</span></div><div class="hj-rec-sub">' + (r.model ? escHtml(r.model) + ' · ' : '') + escHtml(tokenLine) + '</div></div>';
+                const modelMix = r.modelUsage ? Object.entries(r.modelUsage).map(([m, v]) => m + ' ' + formatTokens(v.tokens?.total || 0)).join(' / ') : '';
+                const cost = estimateCost(r, d);
+                return '<div class="hj-rec-item"><div class="hj-rec-main"><span style="color:#64748b;">' + escHtml(ts) + '</span><b>5h ' + escHtml(recordSpentLabel(r)) + '</b><span style="color:#223670;">周剩 ' + escHtml(r.remWeekly) + '</span></div><div class="hj-rec-sub">' + (r.model ? escHtml(r.model) + ' · ' : '') + escHtml(tokenLine) + (cost != null ? ' · 估算 ' + escHtml(formatMoney(cost, d)) : '') + (modelMix ? '<br/>模型：' + escHtml(modelMix) : '') + '</div></div>';
               }).join('')
-            : '<div style="color:#94a3b8;text-align:center;padding:12px 0;">暂无本轮记录（对话完成后自动记账）</div>';
+              : '<div style="color:#94a3b8;text-align:center;padding:12px 0;">暂无本轮记录（对话完成后自动记账）</div>';
           const warnings = Array.isArray(q.warnings) && q.warnings.length
             ? '<div class="hj-warn">' + q.warnings.map(escHtml).join('<br>') + '</div>' : '';
           bd.innerHTML = \`
@@ -2069,18 +3014,29 @@ export function buildInjectScript({
               <div class="hj-stat-box"><div class="hj-stat-k">5h 剩余</div><div class="hj-stat-v">\${escHtml(q.fiveHourPct || '--%')}</div></div>
             </div>
             <div class="hj-card">
-              <div class="hj-card-t"><span>额度来源与新鲜度</span><span style="font-weight:500;color:#64748b;">\${escHtml(q.accountLabel || q.account || '未选择账号')}</span></div>
+              <div class="hj-card-t"><span>额度来源与新鲜度</span><span style="font-weight:500;color:#64748b;">\${escHtml(maskAccount(q.accountLabel || q.account || '未选择账号'))}</span></div>
               <div style="font-size:11.5px;color:#475569;line-height:1.65;">
-                账号：\${escHtml(q.accountLabel || q.account || '--')}<br/>
-                模型：\${escHtml(q.modelLabel || q.model || '自动')} · 5h：\${escHtml(sourceLabel(q.fiveHourSource))}<br/>
+                账号：\${escHtml(maskAccount(q.accountLabel || q.account || '--'))}<br/>
+                模型：\${escHtml(q.modelLabel || q.model || '自动')} · 5h：\${escHtml(sourceLabel(q.fiveHourSource))} · 3P 周：\${escHtml(q.thirdParty?.remainingPct || '--%')}<br/>
                 周样本：\${escHtml(formatAge(q.freshness ? q.freshness.weeklyAgeMs : null))} · 5h 样本：\${escHtml(formatAge(q.freshness ? q.freshness.fiveHourAgeMs : null))}
               </div>
               \${warnings}
             </div>
             <div class="hj-card">
+              <div class="hj-card-t"><span>按模型 token 聚合（当前筛选）</span><span style="font-weight:500;color:#64748b;">共 \${escHtml(formatTokens(modelTotal))} tokens</span></div>
+              \${modelAggHtml}
+              <div style="font-size:10.5px;color:#64748b;">按每轮实际归属模型汇总输入/缓存/输出；旧记录没有 modelUsage 时回退到该轮最后使用的模型。</div>
+            </div>
+            <div class="hj-card">
               <div class="hj-card-t">近 7 天周额度观测消耗 (%)</div>
               <div class="hj-chart">\${barsHtml}</div>
               <div style="font-size:10.5px;color:#94a3b8;">“—” 表示该自然日没有采样；观测值不等于精确账单金额。</div>
+            </div>
+            <div class="hj-card">
+              <div class="hj-card-t"><span>费用估算（可选）</span><label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input class="hj-chk" id="ml-cost-on" type="checkbox" \${d.costEstimateOn ? 'checked' : ''}/> 启用</label></div>
+              <div class="hj-mrow"><span class="hj-mlbl">输入/百万</span><input class="hj-num" id="ml-pi" type="number" min="0" step="0.01" value="\${d.priceInput}" style="width:74px;"/><span class="hj-mlbl">缓存/百万</span><input class="hj-num" id="ml-pc" type="number" min="0" step="0.01" value="\${d.priceCache}" style="width:74px;"/></div>
+              <div class="hj-mrow"><span class="hj-mlbl">输出/百万</span><input class="hj-num" id="ml-po" type="number" min="0" step="0.01" value="\${d.priceOutput}" style="width:74px;"/><span class="hj-mlbl">币种</span><input class="hj-num" id="ml-cur" value="\${escHtml(d.priceCurrency || 'CNY')}" style="width:64px;"/></div>
+              <div style="font-size:10.5px;color:#64748b;">价格由你填写，插件不内置猜测价；仅按本轮 input/cache/output token 估算。当前筛选合计：\${d.costEstimateOn ? escHtml(formatMoney(filteredCost, d)) : '未启用'}</div>
             </div>
             <div class="hj-card">
               <div class="hj-card-t">
@@ -2098,15 +3054,27 @@ export function buildInjectScript({
             </div>
             <div class="hj-card">
               <div class="hj-card-t">
-                <span>每轮消耗明细（近 30 条）</span>
+                <span>每轮消耗明细（显示 \${filtered.length} / 活动账本 \${allRecs.length} 条，保留 90 天）</span>
                 <button class="hj-mbtn ghost" id="ml-clr" style="padding:2px 8px;font-size:11px;">清空</button>
               </div>
+              <div class="hj-mrow">
+                <select class="hj-sel" id="ml-range"><option value="all"\${filterRange==='all'?' selected':''}>累计</option><option value="today"\${filterRange==='today'?' selected':''}>今天</option><option value="month"\${filterRange==='month'?' selected':''}>本月</option><option value="7d"\${filterRange==='7d'?' selected':''}>近7天</option><option value="30d"\${filterRange==='30d'?' selected':''}>近30天</option></select>
+                <select class="hj-sel" id="ml-model"><option value="all">全部模型</option>\${modelNames.map((m) => '<option value="' + escHtml(m) + '"' + (m===filterModel?' selected':'') + '>' + escHtml(m) + '</option>').join('')}</select>
+                <input class="hj-textarea" id="ml-search" placeholder="搜索会话/模型/文本" value="\${escHtml(filterText)}" style="min-height:0;padding:4px 7px;"/>
+              </div>
               <div class="hj-rec-list" id="ml-list">\${recsHtml}</div>
+              <div style="font-size:10.5px;color:#94a3b8;">超出 2000 条或 90 天的记录写入 records-archive.jsonl 归档；支持按时间/模型/文本筛选。</div>
             </div>
           \`;
           bd.querySelector('#ml-al').onchange = (e) => { d.alertOn = e.target.checked; };
           bd.querySelector('#ml-w').onchange = (e) => { d.alertWeeklyLow = clampNumber(e.target.value, 0, 100, 20); };
           bd.querySelector('#ml-d').onchange = (e) => { d.alertTodayHigh = clampNumber(e.target.value, 0, 100, 30); };
+          bd.querySelector('#ml-cost-on').onchange = (e) => { d.costEstimateOn = e.target.checked; redraw(); };
+          const bindPrice = (id, key, isText) => { bd.querySelector(id).onchange = (e) => { d[key] = isText ? (e.target.value || 'CNY') : Math.max(0, Number(e.target.value) || 0); redraw(); }; };
+          bindPrice('#ml-pi', 'priceInput', false); bindPrice('#ml-pc', 'priceCache', false); bindPrice('#ml-po', 'priceOutput', false); bindPrice('#ml-cur', 'priceCurrency', true);
+          bd.querySelector('#ml-range').onchange = (e) => { filterRange = e.target.value; redraw(); };
+          bd.querySelector('#ml-model').onchange = (e) => { filterModel = e.target.value; redraw(); };
+          bd.querySelector('#ml-search').onchange = (e) => { filterText = e.target.value.trim(); redraw(); };
           bd.querySelector('#ml-clr').onclick = () => {
             clearRecords();
             alertedWeekly = false;
@@ -2124,7 +3092,7 @@ export function buildInjectScript({
     }
 
     function openDiagnosticsModal() {
-      const keys = ['sessionScope', 'quotaAccount', 'quotaModel'];
+      const keys = ['sessionScope', 'quotaAccount', 'quotaModel', 'subagentNotify'];
       openDraftModal({
         title: '额度来源、提示范围与诊断',
         initial: pickFields(state, keys),
@@ -2140,10 +3108,8 @@ export function buildInjectScript({
             models.push({ id: d.quotaModel, label: d.quotaModel });
           }
           const opt = (value, label, current) => '<option value="' + escHtml(value) + '"' + (value === current ? ' selected' : '') + '>' + escHtml(label) + '</option>';
-          const accountOptions = opt('auto', '自动（最新活跃账号）', d.quotaAccount) + accounts.map((a) => opt(a.id, a.label || a.id || '默认账号', d.quotaAccount)).join('');
+          const accountOptions = opt('auto', '自动（最新活跃账号）', d.quotaAccount) + accounts.map((a) => opt(a.id, maskAccount(a.label || a.id || '默认账号'), d.quotaAccount)).join('');
           const modelOptions = opt('auto', '自动（优先 Gemini）', d.quotaModel) + models.map((m) => opt(m.id, m.label || m.id || '模型', d.quotaModel)).join('');
-          const warnHtml = Array.isArray(q.warnings) && q.warnings.length
-            ? '<div class="hj-warn">' + q.warnings.map(escHtml).join('<br>') + '</div>' : '';
           bd.innerHTML = \`
             <div class="hj-card">
               <div class="hj-card-t">额度数据源</div>
@@ -2153,26 +3119,41 @@ export function buildInjectScript({
                 <option value="current" \${d.sessionScope === 'current' ? 'selected' : ''}>仅当前会话</option>
                 <option value="all" \${d.sessionScope === 'all' ? 'selected' : ''}>全部主会话</option>
               </select></div>
-              <div style="font-size:11.5px;color:#475569;line-height:1.65;">
-                周样本：\${escHtml(formatAge(q.freshness ? q.freshness.weeklyAgeMs : null))} · 5h：\${escHtml(sourceLabel(q.fiveHourSource))} / \${escHtml(formatAge(q.freshness ? q.freshness.fiveHourAgeMs : null))}<br/>
-                当前会话：\${escHtml(shortSession(activeSessionId))} · 已记录会话数：\${meters.size}
-              </div>
-              \${warnHtml}
+              <div class="hj-mrow"><input class="hj-chk" id="md-subagent" type="checkbox" \${d.subagentNotify ? 'checked' : ''}/><span style="font-size:11.5px;color:#475569;flex:1;">子代理完成也提示（实验性：跟踪没有 USER_INPUT 的会话，完成后计入账本并提示一次）</span></div>
+              <div id="diag-live">\${diagnosticsLiveHtml(q)}</div>
+              <div class="hj-mrow"><button class="hj-mbtn" id="md-refresh">↻ 手动刷新额度</button><span style="font-size:11px;color:#64748b;" id="md-refresh-state">点击角色也会刷新</span></div>
             </div>
             <div class="hj-card">
               <div class="hj-card-t">运行与存储诊断</div>
-              <div style="font-size:11.5px;color:#475569;line-height:1.7;">
-                版本：v\${escHtml(APP.version)} · 协议：\${escHtml(APP.protocol)}<br/>
-                存储：sidecar 单写者增量文件 · rev \${escHtml(hostDiag.rev == null ? storeRev : hostDiag.rev)}<br/>
-                记录：\${escHtml(hostDiag.recordCount == null ? recordsState.length : hostDiag.recordCount)} 条 · 角色资源：\${escHtml(hostDiag.resourceCount == null ? resourcesIndex.length : hostDiag.resourceCount)} 个<br/>
-                自维护观测：\${escHtml(hostDiag.observationCount == null ? '—' : hostDiag.observationCount)} 条<br/>
-                待确认写队列：\${outbox.length} 项 · 最后错误：\${escHtml(lastHostError || '无')}
-              </div>
+              <div id="diag-store" style="font-size:11.5px;color:#475569;line-height:1.7;"></div>
             </div>
           \`;
           bd.querySelector('#md-account').onchange = (e) => { d.quotaAccount = e.target.value; };
           bd.querySelector('#md-model').onchange = (e) => { d.quotaModel = e.target.value; };
           bd.querySelector('#md-scope').onchange = (e) => { d.sessionScope = e.target.value; };
+          bd.querySelector('#md-subagent').onchange = (e) => { d.subagentNotify = e.target.checked; };
+          bd.querySelector('#md-refresh').onclick = () => {
+            requestQuotaRefresh();
+            const st = bd.querySelector('#md-refresh-state');
+            if (st) st.textContent = '正在刷新…';
+          };
+          const paintDiag = () => {
+            const live = document.getElementById('diag-live');
+            if (live) live.innerHTML = diagnosticsLiveHtml(currentHostQuota || {});
+            const storeEl = document.getElementById('diag-store');
+            if (storeEl) {
+              storeEl.innerHTML = '版本：v' + escHtml(APP.version) + ' · 协议：' + escHtml(APP.protocol) + '<br/>' +
+                '存储：sidecar 单写者增量文件 · rev ' + escHtml(hostDiag.rev == null ? storeRev : hostDiag.rev) + '<br/>' +
+                '记录：' + escHtml(hostDiag.recordCount == null ? recordsState.length : hostDiag.recordCount) + ' 条（活动保留 2000/90 天，超出归档） · 资源：' + escHtml(hostDiag.resourceCount == null ? resourcesIndex.length : hostDiag.resourceCount) + ' 个<br/>' +
+                '自维护观测：' + escHtml(hostDiag.observationCount == null ? '—' : hostDiag.observationCount) + ' 条<br/>' +
+                '当前会话：' + escHtml(shortSession(activeSessionId)) + ' · 会话跟踪：' + meters.size + '<br/>' +
+                '待确认写队列：' + outbox.length + ' 项 · 最后错误：' + escHtml(lastHostError || '无');
+            }
+            const refreshState = document.getElementById('md-refresh-state');
+            if (refreshState) refreshState.textContent = quotaRefreshOpId ? '正在刷新…' : '点击角色也会刷新';
+          };
+          paintDiag();
+          diagnosticsLiveRefresh = paintDiag;
         },
         commit: (d) => {
           Object.assign(state, d);
@@ -2249,6 +3230,7 @@ export function buildInjectScript({
       burgerBtn.setAttribute('aria-expanded', opening ? 'true' : 'false');
       if (opening) {
         pinnedOpen = false;
+        bubbleSeqIndex = -1;
         clearTimeout(autoHideTimer);
         thought.classList.remove('open');
       }
@@ -2275,6 +3257,8 @@ export function buildInjectScript({
     sSizeN.addEventListener('change', () => { state.width = Math.max(120, Math.min(260, Number(sSizeN.value) || 196)); applyPos(); save(); });
     root.querySelector('#hj-s-sound-panel').addEventListener('click', openSoundModal);
     root.querySelector('#hj-s-bubble-panel').addEventListener('click', openBubbleModal);
+    root.querySelector('#hj-s-bubble-editor').addEventListener('click', openBubbleEditor);
+    root.querySelector('#hj-s-audio-panel').addEventListener('click', openAudioManager);
     root.querySelector('#hj-s-snap-panel').addEventListener('click', openSnapModal);
     root.querySelector('#hj-s-res-panel').addEventListener('click', openResModal);
     root.querySelector('#hj-s-ledger').addEventListener('click', openLedgerModal);
@@ -2314,6 +3298,7 @@ export function buildInjectScript({
         menuEl.classList.remove('open');
         if (pinnedOpen) {
           pinnedOpen = false;
+          bubbleSeqIndex = -1;
           thought.classList.remove('open');
         }
       }
@@ -2343,6 +3328,7 @@ export function buildInjectScript({
       if (Array.isArray(payload.waits)) handleWaits(payload.waits);
       preloadSelectedAssets();
       readTelemetry();
+      if (diagnosticsLiveRefresh) diagnosticsLiveRefresh();
     }
     const updateWidget = (hostPayload) => {
       window.__hajimi_last_signal_error__ = null;
@@ -2372,6 +3358,15 @@ export function buildInjectScript({
         }
         if (reply.store) applyStoreBundle(reply.store);
         if (reply.assets || reply.missingAssets) applyAssets(reply.assets, reply.missingAssets);
+        const refreshResult = quotaRefreshOpId ? results.find((r) => r && r.id === quotaRefreshOpId) : null;
+        if (reply.quota) {
+          currentHostQuota = reply.quota;
+          window.__hajimi_quota__ = reply.quota;
+          if (quotaRefreshOpId) finishQuotaRefresh(true);
+        } else if (refreshResult && quotaRefreshOpId) {
+          finishQuotaRefresh(false);
+        }
+        if (diagnosticsLiveRefresh) diagnosticsLiveRefresh();
         return true;
       } catch (error) {
         lastHostError = String(error?.message || error);

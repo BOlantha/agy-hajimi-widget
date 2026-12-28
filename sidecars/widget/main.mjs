@@ -20,6 +20,7 @@ const rootDir = path.resolve(__dirname, '../..');
 const assetsDir = path.resolve(__dirname, '../../assets');
 const onceMode = process.argv.includes('--once');
 const TICK_MS = 800;
+const OBSERVATION_HEARTBEAT_MS = 10 * 60 * 1000;
 const CDP_TIMEOUT_MS = 8000;
 
 const BUILTIN_ASSETS = {
@@ -306,7 +307,7 @@ function readRequestedAssets(keys, store) {
   for (const key of keys) {
     if (typeof key !== 'string' || !key) continue;
     let uri = null;
-    if (key.startsWith('role:') || key.startsWith('gif:')) {
+    if (key.startsWith('role:') || key.startsWith('gif:') || key.startsWith('clip:') || key.startsWith('bubble:')) {
       uri = store.readResourceDataUri(key.slice(key.indexOf(':') + 1));
     } else {
       uri = getBuiltinAsset(key);
@@ -317,7 +318,7 @@ function readRequestedAssets(keys, store) {
   return { assets, missing };
 }
 
-function maybeRecordObservation(rt, quota, nowMs) {
+export function maybeRecordObservation(rt, quota, nowMs) {
   const obs = observationFromQuota(quota, nowMs);
   if (!obs) return false;
   const prev = rt.lastObservation;
@@ -325,11 +326,12 @@ function maybeRecordObservation(rt, quota, nowMs) {
     !prev ||
     Math.abs((obs.weeklyFraction ?? -1) - (prev.weeklyFraction ?? -1)) >= 0.0005 ||
     Math.abs((obs.fiveHourFraction ?? -1) - (prev.fiveHourFraction ?? -1)) >= 0.0005 ||
+    Math.abs((obs.thirdPartyFraction ?? -1) - (prev.thirdPartyFraction ?? -1)) >= 0.0005 ||
     obs.account !== prev.account ||
     obs.model !== prev.model ||
     obs.fiveHourResetMs !== prev.fiveHourResetMs;
   const elapsed = nowMs - (rt.lastObservationAt || 0);
-  if (!prev || elapsed >= 60_000 || (changed && elapsed >= 10_000)) {
+  if (!prev || elapsed >= OBSERVATION_HEARTBEAT_MS || (changed && elapsed >= 10_000)) {
     rt.store.appendObservation(obs);
     rt.lastObservation = obs;
     rt.lastObservationAt = nowMs;
@@ -382,6 +384,18 @@ export async function syncOnce(options = {}) {
   const targets = await res.json();
   const eligible = selectInjectedTargets(targets, allowedOrigins);
   let injected = 0;
+  const doneSessionId = events.done?.sessionId || '';
+  const scope = store.settings.sessionScope === 'all' ? 'all' : 'current';
+  let notifyTargetId = '';
+  if (events.done && eligible.length) {
+    if (events.done.subagent === true) {
+      if (store.settings.subagentNotify === true) notifyTargetId = eligible[0].id;
+    } else {
+      const matching = eligible.find((t) => sessionIdFromUrl(t.url) === doneSessionId);
+      if (scope === 'all') notifyTargetId = (matching || eligible[0]).id;
+      else if (matching) notifyTargetId = matching.id;
+    }
+  }
 
   for (const target of eligible) {
     let ts = states.get(target.id);
@@ -397,10 +411,13 @@ export async function syncOnce(options = {}) {
       resourceCount: storeDiag.resourceCount,
       observationCount: storeDiag.observationCount,
     };
+    const targetEvents = events.done
+      ? { started: events.started, done: { ...events.done, notify: target.id === notifyTargetId } }
+      : events;
     const hostPayload = {
       quota,
       activeSessionId,
-      events,
+      events: targetEvents,
       waits,
       store: ts.sentStoreRev !== store.rev ? store.getStateBundle() : null,
       diag,
@@ -412,6 +429,7 @@ export async function syncOnce(options = {}) {
       `catch (e) { return { alive: false, error: String(e) }; } })()`;
 
     let alive = false;
+    let refreshedQuota = null;
     try {
       const updateResult = await evalOnTarget(
         target.webSocketDebuggerUrl,
@@ -436,6 +454,27 @@ export async function syncOnce(options = {}) {
               }
               continue;
             }
+            if (op.type === 'quota.refresh') {
+              try {
+                refreshedQuota = typeof options.refreshQuota === 'function'
+                  ? await options.refreshQuota()
+                  : await getQuotaInfo({
+                      nowMs: Date.now(),
+                      observations: store.observations,
+                      preferredAccount: store.settings.quotaAccount,
+                      preferredModel: store.settings.quotaModel,
+                    });
+                if (runtime && runtime.store === store) {
+                  runtime.quotaCache = refreshedQuota;
+                  runtime.quotaAt = Date.now();
+                  maybeRecordObservation(runtime, refreshedQuota, runtime.quotaAt);
+                }
+                results.push({ id: op.id, ok: true });
+              } catch (error) {
+                results.push({ id: op.id, ok: false, error: String(error?.message || error) });
+              }
+              continue;
+            }
             if (ts.processed.has(op.id)) {
               results.push(ts.processed.get(op.id));
               continue;
@@ -455,6 +494,7 @@ export async function syncOnce(options = {}) {
               store: store.getStateBundle(),
               assets: assetReply.assets,
               missingAssets: assetReply.missing,
+              quota: refreshedQuota || undefined,
             };
             try {
               await evalOnTarget(
@@ -499,6 +539,7 @@ export async function syncOnce(options = {}) {
 export async function pollOnce(options = {}) {
   const rt = getRuntime();
   const nowMs = Number.isFinite(options.nowMs) ? options.nowMs : Date.now();
+  rt.tracker.includeSubagents = rt.store.settings.subagentNotify === true;
   const tick = rt.tracker.poll(nowMs);
   const started = Array.isArray(tick?.started) ? tick.started : [];
   const done = tick?.done || null;
