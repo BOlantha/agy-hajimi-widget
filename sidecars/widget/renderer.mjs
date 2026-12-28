@@ -172,7 +172,7 @@ export function buildInjectScript({
       #\${ROOT_ID} .hj-title {
         font-size: calc(var(--hj-u) * 62);
         font-weight: 700;
-        color: #536ba9;
+        color: var(--hj-frame-text, #536ba9);
         letter-spacing: 0.3px;
         line-height: 1.15;
       }
@@ -455,7 +455,7 @@ export function buildInjectScript({
       #\${ROOT_ID} .hj-bubble-quote {
         font-size: calc(var(--hj-u) * 50);
         font-weight: 800;
-        color: #223670;
+        color: var(--hj-frame-text, #223670);
         line-height: 1.5;
         max-width: 192px;
         word-break: break-word;
@@ -488,7 +488,7 @@ export function buildInjectScript({
       #\${ROOT_ID} .hj-tpl-item:hover .hj-quick-edit,
       #\${ROOT_ID} .hj-quick-edit:focus { opacity: 1; }
       @media (hover: none) { #\${ROOT_ID} .hj-quick-edit { opacity: .7; } }
-      #\${ROOT_ID} .hj-tpl-text { display: inline-block; white-space: normal; word-break: normal; overflow-wrap: break-word; }
+      #\${ROOT_ID} .hj-tpl-text { display: inline-block; white-space: normal; word-break: normal; overflow-wrap: break-word; color: var(--hj-frame-text, #536ba9); }
       #\${ROOT_ID} .hj-tpl-img { display: block; max-width: 150px; max-height: 80px; border-radius: 8px; object-fit: contain; }
       /* 安全区文字层（对齐原版 .dshwv-textsafe）：只在非经典框或改过经典框安全区时启用；
          宽度由 --hj-safe-w 决定，高度 auto（以安全区中心上下对称生长），可换行、不拆数字。 */
@@ -814,7 +814,7 @@ export function buildInjectScript({
       .hj-wait-tag { font-size: 22px; line-height: 1; }
       .hj-wait-title { font-size: 17px; font-weight: 800; color: #b45309; }
       .hj-wait-text {
-        font-size: 13px; line-height: 1.45; color: #223670;
+        font-size: 13px; line-height: 1.45; color: var(--hj-frame-text, #223670);
         font-weight: 700; max-width: 196px; word-break: break-word;
       }
       .hj-modal-ft {
@@ -839,6 +839,31 @@ export function buildInjectScript({
         outline-offset: 2px;
       }
       .hj-bar.missing { opacity: 0.25; }
+      /* 气泡模式不可用时的居中兜底卡片（对齐原版提醒兜底） */
+      #\${ROOT_ID} .hj-notice-mask {
+        position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+        z-index: 2147483600; pointer-events: none;
+      }
+      #\${ROOT_ID} .hj-notice-mask.open { display: flex; }
+      #\${ROOT_ID} .hj-notice-card {
+        position: relative; width: min(340px, calc(100vw - 32px)); max-height: min(70vh, 520px);
+        overflow: auto; background: #ffffff; color: #223670;
+        border: 1px solid rgba(32, 49, 112, 0.16); border-radius: 16px;
+        box-shadow: 0 18px 48px rgba(15, 23, 42, 0.28); padding: 18px 18px 14px;
+        pointer-events: auto; user-select: text; animation: hj-notice-in 0.18s ease;
+      }
+      @keyframes hj-notice-in { from { opacity: 0; transform: translateY(6px) scale(0.97); } to { opacity: 1; transform: none; } }
+      #\${ROOT_ID} .hj-notice-close {
+        position: absolute; top: 6px; right: 8px; width: 24px; height: 24px; padding: 0;
+        border: none; border-radius: 50%; background: #eef2f7; color: #475569;
+        font-size: 16px; line-height: 22px; cursor: pointer; pointer-events: auto;
+      }
+      #\${ROOT_ID} .hj-notice-close:hover { background: #dbe3ef; }
+      #\${ROOT_ID} .hj-notice-body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; }
+      #\${ROOT_ID} .hj-notice-body .hj-tpl-row { max-width: 100%; flex-wrap: wrap; }
+      #\${ROOT_ID} .hj-notice-body .hj-tpl-item { max-width: 100%; }
+      #\${ROOT_ID} .hj-notice-body .hj-tpl-text { white-space: normal; word-break: normal; overflow-wrap: normal; }
+      #\${ROOT_ID} .hj-notice-text { font-size: 14px; line-height: 1.55; color: #223670; white-space: pre-wrap; word-break: normal; overflow-wrap: break-word; }
       @media (prefers-reduced-motion: reduce) {
         #\${ROOT_ID}, #\${ROOT_ID} *, .hj-modal-mask, .hj-modal-mask * {
           animation-duration: 0.01ms !important;
@@ -902,6 +927,12 @@ export function buildInjectScript({
             <div class="hj-wait-title" id="hj-wait-title">需要你回答</div>
             <div class="hj-wait-text" id="hj-wait-text"></div>
           </div>
+        </div>
+      </div>
+      <div class="hj-notice-mask" id="hj-notice-mask" aria-hidden="true">
+        <div class="hj-notice-card" role="alertdialog" aria-label="提醒">
+          <button class="hj-notice-close" id="hj-notice-close" type="button" aria-label="关闭提醒">×</button>
+          <div class="hj-notice-body" id="hj-notice-body"></div>
         </div>
       </div>
       <div class="hj-menu" id="hj-menu">
@@ -978,6 +1009,11 @@ export function buildInjectScript({
     const bubbleWaitEl = root.querySelector('#hj-bubble-wait');
     const bubbleWaitTitleEl = root.querySelector('#hj-wait-title');
     const bubbleWaitTextEl = root.querySelector('#hj-wait-text');
+    const noticeMask = root.querySelector('#hj-notice-mask');
+    const noticeBody = root.querySelector('#hj-notice-body');
+    const noticeCloseBtn = root.querySelector('#hj-notice-close');
+    let noticeTimer = null;
+    let noticeMode = '';
     const ovalEl = root.querySelector('#hj-oval');
     ovalEl.setAttribute('role', 'button');
     ovalEl.setAttribute('tabindex', '0');
@@ -1194,6 +1230,68 @@ export function buildInjectScript({
         return { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
       } catch { return null; }
     }
+    function measureRasterSafe(svgMarkup) {
+      return new Promise((resolve) => {
+        try {
+          const W = 308, H = 210;
+          const im = new Image();
+          im.onload = () => {
+            try {
+              const canvas = document.createElement('canvas');
+              canvas.width = W; canvas.height = H;
+              const ctx = canvas.getContext('2d', { willReadFrequently: true });
+              if (!ctx) { resolve(null); return; }
+              ctx.clearRect(0, 0, W, H);
+              ctx.drawImage(im, 0, 0, W, H);
+              const img = ctx.getImageData(0, 0, W, H).data;
+              const heights = new Int32Array(W);
+              let best = { area: 0, x: 0, y: 0, w: 0, h: 0 };
+              for (let y = 0; y < H; y++) {
+                for (let x = 0; x < W; x++) {
+                  const inside = img[(y * W + x) * 4 + 3] > 24;
+                  heights[x] = inside ? heights[x] + 1 : 0;
+                }
+                const stack = [];
+                for (let x = 0; x <= W; x++) {
+                  const cur = x < W ? heights[x] : 0;
+                  while (stack.length && heights[stack[stack.length - 1]] >= cur) {
+                    const h = heights[stack.pop()];
+                    const left = stack.length ? stack[stack.length - 1] + 1 : 0;
+                    const area = h * (x - left);
+                    if (area > best.area) best = { area, x: left, y: y - h + 1, w: x - left, h };
+                  }
+                  stack.push(x);
+                }
+              }
+              if (best.area < 40) { resolve(null); return; }
+              const sx = 1026 / W, sy = 700 / H;
+              const pad = 0.01;
+              const w = Math.max(40, Math.min(1026, best.w * sx * (1 - pad * 2)));
+              const h = Math.max(40, Math.min(700, best.h * sy * (1 - pad * 2)));
+              const x = clampNumber(best.x * sx + best.w * sx * pad, 0, 1026 - w, 0);
+              const y = clampNumber(best.y * sy + best.h * sy * pad, 0, 700 - h, 0);
+              resolve({ x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) });
+            } catch { resolve(null); }
+          };
+          im.onerror = () => resolve(null);
+          im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgMarkup);
+        } catch { resolve(null); }
+      });
+    }
+    function bigSlotShapeSvg(f) {
+      const slot = frameSlotOf(f, 'big');
+      if (slot.kind === 'image') return '';
+      const paint = mergeSlotPaint(f, null, 'big');
+      const t = frameSlotTransform('big', slot);
+      const attrs = slotPaintAttrs(paint) + (t ? ' transform="' + escHtml(t) + '"' : '');
+      let inner = '';
+      if (slot.svgCode) inner = '<g' + attrs + '>' + slot.svgCode + '</g>';
+      else {
+        const preset = slotPresetPath('big', slot.svgPreset);
+        inner = '<path d="' + escHtml((preset && preset.d) || framePathOf(f)) + '"' + attrs + '/>';
+      }
+      return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1026 700" preserveAspectRatio="none">' + inner + '</svg>';
+    }
     function measureImageOpaque(uri) {
       return new Promise((resolve) => {
         try {
@@ -1251,6 +1349,10 @@ export function buildInjectScript({
           x = clampNumber(x, 0, 1026 - w, 0); y = clampNumber(y, 0, 700 - h, 0);
           return { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
         }
+      }
+      if (big.kind === 'svg' && (big.svgCode || big.svgPreset)) {
+        const safe = await measureRasterSafe(bigSlotShapeSvg(f));
+        if (safe) return safe;
       }
       return measureFrameSafe(f);
     }
@@ -1403,6 +1505,8 @@ export function buildInjectScript({
       ovalEl.style.setProperty('--hj-safe-h', (safe.h / 700 * 100).toFixed(3) + '%');
       activeFrameId = f.id;
       ovalEl.dataset.frame = f.id;
+      if (f && f.textColor) ovalEl.style.setProperty('--hj-frame-text', f.textColor);
+      else ovalEl.style.removeProperty('--hj-frame-text');
     }
     function framePreviewSvg(f, width, height) {
       const d = framePathOf(f);
@@ -2108,10 +2212,11 @@ export function buildInjectScript({
       waitAutoCloseTimer = null;
       const sec = Number(state.waitAutoCloseSec) || 0;
       if (sec <= 0 || !wait) return;
-      waitAutoCloseTimer = setTimeout(() => {
+  waitAutoCloseTimer = setTimeout(() => {
         if (displayedWait && displayedWait.id === wait.id) {
           dismissedWaitIds.add(wait.id);
           closeBubbleVisual();
+          if (noticeMode === 'wait') closeNoticeCard();
         }
       }, sec * 1000);
     }
@@ -2167,6 +2272,9 @@ export function buildInjectScript({
           pinnedOpen = true;
           flashBubble(0);
           scheduleWaitAutoClose(next);
+        } else if (isNew && state.waitBubbleOn && !state.bubbleOn) {
+          showWaitNotice(next);
+          scheduleWaitAutoClose(next);
         } else if (displayedWait && !dismissedWaitIds.has(displayedWait.id) && state.waitBubbleOn && state.bubbleOn) {
           showWaitBubble(next);
           pinnedOpen = true;
@@ -2177,6 +2285,7 @@ export function buildInjectScript({
         displayedWait = null;
         if (waitAutoCloseTimer) clearTimeout(waitAutoCloseTimer);
         waitAutoCloseTimer = null;
+        if (noticeMode === 'wait') closeNoticeCard();
         if (bubbleWaitEl.style.display !== 'none' || waitTemplateActive) {
           setBubbleMode('quota');
           if (!pinnedOpen) closeBubbleVisual();
@@ -2243,20 +2352,27 @@ export function buildInjectScript({
         showQuotaOrWait();
       } else {
         const turnCard = state.reminderCards && state.reminderCards.turn;
-        if (turnCard && Array.isArray(turnCard.rows) && turnCard.rows.length) {
-          const spent = result.spendKnown ? result.recordSpent : (q.fiveHourPct || '--%');
-          setBubbleMode('template', turnCard, {
-            spent,
-            cost: result.spendKnown ? result.recordSpent : '',
-            weekly: q.remainingPct || '--%',
-            fivehour: q.fiveHourPct || '--%',
-            today: q.usedTodayPct || '--%',
-            session: sessionLabel(sid)
-          });
+        const spent = result.spendKnown ? result.recordSpent : (q.fiveHourPct || '--%');
+        const vars = {
+          spent,
+          cost: result.spendKnown ? result.recordSpent : '',
+          weekly: q.remainingPct || '--%',
+          fivehour: q.fiveHourPct || '--%',
+          today: q.usedTodayPct || '--%',
+          session: sessionLabel(sid)
+        };
+        if (state.turnBubbleOn && !state.bubbleOn) {
+          // 气泡全局关闭时，本轮消耗提醒退化为居中卡片（含模块/图片渲染）。
+          const fallbackText = renderUserText(state.turnSpentTitle || '本轮消耗', bubbleTemplateVars(q, vars)) + ' ' + spent;
+          showNoticeCard('turn', turnCard, fallbackText, vars, state.turnAutoCloseSec);
         } else {
-          setBubbleMode('quota');
+          if (turnCard && Array.isArray(turnCard.rows) && turnCard.rows.length) {
+            setBubbleMode('template', turnCard, vars);
+          } else {
+            setBubbleMode('quota');
+          }
+          if (state.turnBubbleOn) flashBubble(result.ttlMs);
         }
-        if (state.turnBubbleOn) flashBubble(result.ttlMs);
       }
       playTaskEnd();
       readTelemetry();
@@ -2417,7 +2533,7 @@ export function buildInjectScript({
         if (q.usedTodayRaw < Math.max(0, state.alertTodayHigh - 2)) alertedToday = false;
         if (q.usedTodayRaw >= state.alertTodayHigh && !alertedToday) todayDue = true;
       }
-      if ((!weeklyDue && !todayDue) || !state.bubbleOn) return;
+      if (!weeklyDue && !todayDue) return;
       if (weeklyDue) alertedWeekly = true;
       if (todayDue) alertedToday = true;
 
@@ -2434,12 +2550,18 @@ export function buildInjectScript({
         }));
       }
       const alertCard = state.reminderCards && state.reminderCards.alert;
+      const cardVars = bubbleTemplateVars(q, {
+        threshold: weeklyDue ? state.alertWeeklyLow + '%' : state.alertTodayHigh + '%',
+        weeklyThreshold: state.alertWeeklyLow + '%',
+        todayThreshold: state.alertTodayHigh + '%'
+      });
+      if (!state.bubbleOn) {
+        // 气泡全局关闭时额度预警退化为居中卡片。
+        showNoticeCard('alert', alertCard, message, cardVars, state.alertAutoCloseSec);
+        return;
+      }
       if (alertCard && Array.isArray(alertCard.rows) && alertCard.rows.length) {
-        setBubbleMode('template', alertCard, bubbleTemplateVars(q, {
-          threshold: weeklyDue ? state.alertWeeklyLow + '%' : state.alertTodayHigh + '%',
-          weeklyThreshold: state.alertWeeklyLow + '%',
-          todayThreshold: state.alertTodayHigh + '%'
-        }));
+        setBubbleMode('template', alertCard, cardVars);
       } else {
         setBubbleMode('quote', message);
       }
@@ -2601,11 +2723,12 @@ export function buildInjectScript({
         default: return '';
       }
     }
-    function renderTemplateCard(item, fresh, extraVars) {
-      if (!bubbleTemplateEl) return;
+    function renderTemplateCard(item, fresh, extraVars, targetEl) {
+      const container = targetEl || bubbleTemplateEl;
+      if (!container) return;
       if (fresh) { templateSessionCache = {}; }
       const extra = extraVars !== undefined ? extraVars : bubbleTemplateExtraVars;
-      bubbleTemplateEl.innerHTML = '';
+      container.innerHTML = '';
       if (!item || !Array.isArray(item.rows)) return;
       for (const row of item.rows.slice(0, 6)) {
         const rowEl = document.createElement('div');
@@ -2674,9 +2797,7 @@ export function buildInjectScript({
             if (mod.rgb) {
               inner.classList.add('hj-rgb', 'hj-rgb-' + mod.rgb);
               inner.style.animationDuration = randomMarqueeMs() + 'ms';
-            } else {
-              inner.style.color = mod.color || '#536ba9';
-            }
+            } else if (mod.color) inner.style.color = mod.color;
             wrap.appendChild(inner);
             if (['text', 'randomQuote', 'randomText', 'link'].includes(mod.type)) {
               const quick = document.createElement('button');
@@ -2695,8 +2816,46 @@ export function buildInjectScript({
           }
           rowEl.appendChild(wrap);
         }
-        bubbleTemplateEl.appendChild(rowEl);
+        container.appendChild(rowEl);
       }
+    }
+    // 气泡模式不可用（气泡全局开关关闭）时，提醒退化为居中卡片；仍渲染模块化内容与图片。
+    function closeNoticeCard() {
+      if (noticeTimer) { clearTimeout(noticeTimer); noticeTimer = null; }
+      noticeMask.classList.remove('open');
+      noticeMask.setAttribute('aria-hidden', 'true');
+      noticeBody.innerHTML = '';
+      noticeMode = '';
+    }
+    function showNoticeCard(mode, card, text, extraVars, autoCloseSec = 0) {
+      if (!noticeMask || !noticeBody) return;
+      noticeMode = mode;
+      if (noticeTimer) { clearTimeout(noticeTimer); noticeTimer = null; }
+      noticeBody.innerHTML = '';
+      if (card && Array.isArray(card.rows) && card.rows.length) {
+        renderTemplateCard(card, true, extraVars || null, noticeBody);
+      } else {
+        const p = document.createElement('div');
+        p.className = 'hj-notice-text';
+        p.textContent = String(text || '');
+        noticeBody.appendChild(p);
+      }
+      noticeMask.classList.add('open');
+      noticeMask.setAttribute('aria-hidden', 'false');
+      const sec = Math.max(0, Number(autoCloseSec) || 0);
+      if (sec > 0) {
+        noticeTimer = setTimeout(() => { closeNoticeCard(); }, sec * 1000);
+      }
+    }
+    function showWaitNotice(wait) {
+      const card = state.reminderCards && state.reminderCards.wait;
+      const isApproval = wait.kind === 'approval';
+      const fallbackText = (isApproval ? '等待你授权' : '需要你回答') + (wait.prompt ? '：' + wait.prompt : '');
+      showNoticeCard('wait', card, fallbackText, {
+        prompt: wait.prompt || '',
+        session: sessionLabel(wait.sessionId || activeSessionId),
+        kind: wait.kind || 'question'
+      }, 0);
     }
     function bubbleSequence() {
       return Array.isArray(state.bubbleSequence) && state.bubbleSequence.length
@@ -4156,6 +4315,7 @@ export function buildInjectScript({
               '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;">' +
                 fnum('data-frame-fa', '底色α', clampNumber(f.fillAlpha, 0, 1, 1), 0, 1, 0.05) +
                 fnum('data-frame-la', '描边α', clampNumber(f.lineAlpha, 0, 1, 1), 0, 1, 0.05) +
+                '<label style="font-size:10.5px;color:#64748b;display:inline-flex;align-items:center;gap:3px;">文字色<input class="hj-num" data-frame-textcolor="' + id + '" value="' + escHtml(f.textColor || '') + '" placeholder="#hex 留空=默认" style="width:82px;" title="框级默认文字色（留空=默认；模块自身设了颜色时以模块为准）"/></label>' +
                 '<label style="font-size:10.5px;color:#64748b;display:inline-flex;align-items:center;gap:3px;">虚线<input class="hj-num" data-frame-dash="' + id + '" value="' + escHtml(f.dash || '') + '" placeholder="如 18 10，留空=实线" style="width:64px;"/></label>' +
                 '<select class="hj-sel" data-frame-cap="' + id + '" style="width:70px;" title="端点">' + ['round', 'butt', 'square'].map((v) => '<option value="' + v + '"' + (v === cap ? ' selected' : '') + '>' + v + '</option>').join('') + '</select>' +
                 '<select class="hj-sel" data-frame-join="' + id + '" style="width:70px;" title="连接">' + ['round', 'miter', 'bevel'].map((v) => '<option value="' + v + '"' + (v === join ? ' selected' : '') + '>' + v + '</option>').join('') + '</select>' +
@@ -4335,6 +4495,13 @@ export function buildInjectScript({
           bd.querySelectorAll('[data-frame-fill]').forEach((inp) => { inp.onchange = () => patchFrame(inp.dataset.frameFill, { fill: /^#[0-9a-fA-F]{6}$/.test(inp.value) ? inp.value : '#FFFFFF' }, true); });
           bd.querySelectorAll('[data-frame-stroke]').forEach((inp) => { inp.onchange = () => patchFrame(inp.dataset.frameStroke, { stroke: /^#[0-9a-fA-F]{6}$/.test(inp.value) ? inp.value : '#203170' }, true); });
           bd.querySelectorAll('[data-frame-w]').forEach((inp) => { inp.onchange = () => patchFrame(inp.dataset.frameW, { lineW: clampNumber(inp.value, 0, 60, 18) }, true); });
+          bd.querySelectorAll('[data-frame-textcolor]').forEach((inp) => {
+            inp.onchange = () => {
+              const raw = String(inp.value || '').trim();
+              if (raw && !/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(raw)) { alert('文字色请写 #RGB 或 #RRGGBB，留空=默认'); return; }
+              patchFrame(inp.dataset.frameTextcolor, { textColor: raw }, true);
+            };
+          });
           const bindFrameNum = (attr, apply) => {
             bd.querySelectorAll('[' + attr + ']').forEach((inp) => {
               inp.onchange = () => mutateFrame(inp.getAttribute(attr), (f) => apply(f, inp.value));
@@ -5534,6 +5701,7 @@ export function buildInjectScript({
       burgerBtn.setAttribute('aria-expanded', 'false');
       state.hidden = true; applyPos(); save();
     });
+    if (noticeCloseBtn) noticeCloseBtn.addEventListener('click', (e) => { e.stopPropagation(); closeNoticeCard(); });
     img.addEventListener('load', () => { applyPos(); updateRoleHitMask(); });
     if (window.__hajimi_keydown__) window.removeEventListener('keydown', window.__hajimi_keydown__);
     window.__hajimi_keydown__ = (e) => {
@@ -5670,6 +5838,7 @@ export function buildInjectScript({
         try { delete window.__hajimi_geometry__; } catch {}
       } catch {}
       clearTimeout(autoHideTimer);
+      if (noticeTimer) { clearTimeout(noticeTimer); noticeTimer = null; }
     };
     window.__hajimi_teardown__ = teardown;
     preloadSelectedAssets();

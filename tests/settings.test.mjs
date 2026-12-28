@@ -340,9 +340,9 @@ test('slot svgCode strips malicious tags, event handlers, and external refs', as
 
 test('classic frame is built-in read-only and slot paint sanitizes with bg/line toggles', () => {
   const tampered = sanitizeBubbleFrames([
-    { id: 'frame_classic', name: '篡改', type: 'custom', fill: '#123456', stroke: '#654321', lineW: 60, path: 'M 0 0 L 10 10 Z', safe: { x: 0, y: 0, w: 50, h: 50 } },
+    { id: 'frame_classic', name: '篡改', type: 'custom', fill: '#123456', stroke: '#654321', lineW: 60, textColor: '#abcdef', path: 'M 0 0 L 10 10 Z', safe: { x: 0, y: 0, w: 50, h: 50 } },
     {
-      id: 'f_paint', type: 'roundrect',
+      id: 'f_paint', type: 'roundrect', textColor: '#abcdef',
       slots: {
         big: { paint: { fill: '#ffeeaa', stroke: '#112233', lineW: 9, fillAlpha: 0.4, lineAlpha: 0.7, dash: '5 3', cap: 'butt', join: 'miter', bgOn: false, lineOn: false, dashOn: false, unknown: 1 } },
         small1: { paint: { fill: 'url(x)', lineW: 999, bgOn: 'nope' } },
@@ -356,11 +356,13 @@ test('classic frame is built-in read-only and slot paint sanitizes with bg/line 
   assert.equal(classic.fill, '#FFFFFF');
   assert.equal(classic.stroke, '#203170');
   assert.equal(classic.lineW, 18);
+  assert.equal(classic.textColor, '');
   assert.equal(classic.path, '');
   assert.deepEqual(classic.safe, { x: 115.5, y: 28, w: 677, h: 448 });
   assert.equal(classic.slots.big.kind, 'svg');
   assert.equal(classic.slots.big.paint, undefined);
   const custom = tampered.find((f) => f.id === 'f_paint');
+  assert.equal(custom.textColor, '#abcdef');
   assert.deepEqual(custom.slots.big.paint, {
     fill: '#ffeeaa', stroke: '#112233', lineW: 9, fillAlpha: 0.4, lineAlpha: 0.7, dash: '5 3',
     bgOn: false, lineOn: false, dashOn: false, cap: 'butt', join: 'miter',

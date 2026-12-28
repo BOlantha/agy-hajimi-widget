@@ -266,3 +266,11 @@ tests/*.test.mjs + 新 settings/integration-features 测试
 - **槽位默认 paint**：`slots.*.paint` 支持 `fill/stroke/lineW/fillAlpha/lineAlpha/dash/cap/join/bgOn/lineOn/dashOn`；`mergeSlotPaint` 优先级：逐项槽位覆盖 > 逐项顶层覆盖 > 槽位 paint > 框级 paint；`bgOn:false`/`lineOn:false`/`dashOn:false` 生效；框库高级新增大泡/小1/小2 paint 输入区（预览与渲染共用）。
 - **覆盖语义与 UI**：按原版 v827 撤掉步骤/选项/卡片上的 frameOverride 编辑入口（保留 data model、清洗、持久化与渲染兼容）。`showSequenceItem` 对齐 `bubbleShowSeqNext`：选中项有 `frameId` → 仅用自身 `frameOverride`；选中项无 `frameId` 且步骤有 → 用步骤 `frameId` + `(item.frameOverride || step.frameOverride)` 整份替换不合并；其它 → 选中项自身；额度步用自身 frameId/frameOverride。
 - **验证**：全量 **79/79 通过**（76 纯逻辑 + 3 Edge E2E）；注入脚本编译约 344KB；Antigravity 仍未运行（CDP 3060 不可达），本轮未实机注入。
+
+## 2026-12-28 21:10 提醒兜底 / svgCode 自动安全区 / 文字色 / P1·P2 E2E（DSH）
+
+- **居中兜底卡片**：`bubbleOn=false` 且对应事件开关开启时，turn/wait/alert 提醒改用 `#hj-notice-mask` 内的居中卡片（`pointer-events` 仅卡片、× 关闭、复用 `.hj-tpl-*` 模块与图片渲染；按 `turnAutoCloseSec`/`waitAutoCloseSec`/`alertAutoCloseSec` 自动关闭，等待解除即收起）。`bubbleOn=true` 保持原气泡路径。
+- **svgCode/预设自动安全区**：`bigSlotShapeSvg()` + `measureRasterSafe()` 将大泡实际形状（含槽位 paint 与 dx/dy/scale）栅格化到 canvas，按 alpha 掩码求最大内接矩形并内缩 1%；仅对 `big.kind='svg' && (svgCode||svgPreset)` 启用，失败回退 Path2D。E2E 断言 rect 型 svgCode（dx=25）安全区落在 x≥200、x+w≤650、y≥75、y+h≤425。
+- **每框默认文字色**：`textColor` 清洗/持久化；编辑器框库高级新增“文字色”；`--hj-frame-text` 驱动 `.hj-title/.hj-bubble-quote/.hj-tpl-text/.hj-wait-text` 默认色，模块自带颜色/彩虹渐变仍优先；经典框强制 `textColor=''`。
+- **P1/P2 E2E**：P1 用侧边栏 `aria-label` 验证后台会话标题（去 “ - Antigravity”）与未知会话短 ID 回退；P2 验证资源管理置顶、同组上移、下拉顺序与 `pinnedRoleIds`/`roleOrder` 持久化及取消置顶。
+- **验证**：**79/79 通过**；`node --check`/注入编译通过。Antigravity 仍未运行（CDP 3060 不可达），本轮未实机注入。内置 petpet/money1 去留保持现状（空图库）。

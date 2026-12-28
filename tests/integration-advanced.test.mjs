@@ -329,6 +329,23 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   await sync();
   assert.equal(store.settings.activeRoleId, 'default');
 
+  // P2: role pin/order in the resource manager drives the role dropdown and persists.
+  await evalPage(`document.querySelector('#hj-s-res-panel').click(); true`);
+  await waitFor(async () => evalPage(`Boolean(document.querySelector('[data-pin-role="rua"]'))`), 'resource manager role rows');
+  await evalPage(`document.querySelector('[data-pin-role="rua"]').click(); true`);
+  assert.equal(await evalPage(`document.querySelector('#hj-s-role').options[0].value`), 'rua');
+  assert.match(await evalPage(`document.querySelector('#hj-s-role').options[0].textContent`), /^★ /);
+  await evalPage(`document.querySelector('[data-move-role-up="dsniang"]').click(); true`);
+  const roleOrderNow = JSON.parse(await evalPage(`JSON.stringify(Array.from(document.querySelector('#hj-s-role').options).map((o) => o.value))`));
+  assert.deepEqual(roleOrderNow, ['rua', 'dsniang', 'default']);
+  await sync();
+  assert.ok(store.settings.pinnedRoleIds.includes('rua'), 'pinned role persisted');
+  assert.deepEqual(store.settings.roleOrder, ['rua', 'dsniang', 'default']);
+  await evalPage(`document.querySelector('[data-pin-role="rua"]').click(); true`);
+  await sync();
+  assert.equal(store.settings.pinnedRoleIds.includes('rua'), false, 'unpin persists');
+  await evalPage(`document.querySelector('#hj-modal-close').click(); true`);
+
   // Bubble frame library: presets, stroke/width editing and per-step frame selection.
   await evalPage(`document.querySelector('#hj-s-bubble-editor').click(); true`);
   const frameUi = JSON.parse(await evalPage(`JSON.stringify({
@@ -406,6 +423,7 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   await evalPage(`(() => { const el = document.querySelector('[data-frame-slot-pf="${customFrameId}"][data-slot="big"][data-pf="fill"]'); el.value = '#ffeedd'; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
   await evalPage(`(() => { const el = document.querySelector('[data-frame-slot-pf="${customFrameId}"][data-slot="big"][data-pf="stroke"]'); el.value = '#334455'; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
   await evalPage(`(() => { const el = document.querySelector('[data-frame-slot-on="${customFrameId}"][data-slot="small2"][data-pf="bgOn"]'); el.checked = false; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await evalPage(`(() => { const el = document.querySelector('[data-frame-textcolor="${customFrameId}"]'); el.value = '#aa3300'; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
   await sync();
   const cf = store.settings.bubbleFrames.find((f) => f.id === customFrameId);
   assert.equal(cf.type, 'custom');
@@ -417,6 +435,7 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   assert.equal(cf.slots.big.paint.fill, '#ffeedd');
   assert.equal(cf.slots.big.paint.stroke, '#334455');
   assert.equal(cf.slots.small2.paint.bgOn, false);
+  assert.equal(cf.textColor, '#aa3300');
   assert.ok(cf.safe.w >= 40 && cf.safe.h >= 40 && cf.safe.x + cf.safe.w <= 1026 && cf.safe.y + cf.safe.h <= 700, 'auto-measured safe area stays inside the frame');
   await evalPage(`(() => { const sel = document.querySelector('#be-default-frame'); sel.value = ${JSON.stringify(customFrameId)}; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
   await sync();
@@ -433,6 +452,7 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
     bigFill: document.querySelector('.hj-bshape').getAttribute('fill'),
     bigStroke: document.querySelector('.hj-bshape').getAttribute('stroke'),
     s2Fill: document.querySelector('.hj-b2').getAttribute('fill'),
+    titleColor: getComputedStyle(document.querySelector('#hj-title')).color,
     s1Display: document.querySelector('.hj-b1').style.display,
     safeW: document.querySelector('#hj-oval').style.getPropertyValue('--hj-safe-w')
   })`));
@@ -443,6 +463,7 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   assert.equal(customView.bigFill, '#ffeedd', 'slot paint overrides the frame fill');
   assert.equal(customView.bigStroke, '#334455', 'slot paint overrides the frame stroke');
   assert.equal(customView.s2Fill, 'none', 'slot bgOn=false renders fill none');
+  assert.equal(customView.titleColor, 'rgb(170, 51, 0)', 'frame textColor drives the default title color');
   assert.match(customView.transform, /^translate\(25 0\)/);
   assert.equal(customView.s1Display, 'none');
   assert.ok(customView.safeW.endsWith('%') && parseFloat(customView.safeW) > 40 && parseFloat(customView.safeW) < 95);
@@ -571,6 +592,15 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
     await sleep(260);
   }
   await evalPage(`document.querySelector('#hj-s-bubble-editor').click(); true`);
+  // Auto safe area for a big-slot svgCode follows the rendered shape (rect 200..600 x 100..400), not the frame path.
+  await evalPage(`document.querySelector('[data-frame-autosafe="${customFrameId}"]').click(); true`);
+  const codeSafe = await waitFor(async () => {
+    await sync();
+    const safe = store.settings.bubbleFrames.find((f) => f.id === customFrameId).safe;
+    return safe && safe.w > 150 && safe.w < 480 && safe.h > 150 ? safe : '';
+  }, 'svgCode shape auto safe area', 6000);
+  assert.ok(codeSafe.x >= 200 && codeSafe.x + codeSafe.w <= 650, 'svgCode safe area follows the rect x span (including the big slot dx=25 shift)');
+  assert.ok(codeSafe.y >= 75 && codeSafe.y + codeSafe.h <= 425, 'svgCode safe area follows the rect y span');
   await evalPage(`(() => {
     for (const sel of ['[data-frame-slot-code="${customFrameId}"][data-slot="big"]', '[data-frame-slot-code="${customFrameId}"][data-slot="small1"]']) { const el = document.querySelector(sel); el.value = ''; el.dispatchEvent(new Event('change', { bubbles: true })); }
     for (const presets of [['big', ''], ['small1', ''], ['small2', '']]) { const el = document.querySelector('[data-frame-slot-preset="${customFrameId}"][data-slot="' + presets[0] + '"]'); el.value = presets[1]; el.dispatchEvent(new Event('change', { bubbles: true })); }
@@ -898,6 +928,62 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   assert.equal(alertView.quoteShown, false);
   assert.match(alertView.text, /周额度预警/);
   assert.equal(alertView.img, 'data:image/png;base64,');
+
+  // Centered fallback cards when bubble mode is globally off (wait / turn / alert; modules + images).
+  quotaNow = quota(65, 80);
+  await sync();
+  await evalPage(`(() => { const cb = document.querySelector('#hj-s-bubble'); cb.checked = false; cb.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await sync();
+  assert.equal(store.settings.bubbleOn, false);
+  await sync({ waits: [{ id: 'notice-wait', sessionId: SESSION_ID, kind: 'question', prompt: '兜底卡片问题', createdAt: Date.now() }] });
+  const noticeWait = JSON.parse(await evalPage(`JSON.stringify({ open: document.querySelector('#hj-notice-mask').classList.contains('open'), text: document.querySelector('#hj-notice-body').textContent, bubble: document.querySelector('#hj-thought').classList.contains('open') })`));
+  assert.equal(noticeWait.open, true, 'wait reminder falls back to centered card when bubble is off');
+  assert.equal(noticeWait.bubble, false);
+  assert.match(noticeWait.text, /兜底卡片问题/);
+  await evalPage(`document.querySelector('#hj-notice-close').click(); true`);
+  assert.equal(await evalPage(`document.querySelector('#hj-notice-mask').classList.contains('open')`), false, 'fallback card closes via its close button');
+  await sync({ waits: [] });
+  await sync({ events: { started: [{ sessionId: SESSION_ID, key: 'notice-start', at: Date.now() }], done: { sessionId: SESSION_ID, key: 'notice-turn', at: Date.now(), tokenUsage: { input: 1, output: 1, total: 2 }, tokenSteps: 1, model: 'model-a' } } });
+  const noticeTurn = JSON.parse(await evalPage(`JSON.stringify({ open: document.querySelector('#hj-notice-mask').classList.contains('open'), text: document.querySelector('#hj-notice-body').textContent, bubble: document.querySelector('#hj-thought').classList.contains('open') })`));
+  assert.equal(noticeTurn.open, true, 'turn reminder falls back to centered card when bubble is off');
+  assert.equal(noticeTurn.bubble, false);
+  assert.match(noticeTurn.text, /本轮消耗/);
+  await evalPage(`document.querySelector('#hj-notice-close').click(); true`);
+  quotaNow = quota(10, 80, { usedTodayRaw: 40, usedTodayPct: '40.0%' });
+  await sync();
+  await waitFor(async () => { await sync(); return evalPage(`document.querySelector('#hj-notice-mask').classList.contains('open')`); }, 'alert centered fallback card', 5000);
+  const noticeAlert = JSON.parse(await evalPage(`JSON.stringify({ text: document.querySelector('#hj-notice-body').textContent, img: document.querySelector('#hj-notice-body .hj-tpl-img')?.src?.slice(0, 22) || '' })`));
+  assert.match(noticeAlert.text, /周额度预警/);
+  assert.equal(noticeAlert.img, 'data:image/png;base64,', 'alert fallback renders the image module');
+  await evalPage(`document.querySelector('#hj-notice-close').click(); true`);
+  await evalPage(`(() => { const cb = document.querySelector('#hj-s-bubble'); cb.checked = true; cb.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await sync();
+  assert.equal(store.settings.bubbleOn, true);
+
+  // P1: background/other-session titles come from sidebar link aria-label, unknown sessions fall back to short ID.
+  await evalPage(`(() => { const a = document.createElement('a'); a.id = 'test-sidebar-link'; a.setAttribute('href', '/c/bg-session-1234'); a.setAttribute('aria-label', '后台打磨会话 - Antigravity'); document.body.appendChild(a); return true; })()`);
+  store.settings.reminderCards.wait.rows[0].items[0].text = '{session}';
+  store.settings.sessionScope = 'all';
+  store.settings.sessionNameKeep = 0;
+  store.rev += 1;
+  await sync();
+  await sync({ waits: [{ id: 'p1-wait-bg', sessionId: 'bg-session-1234', kind: 'question', prompt: 'P1测试', createdAt: Date.now() }] });
+  const bgTitle = await waitFor(async () => { const t = await evalPage(`document.querySelector('#hj-bubble-template').textContent`); return /后台打磨会话/.test(t) ? t : ''; }, 'sidebar session title used', 5000);
+  assert.match(bgTitle, /后台打磨会话/);
+  await evalPage(`document.querySelector('#hj-oval').click(); true`);
+  await sync({ waits: [] });
+  await evalPage(`document.querySelector('#test-sidebar-link').remove(); true`);
+  await sync({ waits: [{ id: 'p1-wait-unknown', sessionId: 'zz-session-9999', kind: 'question', prompt: 'P1未知', createdAt: Date.now() }] });
+  const unknownTitle = await waitFor(async () => { const t = await evalPage(`document.querySelector('#hj-bubble-template').textContent`); return /zz-sessi/.test(t) ? t : ''; }, 'short session id fallback', 5000);
+  assert.match(unknownTitle, /zz-sessi/);
+  assert.equal(unknownTitle.includes('后台打磨会话'), false);
+  await evalPage(`document.querySelector('#hj-oval').click(); true`);
+  await sync({ waits: [] });
+  store.settings.reminderCards.wait.rows[0].items[0].text = '需要你处理';
+  store.settings.sessionScope = 'current';
+  store.settings.sessionNameKeep = 2;
+  store.rev += 1;
+  await sync();
 
   // About/self-check panel opened from the clickable version line.
   await evalPage(`document.querySelector('#hj-s-about').click(); true`);
