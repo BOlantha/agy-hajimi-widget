@@ -82,3 +82,9 @@ node scripts/package-release.mjs
 ## 许可
 
 本项目代码与文档采用 **GPL-3.0** 许可（见 [LICENSE](LICENSE)）；其中源自 `dsh-whale-widget` 的 MIT 许可部分的版权声明保留在 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。`assets/` 中来自原版的素材不纳入上述代码许可，说明见 [PROVENANCE.md](PROVENANCE.md)。
+
+## 灵感来源与致谢
+
+- **灵感来源**：本项目的挂件形态、点击交互（点角色/点气泡推进）、气泡框与安全区换行（`.textsafe`）、槽位级 SVG 预设/代码、逐项 `frameOverride` 兼容等设计参考并借鉴自 **`dsh-whale-widget`**（小鲸鱼记账挂件，作者 MeteorNOX）：<https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget>。
+- 感谢原作者开源；原项目的**代码**采用 MIT 许可（版权声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)），其 `assets/**` 素材按原项目说明不纳入 MIT，来源记录见 [PROVENANCE.md](PROVENANCE.md)。
+- 本项目面向 **Google Antigravity** 重写/适配，去除了 DSH 专属逻辑（余额、峰谷、厂商模板等），并新增 Antigravity 额度来源、插件 sidecar、CDP 注入与 AGY 相关体验；以下功能不包含原项目代码或素材：Antigravity 额度采样/5h 防覆盖、transcript 记账、AGY 插件打包与分发等。

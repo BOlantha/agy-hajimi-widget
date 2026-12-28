@@ -63,3 +63,9 @@ node scripts/package-release.mjs     # build release staging + tar.gz under dist
 ## License
 
 Source code and docs are licensed under **GPL-3.0** (see [LICENSE](LICENSE)); MIT-licensed portions derived from `dsh-whale-widget` retain their copyright notice in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Media assets sourced from the original project are not covered by the code license; see [PROVENANCE.md](PROVENANCE.md).
+
+## Credits & Inspiration
+
+- **Inspired by `dsh-whale-widget`** (DeepSeek Balance Whale Widget by MeteorNOX): <https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget>. Several interaction and bubble-editor ideas were adapted from it: click-to-cycle character/bubble interaction, `.textsafe` bubble wrapping, slot-level SVG presets/code, and `frameOverride` data compatibility.
+- Thanks to the original author for open-sourcing it. The original **code** is MIT-licensed (copyright notice retained in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)); its `assets/**` are excluded from that MIT license per its own provenance notes (see [PROVENANCE.md](PROVENANCE.md) for the assets bundled here).
+- This project is a rewrite/adaptation for **Google Antigravity**: DSH-specific logic (balance, peak/off-peak pricing, provider balance templates) is not included, and Antigravity-side features (quota sampling and 5h protection, transcript ledger, plugin sidecar / CDP injection, AGY packaging and distribution) are original to this project.
