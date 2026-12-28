@@ -26,6 +26,8 @@ const CDP_TIMEOUT_MS = 8000;
 
 const BUILTIN_ASSETS = {
   mascot: ['hajimi-chan.png', 'image/png'],
+  'role:dsniang': ['dsniang.png', 'image/png'],
+  'role:rua': ['rua.gif', 'image/gif'],
   'press:duck:0': ['Ya1.mp3', 'audio/mpeg'],
   'press:duck:1': ['Ya2.mp3', 'audio/mpeg'],
   'press:d1:0': ['D1.mp3', 'audio/mpeg'],
@@ -365,7 +367,7 @@ function readRequestedAssets(keys, store) {
     if (key.startsWith('bubble:')) {
       uri = store.readResourceDataUri(key.slice(key.indexOf(':') + 1)) || getBuiltinAsset(key);
     } else if (key.startsWith('role:') || key.startsWith('gif:') || key.startsWith('clip:')) {
-      uri = store.readResourceDataUri(key.slice(key.indexOf(':') + 1));
+      uri = store.readResourceDataUri(key.slice(key.indexOf(':') + 1)) || getBuiltinAsset(key);
     } else {
       uri = getBuiltinAsset(key);
     }

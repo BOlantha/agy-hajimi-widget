@@ -170,6 +170,16 @@ hajimi-widget/
 - **关于 / 自检**：菜单底部版本号改为可点击按钮，打开关于/自检面板：版本/协议、数据目录、rev、活动/归档记录/资源/观测数、轮询 tick/次数/活跃回合、额度与实时错误、最近 sidecar 错误；支持一键复制诊断信息；更新检查暂未接入，按钮明确提示“尚未发布到 GitHub，上 GitHub 后再接真实版本检查”，不会假联网。
 - **账本增强**：新增 `records.ledger.summary`（活动+归档按 cutoff/model/text 汇总）；面板显示今日/本月/近7天/累计（活动+归档）token 与估算费用、最近 12 个月和最近 30 天按日/月折叠汇总；活动记录按日期折叠明细；模型占比增加进度条；新增 `records.archive.export` 下载 `hajimi-records-archive.jsonl`。
 
+### 2.9 差距审计补充（2026-12-28 下午，按原版 dsh-whale-widget 补齐）
+
+- **气泡框库（对齐原版自定义框）**：设置新增 `bubbleFrames`（默认经典 / 圆角 / 锯齿，最多 12 个）与 `bubbleFrameId`；框字段 `{id,name,type,fill,stroke,lineW}`，包含原版经典路径、`FRAME_ROUNDRECT_D` 与移植的 `frameZigzagBuild()` 锯齿路径，小尾巴椭圆随框同色同描边。气泡编辑器新增“气泡框库”卡：缩略图预览、新建/删除、改名称/类型/底色/描边/粗细、设为默认；默认改动即时应用到当前气泡并保存。点击序列每一步（quota/card/choice）可单独选 `frameId`（“默认框”或指定框），自定义卡片、提醒卡片（本轮消耗/预警/等待）编辑页也可单独指定；删框会清理所有引用。渲染仍沿用原版文字安全区。
+- **音频波形裁剪**：音频管理裁剪窗口新增 `<canvas id="au-wave">` 波形图（600 点峰值、最多两声道混合），蓝色高亮选区与起止边界；可直接在波形上拖动选择裁剪区间（最小 0.05s，和起止滑块双向同步）；`au-zoom` 支持 1–16× 水平放大，`au-offset` 滑条与放大后滚轮可平移视窗，两端显示当前视窗时间。裁剪保存仍输出 PCM WAV（超 8MB 自动降单声道）。
+- **逐模型费用 / USD 汇率**：设置新增 `modelPrices`（每模型 `{input,cache,output,currency:'CNY'|'USD'}`，最多 60 个）与 `usdRate`（默认 7.2，0.01–1000）；全局 `priceCurrency` 限定 CNY/USD。账本费用卡新增 USD→CNY 汇率输入和逐模型单价行（输入/缓存/输出/币种，留空=沿用全局）。估算统一以 ¥ 结算：优先用该模型自身单价，否则用全局价；美元价按 `usdRate` 折算；一条记录有 `modelUsage` 时按各模型 token 分别计价后汇总（不再按单一模型价粗算）。
+- **原版内置角色**：打包原版 `DSniang1.png`（→ `assets/dsniang.png`）与 `rua.gif`，角色下拉与资源管理现在有 哈基米娘 / DSniang / rua 三个内置角色（另加用户上传）；`BUILTIN_ASSETS` 增加 `role:dsniang` / `role:rua`，按需请求并在 `readRequestedAssets` 中回退内置资源；资源管理角色总数改为 `上传数 + 3`。
+- **验证**：`node --test tests/*.test.mjs` 增至 **73/73 通过**（70 纯逻辑 + 3 Edge E2E）。新增覆盖：帧清洗/颜色/粗细/引用、气泡编辑器框库 UI 与按步选框切换（roundrect 路径 `M 146 15 H 762…` + lineW 12）、音频波形 canvas + 缩放/偏移范围、逐模型 CNY 覆盖全局 USD 价并按 modelUsage 分模型计费（¥4.8944）、原版内置角色选项与按需加载。
+- **实机验证（2026-12-28 14:57）**：页面 `http://127.0.0.1:3063/`，`v0.1.0 / protocol=3`；宿主 sidecar（经 `~/.gemini/config/plugins/hajimi-widget` junction 指向工作区）加载新代码后：设置快照含 `bubbleFrames=[classic,roundrect,zigzag]`、`bubbleFrameId=frame_classic`、`usdRate=7.2`、`modelPrices={}`；角色下拉含 `default,dsniang,rua`；气泡编辑器框库有 3 个默认选项、3 个类型选择、3 个 SVG 预览、2 个按步选框。实机把默认框切到圆角后：`.hj-oval.dataset.frame=frame_roundrect`，`.hj-bshape` 的 `d` 以 `M 146 15 H 762` 开头，点击角色稳定弹出圆角气泡（opacity 1、文字已放大版），随后切回经典框并在页面与磁盘 settings 都确认 `bubbleFrameId=frame_classic`、outbox 0。账本费用面板可见 USD→CNY 汇率 7.2、币种 CNY/USD 下拉；当前记录无 token 时逐模型单价行显示“暂无模型记录…”提示。资源 `resources` 仍为 0（内置角色走内置资产键，不占用户资源）。
+- **实机排障：双 sidecar 抢写**：核对气泡框切换时发现修改会被弹回。查明反重力宿主还存活旧的插件 sidecar（如 PID 7152/16532，早于新代码加载的旧内存 store rev 29），同时我此前启动的独立 Node sidecar（PID 15868）也在处理同一页面的 outbox，两者交替回包不同 rev 的 store bundle（29↔31/33）。停掉独立 Node sidecar（以及被替换的旧宿主进程）后，由宿主 sidecar（核对时 PID 9020，14:56:13 起；`~/.gemini/config/plugins/hajimi-widget` 为指向 `D:\agy-hajimi-widget` 的 junction，加载最新代码）单独维护页面，气泡框切换、经典恢复、设置持久化与 outbox 归零均稳定，不再回弹。此后不要再并行启动独立 Node sidecar，以免再次出现双写。
+
 ---
 
 ## 3. 数据与文件契约摘要
@@ -195,7 +205,7 @@ hajimi-widget/
 node --test tests/*.test.mjs
 ```
 
-当前结果（2026-12-28 第三轮收尾 + 原版气泡/动效对齐）：**72/72 通过**（69 条纯逻辑 + 3 条无头 Edge 端到端）。
+当前结果（2026-12-28 差距审计补全）：**73/73 通过**（70 条纯逻辑 + 3 条无头 Edge 端到端）。
 
 - 纯逻辑覆盖：周/5h/3P 额度与观测合并、观测有变化/10 分钟心跳节流、5h 同值桶合并、实时错误、自适应间隔；存储增量/迁移/幂等/`turnKey` 多窗口去重/2000+200 压缩/90 天保留/归档/音频与气泡资源；设置清洗/音效组/气泡序列边界；transcript 总量+按模型 token、提问等待/解除/EOF、工具静默授权候选、子代理 opt-in；turn-meter 基线/跨窗/TTL；origin allowlist。
 - 新 Edge 端到端（`integration-features.test.mjs`）覆盖：音频导入→Web Audio 解码→滑块裁剪→保存 WAV→试听 DOM→自定义音效组→音效设置选中；授权候选无控件不显示/有 Allow+Deny 显示/点角色默认不收/开启 waitCharClose 收起；点角色手动刷新 outbox→reply 更新额度/3P/5h，失败标签 `!`；比例吸附预览与持久化；触摸长按菜单；气泡图库上传、卡片编辑器（文本/占位符/随机文本权重/图片/样式/底色）、拖拽整行重排、保存、点击序列显示与随机稳定、恢复默认；账本费用估算/模型聚合/模型/日期/文本筛选与持久化；诊断脱敏、自动刷新、刷新按钮、3P/liveError、子代理设置与通知；UI 删除音频。
@@ -203,7 +213,7 @@ node --test tests/*.test.mjs
 - 补充轮新增覆盖：`main.test.mjs` 的空闲/活跃 tick 延迟与最近错误环形去重/邮箱打码；设置模板/音量跟随默认与清洗；StateStore 的 `.bak` 恢复（settings/resources 索引/二进制）、归档查询/筛选/分页、归档 `turnKey` 防回写、单条 `records.delete` 与批量 meta 写入。
 - 补充轮 Edge E2E：自定义提示/预警文案与占位符、音量跟随全局 UI/持久化、归档账本查询、记录删/撤销、诊断最近错误脱敏与轮询/归档诊断、非 GIF 图片 2048×1024→1024×512 降采样并重编码。
 - 第三轮新增覆盖：`settings.test.mjs` 的 A/B/模块库/link/font/reminderCards/自动关闭/新默认值/图片独占行与单图约束；`state-store.test.mjs` 的 `summarizeLedger` 按日/月/模型聚合与 `exportArchive`；`integration-advanced.test.mjs` 的 A/B 编辑与加权渲染、模块库存/插、超链接/字体、拆行/合并、快捷编辑、模块化本轮/预警/等待提醒（含内置 GIF 图片）、sidecar 重复 done 不重投、SVG 气泡弹出动画（`.hj-bshape` opacity 1 / transform 无）、角色重复点击不重播（0 个形状动画）且保持额度、点气泡 120ms 淡出淡入切到语录与最后一张收起、原版内椭圆角点比例（含缓存后缀）、关于/自检复制/更新说明、账本按日/月汇总/占比条/按日折叠/归档导出。
-- **实机 Antigravity（2026-12-28 14:31 去掉内联缓存后缀后热注入）**：最新页面为 `http://127.0.0.1:3063/`（标题 Antigravity；CDP 3060，同源 `allowed-origins.json` 指向 3063），`v0.1.0 / protocol=3`，bridge/协议正常，records=11、resources=0、outbox 最终 0、error 空、`signalError=null`（rev 随观测/交互更新，核对时 29）。主气泡周额度 `13.4%`、`3P 周剩余 0.0%`、5h `100.0%`；原有用户设置保留（`width=196`、`bubbleOn=true`、`bubbleSequence=[quota,card]`、`clickQueueOn=true` 仍被忽略；`doneSoundKey=cost`、`doneVolumeFollow=true`）。气泡形状、尺寸（基准 329.7×224.9px）、按压联动与打开时序（整层 `.hj-shapewrap` 0.2s 弹出、文字 0.26s 后淡入）保持上一版。本次针对用户反馈“缓存来回跳”：确认 5h 实时请求随网络在 live/cache 间波动，去掉气泡内 `· 缓存` 后缀后，实机 5h 行稳定显示 `100.0% · 04:59:26`（不含“缓存”），来源仍可在悬浮提示看到（如 `5h 实时` / `5h 缓存`）；E2E 新增 cache 回退断言：`#hj-timer` 不含“缓存”、格式为 `百分比 · 倒计时`，`#hj-oval.title` 仍包含 `5h 缓存`。文字放大版保持不变：标题 19.92px、大数字 40.17px、今日 14.46px、3P 11.25px、5h 行 11.57px、标签约 9.3px。按原版内椭圆（rx 364u、ry 223u、中心 454u/247u）计算真实文字与 `5h`/计时 span 四角：普通文案角点比例 0.822；E2E 用合成最坏串 `100.0% · 04:59:12 · 缓存` 做布局压力测试仍低于 0.96 阈值；截图确认文字与下划线完全在气泡内、留白充足。此前已用真实鼠标核对：按住角色时 `.hj-body` 整体压扁回弹；关闭状态点角色打开额度气泡；已显示额度再点角色只续时不重播；点气泡 120ms 淡出淡入切到语录且形状保持打开，最后一张收起；语录卡片与新气泡层正常显示。sidecar 宿主仍会在启动约 3 秒后被 sidecar_manager 停止，当前独立 Node sidecar PID 4380（14:30:49 起）保持更新；点击/切换后 outbox 归零。
+- **实机 Antigravity（2026-12-28 14:31 去掉内联缓存后缀后热注入）**：最新页面为 `http://127.0.0.1:3063/`（标题 Antigravity；CDP 3060，同源 `allowed-origins.json` 指向 3063），`v0.1.0 / protocol=3`，bridge/协议正常，records=11、resources=0、outbox 最终 0、error 空、`signalError=null`（rev 随观测/交互更新，核对时 29）。主气泡周额度 `13.4%`、`3P 周剩余 0.0%`、5h `100.0%`；原有用户设置保留（`width=196`、`bubbleOn=true`、`bubbleSequence=[quota,card]`、`clickQueueOn=true` 仍被忽略；`doneSoundKey=cost`、`doneVolumeFollow=true`）。气泡形状、尺寸（基准 329.7×224.9px）、按压联动与打开时序（整层 `.hj-shapewrap` 0.2s 弹出、文字 0.26s 后淡入）保持上一版。本次针对用户反馈“缓存来回跳”：确认 5h 实时请求随网络在 live/cache 间波动，去掉气泡内 `· 缓存` 后缀后，实机 5h 行稳定显示 `100.0% · 04:59:26`（不含“缓存”），来源仍可在悬浮提示看到（如 `5h 实时` / `5h 缓存`）；E2E 新增 cache 回退断言：`#hj-timer` 不含“缓存”、格式为 `百分比 · 倒计时`，`#hj-oval.title` 仍包含 `5h 缓存`。文字放大版保持不变：标题 19.92px、大数字 40.17px、今日 14.46px、3P 11.25px、5h 行 11.57px、标签约 9.3px。按原版内椭圆（rx 364u、ry 223u、中心 454u/247u）计算真实文字与 `5h`/计时 span 四角：普通文案角点比例 0.822；E2E 用合成最坏串 `100.0% · 04:59:12 · 缓存` 做布局压力测试仍低于 0.96 阈值；截图确认文字与下划线完全在气泡内、留白充足。此前已用真实鼠标核对：按住角色时 `.hj-body` 整体压扁回弹；关闭状态点角色打开额度气泡；已显示额度再点角色只续时不重播；点气泡 120ms 淡出淡入切到语录且形状保持打开，最后一张收起；语录卡片与新气泡层正常显示。sidecar 维护方式后续已改为宿主进程独占（见 2.9；独立 Node sidecar PID 4380 已于 14:52 停止）。
 - 本次重启初期曾出现网络/OAuth 连接失败（language_server 日志 `oauth2.googleapis.com` 连接超时，5h 一度显示 `--%`/缓存）；核查期间 `fiveHourSource` 会在 `live`（`100.0%`、warnings/liveError 为空）与 `cache`（`LS HTTP 401` / `fetch failed`）之间波动，两种来源切换不是解析回归。界面不再因来源切换而追加/移除“缓存”后缀，5h 行保持稳定；来源仅在 tooltip 与诊断中体现。
 
 ---
@@ -218,7 +228,7 @@ node --test tests/*.test.mjs
 6. **资源**：非 GIF 图片已做 1024px 重编码/元数据剥离，GIF 保留动画不重编码；内置 petpet/money1 不可删除；未生成独立缩略图资源。音频导入上限 8MB/60s，超长裁剪可能仅保留单声道或提示缩短。
 7. **轮询/存储**：主循环空闲 1800ms、活跃/事件后 15 秒内 800ms，未改为 `fs.watch`；transcript 仍每 tick 扫描目录，CDP 每 tick 发 update；批量 `applyOps` 已合并 meta 写入，但独立 `addRecord` 仍每次 bump；已归档记录的 `turnKey` 已加载进去重集合。
 8. **配置恢复**：`settings.json`/`resources.json` 与资源二进制已有 `.bak` 恢复；`records.jsonl` 仍靠归档+原子写，`store-meta.json` 仍单独写；旧 `storage.json/.bak` 仅作迁移回滚。
-9. **实机 sidecar 托管**：本次网络/OAuth 失败环境下 Antigravity 的 sidecar_manager 会在启动约 3 秒后停止全部插件 sidecar；当前由独立 Node sidecar 从仓库运行（不是插件代码问题，`--once` 与 host tick 均正常）。若恢复网络后宿主仍停止 sidecar，需要反重力侧检查 `sidecar_manager.go` 的 `removed from directory` 逻辑。
+9. **实机 sidecar 托管**：网络/OAuth 失败期间 Antigravity 的 sidecar_manager 曾约 3 秒后停止插件 sidecar，当时用独立 Node sidecar 兜底；现在宿主 sidecar 已能持续运行（`~/.gemini/config/plugins/hajimi-widget` junction 到工作区），**不要再并行启动独立 Node sidecar**：双 sidecar 会各自持有不同 rev 的内存 store、交替回包，导致设置/气泡框切换被旧状态弹回（详见 2.9 实机排障）。若宿主再次停止 sidecar，再临时用独立进程兜底并先确认没有两个 hajimi sidecar 同时连着 CDP。
 10. **提示文案**：纯文本模板不渲染 HTML/Markdown；模块化提醒卡片支持完整气泡模块与 `{spent}{cost}{weekly}{today}{fivehour}{threshold}{prompt}{session}{tokens}` 等占位符，未知占位符原样保留。图片模块已强制独占一行且每卡仅一个。
 11. **关于/更新**：关于/自检与复制诊断已做；“检查更新”暂未接入，只提示尚未发布到 GitHub、上 GitHub 后再接，不联网检查。
 12. **未做（按要求暂不做的宿主差异）**：DeepSeek 账号/API key 余额、充值/赠金/余额校正、34 厂商余额模板、Codex 会话统计、DeepSeek 峰谷计价/节假日模块、DSH 真实 usage/审批事件。

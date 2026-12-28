@@ -973,6 +973,94 @@ export function buildInjectScript({
     const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
     const defState = APP.defaults;
     const defQuotes = defState.quotes.slice();
+    const FRAME_CLASSIC_D = 'M 827 248 A 373 232 0 1 0 81 246 A 373 232 0 0 0 301 465 A 57 32 10 0 0 413 484 A 373 232 0 0 0 827 248 Z';
+    const FRAME_ROUNDRECT_D = 'M 146 15 H 762 A 65 65 0 0 1 827 80 V 414 A 65 65 0 0 1 762 479 H 146 A 65 65 0 0 1 81 414 V 80 A 65 65 0 0 1 146 15 Z';
+    function buildZigzagPath() {
+      const b = { x: 81, y: 15, w: 746, h: 464 };
+      const r2 = (n) => Math.round(n * 100) / 100;
+      const tooth = b.h * 0.04;
+      const unit = (2 * (b.w + b.h)) / 24;
+      const oddCount = (len) => {
+        let n = Math.max(3, Math.round(len / unit));
+        if (n % 2 === 0) n++;
+        return n;
+      };
+      const nT = oddCount(b.w);
+      const nS = oddCount(b.h);
+      let d = '';
+      const seg = (x, y) => { d += (d ? ' L ' : 'M ') + r2(x) + ' ' + r2(y); };
+      let i;
+      for (i = 0; i < nT; i++) {
+        const xa = b.x + b.w * i / nT, xb = b.x + b.w * (i + 1) / nT;
+        const lv = (i % 2 === 0) ? b.y : b.y + tooth;
+        seg(xa, lv); seg(xb, lv);
+      }
+      for (i = 0; i < nS; i++) {
+        const ya = b.y + b.h * i / nS, yb = b.y + b.h * (i + 1) / nS;
+        const lv = (i % 2 === 0) ? b.x + b.w : b.x + b.w - tooth;
+        seg(lv, ya); seg(lv, yb);
+      }
+      for (i = 0; i < nT; i++) {
+        const xa = b.x + b.w - b.w * i / nT, xb = b.x + b.w - b.w * (i + 1) / nT;
+        const lv = (i % 2 === 0) ? b.y + b.h : b.y + b.h - tooth;
+        seg(xa, lv); seg(xb, lv);
+      }
+      for (i = 0; i < nS; i++) {
+        const ya = b.y + b.h - b.h * i / nS, yb = b.y + b.h - b.h * (i + 1) / nS;
+        const lv = (i % 2 === 0) ? b.x : b.x + tooth;
+        seg(lv, ya); seg(lv, yb);
+      }
+      return d + ' Z';
+    }
+    const FRAME_D = { classic: FRAME_CLASSIC_D, roundrect: FRAME_ROUNDRECT_D, zigzag: buildZigzagPath() };
+    const FRAME_TYPE_LABEL = { classic: '经典', roundrect: '圆角', zigzag: '锯齿' };
+    function bubbleFramesList() {
+      const list = Array.isArray(state.bubbleFrames) ? state.bubbleFrames.filter((f) => f && typeof f === 'object' && f.id) : [];
+      if (list.length) return list;
+      const defaults = Array.isArray(defState.bubbleFrames) && defState.bubbleFrames.length ? defState.bubbleFrames : [{ id: 'frame_classic', name: '经典', type: 'classic', fill: '#FFFFFF', stroke: '#203170', lineW: 18 }];
+      return cloneJson(defaults);
+    }
+    function frameById(id) {
+      const frames = bubbleFramesList();
+      return frames.find((f) => f.id === id) || frames.find((f) => f.id === state.bubbleFrameId) || frames[0];
+    }
+    function frameSelectOptions(current, includeDefault) {
+      const frames = bubbleFramesList();
+      return (includeDefault ? '<option value="">默认框</option>' : '') +
+        frames.map((f) => '<option value="' + escHtml(f.id) + '"' + (f.id === current ? ' selected' : '') + '>' + escHtml(f.name || FRAME_TYPE_LABEL[f.type] || f.type) + '</option>').join('');
+    }
+    let activeFrameId = '';
+    function applyFrame(frameId) {
+      const f = frameById(frameId || state.bubbleFrameId);
+      const svg = ovalEl.querySelector('.hj-shapewrap svg');
+      if (!svg) return;
+      const d = FRAME_D[f.type] || FRAME_CLASSIC_D;
+      const lineW = String(Math.max(0, Math.min(60, Number(f.lineW) || 0)));
+      const shape = svg.querySelector('.hj-bshape');
+      if (shape) {
+        shape.setAttribute('d', d);
+        shape.setAttribute('fill', f.fill || '#FFFFFF');
+        shape.setAttribute('stroke', f.stroke || '#203170');
+        shape.setAttribute('stroke-width', lineW);
+      }
+      svg.querySelectorAll('.hj-b1,.hj-b2').forEach((el) => {
+        el.setAttribute('fill', f.fill || '#FFFFFF');
+        el.setAttribute('stroke', f.stroke || '#203170');
+        el.setAttribute('stroke-width', lineW);
+      });
+      activeFrameId = f.id;
+      ovalEl.dataset.frame = f.id;
+    }
+    function framePreviewSvg(f, width, height) {
+      const d = FRAME_D[f.type] || FRAME_CLASSIC_D;
+      const lineW = String(Math.max(0, Math.min(60, Number(f.lineW) || 0)));
+      const fill = escHtml(f.fill || '#FFFFFF');
+      const stroke = escHtml(f.stroke || '#203170');
+      return '<svg viewBox="0 0 1026 700" width="' + width + '" height="' + height + '" style="flex:0 0 auto;display:block;" xmlns="http://www.w3.org/2000/svg">' +
+        '<path d="' + d + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + lineW + '" stroke-linejoin="round" stroke-linecap="round"/>' +
+        '<ellipse cx="352" cy="561" rx="37.5" ry="26" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + lineW + '"/>' +
+        '<ellipse cx="442" cy="646" rx="24.5" ry="18" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + lineW + '"/></svg>';
+    }
     function readLocal(key) {
       try { return localStorage.getItem(key); } catch { return null; }
     }
@@ -1014,11 +1102,30 @@ export function buildInjectScript({
       s.priceInput = clampNumber(s.priceInput, 0, 1e9, 0);
       s.priceCache = clampNumber(s.priceCache, 0, 1e9, 0);
       s.priceOutput = clampNumber(s.priceOutput, 0, 1e9, 0);
-      s.priceCurrency = typeof s.priceCurrency === 'string' && s.priceCurrency.trim() ? s.priceCurrency.trim().slice(0, 12) : 'CNY';
+      s.priceCurrency = String(s.priceCurrency || '').trim().toUpperCase() === 'USD' ? 'USD' : 'CNY';
+      s.usdRate = clampNumber(s.usdRate, 0.01, 1000, 7.2);
+      const rawModelPrices = s.modelPrices && typeof s.modelPrices === 'object' && !Array.isArray(s.modelPrices) ? s.modelPrices : {};
+      const cleanModelPrices = {};
+      for (const [model, val] of Object.entries(rawModelPrices).slice(0, 60)) {
+        const key = String(model || '').trim().slice(0, 120);
+        if (!key || !val || typeof val !== 'object') continue;
+        cleanModelPrices[key] = {
+          input: clampNumber(val.input, 0, 1e9, 0),
+          cache: clampNumber(val.cache, 0, 1e9, 0),
+          output: clampNumber(val.output, 0, 1e9, 0),
+          currency: String(val.currency || '').trim().toUpperCase() === 'USD' ? 'USD' : 'CNY',
+        };
+      }
+      s.modelPrices = cleanModelPrices;
       s.alertAutoCloseSec = clampNumber(s.alertAutoCloseSec, 0, 3600, 6);
       s.waitAutoCloseSec = clampNumber(s.waitAutoCloseSec, 0, 3600, 0);
       s.moduleLibrary = Array.isArray(s.moduleLibrary) ? cloneJson(s.moduleLibrary) : [];
       s.reminderCards = s.reminderCards && typeof s.reminderCards === 'object' && !Array.isArray(s.reminderCards) ? cloneJson(s.reminderCards) : { turn: null, alert: null, wait: null };
+      s.bubbleFrames = Array.isArray(s.bubbleFrames) && s.bubbleFrames.length
+        ? cloneJson(s.bubbleFrames).filter((f) => f && typeof f === 'object' && f.id)
+        : cloneJson(Array.isArray(defState.bubbleFrames) && defState.bubbleFrames.length ? defState.bubbleFrames : [{ id: 'frame_classic', name: '经典', type: 'classic', fill: '#FFFFFF', stroke: '#203170', lineW: 18 }]);
+      if (!s.bubbleFrames.length) s.bubbleFrames = [{ id: 'frame_classic', name: '经典', type: 'classic', fill: '#FFFFFF', stroke: '#203170', lineW: 18 }];
+      if (!s.bubbleFrames.some((f) => f.id === s.bubbleFrameId)) s.bubbleFrameId = s.bubbleFrames[0].id;
       s.bubbleTitle = typeof s.bubbleTitle === 'string' && s.bubbleTitle.trim() ? s.bubbleTitle.trim().slice(0, 80) : 'Gemini 周额度';
       s.turnSpentTitle = typeof s.turnSpentTitle === 'string' && s.turnSpentTitle.trim() ? s.turnSpentTitle.trim().slice(0, 80) : '本次 5h 额度花费';
       s.turnUnknownTitle = typeof s.turnUnknownTitle === 'string' && s.turnUnknownTitle.trim() ? s.turnUnknownTitle.trim().slice(0, 80) : '本轮已完成 · 5h 剩余';
@@ -1245,6 +1352,7 @@ export function buildInjectScript({
       lastQueuedForSettings = cloneJson(state);
       applyPos();
       refreshRoleSelect();
+      applyFrame(thought.classList.contains('open') ? activeFrameId : state.bubbleFrameId);
       if (openModalRefresh) openModalRefresh();
     }
     function requestAsset(key) {
@@ -1346,8 +1454,15 @@ export function buildInjectScript({
       };
     }
 
+    const BUILTIN_ROLES = [
+      { id: 'default', name: '哈基米娘', asset: 'mascot' },
+      { id: 'dsniang', name: 'DSniang（原版）', asset: 'role:dsniang' },
+      { id: 'rua', name: 'rua（原版）', asset: 'role:rua' },
+    ];
     function getActiveRoleUri() {
-      if (state.activeRoleId && state.activeRoleId !== 'default') {
+      if (state.activeRoleId) {
+        const builtin = BUILTIN_ROLES.find((r) => r.id === state.activeRoleId);
+        if (builtin) return getAsset(builtin.asset);
         const found = loadRes().roles.find((r) => r.id === state.activeRoleId);
         if (found) return resourceUri(found);
       }
@@ -1363,9 +1478,12 @@ export function buildInjectScript({
     function refreshRoleSelect() {
       const res = loadRes();
       sRole.innerHTML = '';
-      const opt0 = document.createElement('option');
-      opt0.value = 'default'; opt0.textContent = '哈基米娘 (默认)';
-      sRole.appendChild(opt0);
+      for (const role of BUILTIN_ROLES) {
+        const opt = document.createElement('option');
+        opt.value = role.id;
+        opt.textContent = role.id === 'default' ? '哈基米娘 (默认)' : role.name;
+        sRole.appendChild(opt);
+      }
       for (const r of res.roles) {
         const o = document.createElement('option');
         o.value = r.id; o.textContent = r.name || '自定义角色';
@@ -1388,7 +1506,9 @@ export function buildInjectScript({
       requestAsset(soundKeyToAsset(state.doneSoundKey || 'cost'));
       requestAsset(soundKeyToAsset(state.waitSoundKey || 'a'));
       requestAsset(soundKeyToAsset(state.approvalSoundKey || 'a'));
-      if (state.activeRoleId && state.activeRoleId !== 'default') requestAsset('role:' + state.activeRoleId);
+      const builtin = BUILTIN_ROLES.find((r) => r.id === state.activeRoleId);
+      if (builtin && builtin.asset !== 'mascot') requestAsset(builtin.asset);
+      else if (state.activeRoleId && !builtin) requestAsset('role:' + state.activeRoleId);
     }
     function resolvePressPack(pack) {
       if (pack === 'duck' || pack === 'd1') {
@@ -1482,9 +1602,10 @@ export function buildInjectScript({
     let quotaRefreshFailedAt = 0;
     let waitAutoCloseTimer = null;
 
-    function setBubbleMode(mode, payload, extraVars, waitCard = false) {
+    function setBubbleMode(mode, payload, extraVars, waitCard = false, frameId = '') {
       bubbleCurrentMode = mode;
       bubbleWaitShown = (mode === 'wait') || (mode === 'template' && waitCard);
+      applyFrame(frameId || (payload && payload.frameId) || state.bubbleFrameId);
       bubbleWaitEl.style.display = 'none';
       bubbleTemplateEl.style.display = 'none';
       bubbleQuoteEl.style.display = '';
@@ -2141,11 +2262,12 @@ export function buildInjectScript({
     }
     function showSequenceItem(item) {
       const target = item && item.type === 'choice' ? pickChoiceOption(item) : item;
+      const frameId = (target && target.frameId) || (item && item.frameId) || state.bubbleFrameId;
       if (!target || target.type === 'quota') {
         bubbleSeqIndex = Math.max(0, bubbleSeqIndex);
-        setBubbleMode('quota');
+        setBubbleMode('quota', null, null, false, frameId);
       } else {
-        setBubbleMode('template', target);
+        setBubbleMode('template', target, null, false, frameId);
       }
       readTelemetry();
     }
@@ -2215,9 +2337,11 @@ export function buildInjectScript({
         return;
       }
       bubbleSeqIndex = quotaIndex >= 0 ? quotaIndex : -1;
+      const quotaStep = quotaIndex >= 0 ? seq[quotaIndex] : null;
+      const quotaFrame = (quotaStep && quotaStep.frameId) || state.bubbleFrameId;
       const swap = thought.classList.contains('open');
       sceneOpen(() => {
-        setBubbleMode('quota');
+        setBubbleMode('quota', null, null, false, quotaFrame);
         readTelemetry();
       }, BUBBLE_MS, { swap });
     }
@@ -2511,17 +2635,48 @@ export function buildInjectScript({
       return null;
     }
     function formatMoney(value, settings) {
-      const cur = (settings && settings.priceCurrency) || 'CNY';
-      const symbol = cur === 'CNY' ? '¥' : cur === 'USD' ? '$' : cur + ' ';
-      return symbol + Number(value || 0).toFixed(4);
+      // All estimates are settled in CNY; USD unit prices are converted by usdRate.
+      return '¥' + Number(value || 0).toFixed(4);
+    }
+    function priceForModel(model, settings) {
+      const table = settings && settings.modelPrices && typeof settings.modelPrices === 'object' ? settings.modelPrices : {};
+      const mp = model && table[model];
+      if (mp && typeof mp === 'object') {
+        return {
+          input: Number(mp.input) || 0,
+          cache: Number(mp.cache) || 0,
+          output: Number(mp.output) || 0,
+          currency: String(mp.currency || '').trim().toUpperCase() === 'USD' ? 'USD' : 'CNY',
+        };
+      }
+      return {
+        input: Number(settings && settings.priceInput) || 0,
+        cache: Number(settings && settings.priceCache) || 0,
+        output: Number(settings && settings.priceOutput) || 0,
+        currency: String((settings && settings.priceCurrency) || '').trim().toUpperCase() === 'USD' ? 'USD' : 'CNY',
+      };
+    }
+    function estimateTokenCost(tokens, model, settings) {
+      if (!tokens || !settings) return 0;
+      const p = priceForModel(model, settings);
+      const raw = (Number(tokens.input) || 0) / 1e6 * p.input +
+        (Number(tokens.cache) || 0) / 1e6 * p.cache +
+        (Number(tokens.output) || 0) / 1e6 * p.output;
+      const rate = p.currency === 'USD' ? (Number(settings.usdRate) || 7.2) : 1;
+      return raw * rate;
     }
     function estimateCost(r, settings) {
       if (!settings || !settings.costEstimateOn) return null;
+      if (r && r.modelUsage && Object.keys(r.modelUsage).length) {
+        let total = 0;
+        for (const [model, usage] of Object.entries(r.modelUsage)) {
+          total += estimateTokenCost(usage && usage.tokens, model, settings);
+        }
+        return total;
+      }
       const t = recordTokens(r);
       if (!t) return null;
-      return (Number(t.input) || 0) / 1e6 * (Number(settings.priceInput) || 0) +
-        (Number(t.cache) || 0) / 1e6 * (Number(settings.priceCache) || 0) +
-        (Number(t.output) || 0) / 1e6 * (Number(settings.priceOutput) || 0);
+      return estimateTokenCost(t, r && r.model, settings);
     }
     function diagnosticsLiveHtml(q) {
       const quote = q || {};
@@ -2760,6 +2915,9 @@ export function buildInjectScript({
             editor = '<div class="hj-card" style="border-color:#4f6ef7;">' +
               '<div class="hj-card-t">裁剪音频</div>' +
               '<div class="hj-mrow"><span class="hj-mlbl">名称</span><input class="hj-textarea" id="au-name" style="min-height:0;padding:4px 8px;" value="' + escHtml(pending.name) + '" /></div>' +
+              '<div class="hj-mrow"><span class="hj-mlbl">波形</span><div style="flex:1;min-width:0;"><canvas id="au-wave" width="640" height="84" title="拖动选择裁剪区间；放大后滚轮平移" style="width:100%;height:84px;border-radius:8px;border:1px solid #dbe3f0;display:block;cursor:crosshair;touch-action:none;"></canvas></div></div>' +
+              '<div class="hj-mrow"><span class="hj-mlbl">波形缩放</span><input class="hj-range" id="au-zoom" type="range" min="1" max="16" step="1" value="' + (pending.zoom || 1) + '" /><span id="au-zoom-v" style="width:36px;text-align:right;">' + (pending.zoom || 1) + '×</span>' +
+              '<span class="hj-mlbl" style="min-width:0;margin-left:6px;">视窗</span><input class="hj-range" id="au-offset" type="range" min="0" max="' + Math.max(0, 1 - 1 / (pending.zoom || 1)) + '" step="0.001" value="' + (pending.offset || 0) + '" /><span id="au-offset-v" style="width:40px;text-align:right;">' + Math.round((pending.offset || 0) * 100) + '%</span></div>' +
               '<div class="hj-mrow"><span class="hj-mlbl">起点</span><input class="hj-range" id="au-start" type="range" min="0" max="' + pending.duration + '" step="0.05" value="' + pending.start + '" /><span id="au-start-v" style="width:42px;text-align:right;">' + pending.start.toFixed(2) + 's</span></div>' +
               '<div class="hj-mrow"><span class="hj-mlbl">终点</span><input class="hj-range" id="au-end" type="range" min="0" max="' + pending.duration + '" step="0.05" value="' + pending.end + '" /><span id="au-end-v" style="width:42px;text-align:right;">' + pending.end.toFixed(2) + 's</span></div>' +
               '<div class="hj-mrow"><span style="font-size:11px;color:#64748b;">原长 ' + pending.duration.toFixed(2) + 's · 将保存裁剪为 WAV</span><span style="flex:1;"></span><button class="hj-mbtn ghost" id="au-preview">▶ 试听片段</button><button class="hj-mbtn" id="au-save-clip">保存片段</button><button class="hj-mbtn ghost" id="au-cancel-clip">取消</button></div>' +
@@ -2783,7 +2941,7 @@ export function buildInjectScript({
               const decoded = await decodeAudioData(buf);
               if (decoded.duration > 60) { alert('单个音频时长不能超过 60 秒'); return; }
               const full = encodeWavChannels(Array.from({ length: decoded.numberOfChannels }, (_, ch) => decoded.getChannelData(ch)), decoded.sampleRate);
-              pending = { id: '', name: name || '音频片段', buffer: decoded, duration: decoded.duration, start: 0, end: decoded.duration, previewUri: full.uri };
+              pending = { id: '', name: name || '音频片段', buffer: decoded, duration: decoded.duration, start: 0, end: decoded.duration, previewUri: full.uri, zoom: 1, offset: 0, peaks: null };
               render();
             } catch { alert('音频解码失败，请换一个文件'); }
             finally { pendingBusy = false; }
@@ -2799,7 +2957,7 @@ export function buildInjectScript({
                 const bytes = await (await fetch(uri)).arrayBuffer();
                 const decoded = await decodeAudioData(bytes);
                 const full = encodeWavChannels(Array.from({ length: decoded.numberOfChannels }, (_, ch) => decoded.getChannelData(ch)), decoded.sampleRate);
-                pending = { id: clip.id, name: clip.name, buffer: decoded, duration: decoded.duration, start: 0, end: decoded.duration, previewUri: full.uri };
+                pending = { id: clip.id, name: clip.name, buffer: decoded, duration: decoded.duration, start: 0, end: decoded.duration, previewUri: full.uri, zoom: 1, offset: 0, peaks: null };
                 render();
               } catch { alert('音频解码失败'); }
               finally { pendingBusy = false; }
@@ -2816,17 +2974,155 @@ export function buildInjectScript({
             const nameInp = bd.querySelector('#au-name');
             const startInp = bd.querySelector('#au-start');
             const endInp = bd.querySelector('#au-end');
+            const drawWave = () => {
+              const canvas = bd.querySelector('#au-wave');
+              if (!canvas || !pending) return;
+              const ctx = canvas.getContext('2d');
+              if (!ctx) return;
+              const W = canvas.width, H = canvas.height;
+              const buckets = 600;
+              if (!pending.peaks) {
+                const buf = pending.buffer;
+                const len = buf.length;
+                const peaks = new Float32Array(buckets);
+                const channels = Math.min(2, buf.numberOfChannels || 1);
+                for (let ch = 0; ch < channels; ch++) {
+                  const data = buf.getChannelData(ch);
+                  for (let i = 0; i < buckets; i++) {
+                    const a = Math.floor(len * i / buckets);
+                    const b = Math.max(a + 1, Math.floor(len * (i + 1) / buckets));
+                    const stride = Math.max(1, Math.floor((b - a) / 64));
+                    let peak = 0;
+                    for (let k = a; k < b; k += stride) {
+                      const v = Math.abs(data[k] || 0);
+                      if (v > peak) peak = v;
+                    }
+                    if (peak > peaks[i]) peaks[i] = peak;
+                  }
+                }
+                pending.peaks = peaks;
+              }
+              const zoom = Math.max(1, Math.min(16, Number(pending.zoom) || 1));
+              const vis = 1 / zoom;
+              const off = Math.max(0, Math.min(1 - vis, Number(pending.offset) || 0));
+              pending.offset = off;
+              ctx.clearRect(0, 0, W, H);
+              ctx.fillStyle = '#f8fafc';
+              ctx.fillRect(0, 0, W, H);
+              const b0 = off * buckets;
+              const b1 = (off + vis) * buckets;
+              const bucketW = W / (b1 - b0);
+              ctx.fillStyle = '#8fa3d4';
+              for (let x = 0; x < W; x++) {
+                const bi = Math.max(0, Math.min(buckets - 1, Math.floor(b0 + x / bucketW)));
+                const peak = pending.peaks[bi] || 0;
+                const h = Math.max(1, Math.round(peak * (H / 2 - 6)));
+                ctx.fillRect(x, H / 2 - h, 1, h * 2);
+              }
+              const dur = Math.max(0.001, pending.duration);
+              const xa = Math.max(0, Math.min(W, ((pending.start / dur - off) / vis) * W));
+              const xb = Math.max(0, Math.min(W, ((pending.end / dur - off) / vis) * W));
+              if (xb > xa) {
+                ctx.fillStyle = 'rgba(79,110,247,0.14)';
+                ctx.fillRect(xa, 0, xb - xa, H);
+                ctx.fillStyle = '#4f6ef7';
+                ctx.fillRect(xa, 0, 1.5, H);
+                ctx.fillRect(xb - 1.5, 0, 1.5, H);
+              }
+              ctx.fillStyle = '#64748b';
+              ctx.font = '10px sans-serif';
+              ctx.fillText((off * dur).toFixed(2) + 's', 4, H - 4);
+              const endLabel = ((off + vis) * dur).toFixed(2) + 's';
+              ctx.fillText(endLabel, W - ctx.measureText(endLabel).width - 4, H - 4);
+            };
             nameInp.oninput = () => { pending.name = nameInp.value; };
             startInp.oninput = () => {
               pending.start = Math.min(Number(startInp.value), pending.end - 0.05);
               startInp.value = String(pending.start);
               bd.querySelector('#au-start-v').textContent = pending.start.toFixed(2) + 's';
+              drawWave();
             };
             endInp.oninput = () => {
               pending.end = Math.max(Number(endInp.value), pending.start + 0.05);
               endInp.value = String(pending.end);
               bd.querySelector('#au-end-v').textContent = pending.end.toFixed(2) + 's';
+              drawWave();
             };
+            const zoomInp = bd.querySelector('#au-zoom');
+            const offsetInp = bd.querySelector('#au-offset');
+            const zoomV = bd.querySelector('#au-zoom-v');
+            const offsetV = bd.querySelector('#au-offset-v');
+            const syncOffset = () => {
+              const z = Math.max(1, Math.min(16, Number(pending.zoom) || 1));
+              const maxOff = Math.max(0, 1 - 1 / z);
+              pending.offset = Math.max(0, Math.min(maxOff, Number(pending.offset) || 0));
+              offsetInp.max = String(maxOff);
+              offsetInp.value = String(pending.offset);
+              offsetInp.disabled = maxOff <= 0;
+              zoomV.textContent = z + '×';
+              offsetV.textContent = Math.round(pending.offset * 100) + '%';
+            };
+            zoomInp.oninput = () => {
+              pending.zoom = clampNumber(zoomInp.value, 1, 16, 1);
+              syncOffset();
+              drawWave();
+            };
+            offsetInp.oninput = () => {
+              pending.offset = Number(offsetInp.value) || 0;
+              syncOffset();
+              drawWave();
+            };
+            const canvas = bd.querySelector('#au-wave');
+            let selAnchor = null;
+            const xToTime = (clientX) => {
+              const rect = canvas.getBoundingClientRect();
+              const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+              const z = Math.max(1, Math.min(16, Number(pending.zoom) || 1));
+              const vis = 1 / z;
+              const off = Math.max(0, Math.min(1 - vis, Number(pending.offset) || 0));
+              return (off + ratio * vis) * pending.duration;
+            };
+            const setRangeFromTimes = (a, b) => {
+              const dur = pending.duration;
+              let s = Math.max(0, Math.min(Math.max(0, dur - 0.05), Math.min(a, b)));
+              let e = Math.max(s + 0.05, Math.min(dur, Math.max(a, b)));
+              if (e - s < 0.05) e = Math.min(dur, s + 0.05);
+              s = Math.round(s * 100) / 100;
+              e = Math.round(e * 100) / 100;
+              pending.start = s;
+              pending.end = Math.max(e, s + 0.05);
+              startInp.value = String(pending.start);
+              endInp.value = String(pending.end);
+              bd.querySelector('#au-start-v').textContent = pending.start.toFixed(2) + 's';
+              bd.querySelector('#au-end-v').textContent = pending.end.toFixed(2) + 's';
+              drawWave();
+            };
+            canvas.addEventListener('pointerdown', (e) => {
+              if (!pending) return;
+              e.preventDefault();
+              selAnchor = xToTime(e.clientX);
+              try { canvas.setPointerCapture(e.pointerId); } catch {}
+              setRangeFromTimes(selAnchor, Math.min(pending.duration, selAnchor + 0.05));
+            });
+            canvas.addEventListener('pointermove', (e) => {
+              if (selAnchor == null || !pending) return;
+              setRangeFromTimes(selAnchor, xToTime(e.clientX));
+            });
+            const endSel = () => { selAnchor = null; };
+            canvas.addEventListener('pointerup', endSel);
+            canvas.addEventListener('pointercancel', endSel);
+            canvas.addEventListener('wheel', (e) => {
+              const z = Math.max(1, Math.min(16, Number(pending.zoom) || 1));
+              if (z <= 1) return;
+              e.preventDefault();
+              const vis = 1 / z;
+              const dir = (e.deltaY > 0 || e.deltaX > 0) ? 1 : -1;
+              pending.offset = Math.max(0, Math.min(1 - vis, (Number(pending.offset) || 0) + dir * vis * 0.25));
+              syncOffset();
+              drawWave();
+            }, { passive: false });
+            syncOffset();
+            requestAnimationFrame(drawWave);
             bd.querySelector('#au-preview').onclick = () => {
               const audio = bd.querySelector('#au-full-audio');
               if (!audio) return;
@@ -3282,6 +3578,7 @@ export function buildInjectScript({
             }
             return '<div class="hj-seq-item"><b style="width:22px;">' + (i + 1) + '</b><span style="flex:1;">' + escHtml(label) + '</span>' +
               editButtons +
+              '<select class="hj-sel" data-seq-frame="' + i + '" title="此项使用的气泡框" style="max-width:92px;">' + frameSelectOptions(item.frameId || '', true) + '</select>' +
               '<button class="hj-mbtn ghost" data-seq-up="' + i + '"' + (i === 0 ? ' disabled' : '') + '>↑</button>' +
               '<button class="hj-mbtn ghost" data-seq-down="' + i + '"' + (i === seq.length - 1 ? ' disabled' : '') + '>↓</button>' +
               (seq.length > 1 ? '<button class="hj-mbtn danger" data-seq-del="' + i + '">删</button>' : '') + '</div>';
@@ -3300,9 +3597,23 @@ export function buildInjectScript({
           }).join('');
           const lib = Array.isArray(state.moduleLibrary) ? state.moduleLibrary : [];
           const libRows = lib.length ? lib.map((m, i) => '<div class="hj-row-item"><span style="flex:1;">' + escHtml(m.moduleName || '常用模块') + ' · ' + escHtml(m.type) + '</span><button class="hj-mbtn danger" data-lib-del="' + i + '">删</button></div>').join('') : '<div style="font-size:11.5px;color:#94a3b8;text-align:center;padding:6px;">暂无模块库条目；编辑卡片时点模块上的“存库”加入。</div>';
+          const frames = bubbleFramesList();
+          const framesHtml = '<div class="hj-card"><div class="hj-card-t"><span>气泡框库（' + frames.length + '）</span><span><select class="hj-sel" id="be-new-frame-type" style="width:84px;"><option value="classic">经典</option><option value="roundrect">圆角</option><option value="zigzag">锯齿</option></select> <button class="hj-mbtn" id="be-add-frame">+ 新建框</button></span></div>' +
+            '<div class="hj-mrow"><span class="hj-mlbl">默认气泡框</span><select class="hj-sel" id="be-default-frame">' + frames.map((f) => '<option value="' + escHtml(f.id) + '"' + (f.id === state.bubbleFrameId ? ' selected' : '') + '>' + escHtml(f.name || '气泡框') + ' · ' + escHtml(FRAME_TYPE_LABEL[f.type] || f.type) + '</option>').join('') + '</select></div>' +
+            '<div style="display:flex;flex-direction:column;gap:6px;">' + frames.map((f) => '<div class="hj-row-item" style="flex-wrap:wrap;gap:6px;">' +
+              framePreviewSvg(f, 72, 49) +
+              '<input class="hj-num" data-frame-name="' + escHtml(f.id) + '" value="' + escHtml(f.name || '') + '" style="width:84px;" title="框名称"/>' +
+              '<select class="hj-sel" data-frame-type="' + escHtml(f.id) + '" style="width:74px;" title="框类型">' + ['classic', 'roundrect', 'zigzag'].map((t) => '<option value="' + t + '"' + (t === f.type ? ' selected' : '') + '>' + FRAME_TYPE_LABEL[t] + '</option>').join('') + '</select>' +
+              '<label style="font-size:10.5px;color:#64748b;display:inline-flex;align-items:center;gap:3px;">底色<input type="color" data-frame-fill="' + escHtml(f.id) + '" value="' + escHtml(f.fill || '#FFFFFF') + '" style="width:24px;height:20px;padding:0;border:none;background:none;"/></label>' +
+              '<label style="font-size:10.5px;color:#64748b;display:inline-flex;align-items:center;gap:3px;">描边<input type="color" data-frame-stroke="' + escHtml(f.id) + '" value="' + escHtml(f.stroke || '#203170') + '" style="width:24px;height:20px;padding:0;border:none;background:none;"/></label>' +
+              '<label style="font-size:10.5px;color:#64748b;display:inline-flex;align-items:center;gap:3px;">粗细<input class="hj-num" type="number" min="0" max="60" data-frame-w="' + escHtml(f.id) + '" value="' + escHtml(String(f.lineW == null ? 18 : f.lineW)) + '" style="width:44px;"/></label>' +
+              (f.id === state.bubbleFrameId ? '<span style="font-size:10.5px;color:#4f6ef7;font-weight:700;">默认</span>' : '<button class="hj-mbtn ghost" data-frame-use="' + escHtml(f.id) + '">设为默认</button>') +
+              (frames.length > 1 ? '<button class="hj-mbtn danger" data-frame-del="' + escHtml(f.id) + '">删</button>' : '') + '</div>').join('') + '</div>' +
+            '<div style="font-size:10.5px;color:#64748b;">每步点击序列可在行尾单独选框；自定义卡片/提醒卡编辑页也能指定框。修改即时生效；文字安全区沿用原版经典框。</div></div>';
           bd.innerHTML = '<div class="hj-card"><div class="hj-card-t"><span>点击序列</span><span><button class="hj-mbtn" id="be-add-card">+ 自定义卡片</button> <button class="hj-mbtn" id="be-add-choice">+ A/B 加权选择</button> <button class="hj-mbtn ghost" id="be-reset">恢复默认</button></span></div>' +
             seqRows +
             '<div style="font-size:11px;color:#64748b;">原版 dsh-whale-widget 交互：点角色时气泡关闭则从第 1 项弹出；正显示语录/卡片则回到第 1 项（额度卡）；已是第 1 项仅续时。点气泡在语录/自定义卡片之间切换（A/B 每轮按权重抽一个且不连续重复），最后一张再点收起。</div></div>' +
+            framesHtml +
             '<div class="hj-card"><div class="hj-card-t">模块化提醒（本轮消耗 / 额度预警 / 等待）</div>' + reminderRows +
             '<div style="font-size:10.5px;color:#64748b;">卡片可自由排版文字、图片、随机语录等；占位符支持 {spent} {weekly} {today} {fivehour} {threshold} {prompt} {session} {tokens}。</div></div>' +
             '<div class="hj-card"><div class="hj-card-t"><span>模块库（' + lib.length + '）</span></div>' + libRows + '</div>' +
@@ -3333,6 +3644,69 @@ export function buildInjectScript({
             state.bubbleSequence = nowSeq.concat([choice]); save(); bubbleSeqIndex = -1; renderRoot();
           };
           bd.querySelector('#be-reset').onclick = () => { state.bubbleSequence = defaultBubbleSequence(); save(); bubbleSeqIndex = -1; renderRoot(); };
+          bd.querySelector('#be-default-frame').onchange = (e) => { state.bubbleFrameId = e.target.value; activeFrameId = ''; save(); applyFrame(state.bubbleFrameId); renderRoot(); };
+          bd.querySelector('#be-add-frame').onclick = () => {
+            const typeSel = bd.querySelector('#be-new-frame-type');
+            const type = ['classic', 'roundrect', 'zigzag'].includes(typeSel.value) ? typeSel.value : 'classic';
+            const list = bubbleFramesList().map((f) => Object.assign({}, f));
+            if (list.length >= 12) { alert('气泡框最多 12 个'); return; }
+            list.push({ id: newId('frame_'), name: FRAME_TYPE_LABEL[type] + '框 ' + (list.length + 1), type, fill: '#FFFFFF', stroke: '#203170', lineW: 18 });
+            state.bubbleFrames = list; save(); renderRoot();
+          };
+          bd.querySelectorAll('[data-seq-frame]').forEach((sel) => {
+            sel.onchange = () => {
+              const arr = bubbleSequence().slice();
+              const i = Number(sel.dataset.seqFrame);
+              if (!arr[i]) return;
+              const item = Object.assign({}, arr[i]);
+              if (sel.value) item.frameId = sel.value; else delete item.frameId;
+              arr[i] = item; state.bubbleSequence = arr; save();
+            };
+          });
+          bd.querySelectorAll('[data-frame-use]').forEach((btn) => {
+            btn.onclick = () => { state.bubbleFrameId = btn.dataset.frameUse; activeFrameId = ''; save(); applyFrame(state.bubbleFrameId); renderRoot(); };
+          });
+          bd.querySelectorAll('[data-frame-del]').forEach((btn) => {
+            btn.onclick = () => {
+              const id = btn.dataset.frameDel;
+              const list = bubbleFramesList().filter((f) => f.id !== id);
+              if (!list.length) return;
+              state.bubbleFrames = list.map((f) => Object.assign({}, f));
+              if (state.bubbleFrameId === id) state.bubbleFrameId = list[0].id;
+              const clear = (obj) => { if (obj && obj.frameId === id) delete obj.frameId; };
+              state.bubbleSequence = bubbleSequence().slice().map((item) => {
+                const copy = cloneJson(item);
+                clear(copy);
+                if (Array.isArray(copy.options)) copy.options.forEach(clear);
+                return copy;
+              });
+              if (state.reminderCards) Object.keys(state.reminderCards).forEach((k) => clear(state.reminderCards[k]));
+              save(); applyFrame(state.bubbleFrameId); renderRoot();
+            };
+          });
+          bd.querySelectorAll('[data-frame-name]').forEach((inp) => {
+            inp.onchange = () => {
+              const id = inp.dataset.frameName;
+              const arr = bubbleFramesList().map((f) => Object.assign({}, f));
+              const f = arr.find((x) => x.id === id);
+              if (!f) return;
+              f.name = String(inp.value || '').trim().slice(0, 24) || '气泡框';
+              state.bubbleFrames = arr; save(); renderRoot();
+            };
+          });
+          const patchFrame = (id, patch, rerender) => {
+            const arr = bubbleFramesList().map((f) => Object.assign({}, f));
+            const f = arr.find((x) => x.id === id);
+            if (!f) return;
+            Object.assign(f, patch);
+            state.bubbleFrames = arr; save();
+            applyFrame(activeFrameId || state.bubbleFrameId);
+            if (rerender) renderRoot();
+          };
+          bd.querySelectorAll('[data-frame-type]').forEach((sel) => { sel.onchange = () => patchFrame(sel.dataset.frameType, { type: ['classic', 'roundrect', 'zigzag'].includes(sel.value) ? sel.value : 'classic' }, true); });
+          bd.querySelectorAll('[data-frame-fill]').forEach((inp) => { inp.onchange = () => patchFrame(inp.dataset.frameFill, { fill: /^#[0-9a-fA-F]{6}$/.test(inp.value) ? inp.value : '#FFFFFF' }, true); });
+          bd.querySelectorAll('[data-frame-stroke]').forEach((inp) => { inp.onchange = () => patchFrame(inp.dataset.frameStroke, { stroke: /^#[0-9a-fA-F]{6}$/.test(inp.value) ? inp.value : '#203170' }, true); });
+          bd.querySelectorAll('[data-frame-w]').forEach((inp) => { inp.onchange = () => patchFrame(inp.dataset.frameW, { lineW: clampNumber(inp.value, 0, 60, 18) }, true); });
           bd.querySelector('#be-add-img').onclick = () => pickImageFile((name, uri) => {
             addResource({ id: newId('bi_'), name, kind: 'bubble', uri });
             setTimeout(() => { if (editingCard) renderEditor(); else renderRoot(); }, 150);
@@ -3399,6 +3773,7 @@ export function buildInjectScript({
             (lib.length ? lib.map((m, i) => '<button class="hj-mbtn ghost" draggable="true" data-lib-insert="' + i + '" title="点击插入所选行，或拖到目标模块/行" style="margin:3px;">' + escHtml(m.moduleName || '常用模块') + ' · ' + escHtml(m.type) + '</button>').join('') : '<div style="font-size:11px;color:#94a3b8;">暂无模块库条目；点模块上的“存库”保存。</div>') + '</div>';
           bd.innerHTML = '<div class="hj-card"><div class="hj-card-t"><button class="hj-mbtn ghost" id="be-back">← 返回并保存</button><button class="hj-mbtn ghost" id="be-cancel-edit">返回不保存</button></div>' +
             '<div class="hj-mrow"><span class="hj-mlbl">卡片名</span><input class="hj-textarea" id="be-card-name" style="min-height:0;padding:4px 7px;" value="' + escHtml(editingCard.name || '') + '"/></div>' +
+            '<div class="hj-mrow"><span class="hj-mlbl">气泡框</span><select class="hj-sel" id="be-card-frame">' + frameSelectOptions(editingCard.frameId || '', true) + '</select><span style="font-size:10.5px;color:#64748b;">此卡片/提醒使用</span></div>' +
             '<div style="font-size:10.5px;color:#64748b;">拖拽 ⠿ 可重排整行/模块；触摸端长按 ⠿ 0.4 秒后拖动；支持并入上行、拆行、模块库。每卡最多 6 行、每行 6 个模块。占位符 {quota} {fivehour} {today} {session} {tokens} {spent} {weekly} {prompt}。</div></div>' +
             '<div id="be-edit-body" style="display:flex;flex-direction:column;gap:8px;">' + rowsHtml + '</div>' +
             '<button class="hj-mbtn" id="be-add-row">+ 添加一行</button>' + libEditor;
@@ -3429,6 +3804,11 @@ export function buildInjectScript({
             renderRoot();
           };
           bd.querySelector('#be-card-name').oninput = (e) => { editingCard.name = e.target.value; };
+          const cardFrameSel = bd.querySelector('#be-card-frame');
+          if (cardFrameSel) cardFrameSel.onchange = () => {
+            if (cardFrameSel.value) editingCard.frameId = cardFrameSel.value;
+            else delete editingCard.frameId;
+          };
           bd.querySelector('#be-back').onclick = () => finishEdit(true);
           bd.querySelector('#be-cancel-edit').onclick = () => finishEdit(false);
           bd.querySelector('#be-add-row').onclick = () => { if (editingCard.rows.length >= 6) return; editingCard.rows.push({ items: [] }); renderEditor(); };
@@ -3629,7 +4009,7 @@ export function buildInjectScript({
     }
 
     function openLedgerModal() {
-      const keys = ['alertOn', 'alertWeeklyLow', 'alertTodayHigh', 'costEstimateOn', 'priceInput', 'priceCache', 'priceOutput', 'priceCurrency'];
+      const keys = ['alertOn', 'alertWeeklyLow', 'alertTodayHigh', 'costEstimateOn', 'priceInput', 'priceCache', 'priceOutput', 'priceCurrency', 'usdRate', 'modelPrices'];
       let filterRange = 'all';
       let filterModel = 'all';
       let filterText = '';
@@ -3688,14 +4068,23 @@ export function buildInjectScript({
             }
           }
           const modelTotal = Object.values(modelAgg).reduce((sum, agg) => sum + agg.tokens.total, 0);
+          const modelPriceModels = Array.from(new Set([...modelNames, ...Object.keys(d.modelPrices || {})])).sort();
+          const modelPricesHtml = modelPriceModels.length
+            ? modelPriceModels.map((model) => {
+                const mp = d.modelPrices && d.modelPrices[model] ? d.modelPrices[model] : null;
+                const cur = mp && mp.currency === 'USD' ? 'USD' : 'CNY';
+                const priceInput = (field, label) => '<input class="hj-num" type="number" min="0" step="0.01" data-mp-model="' + escHtml(model) + '" data-mp-field="' + field + '" placeholder="' + label + '" value="' + (mp && mp[field] != null ? escHtml(String(mp[field])) : '') + '" style="width:62px;" title="' + label + ' / 百万 token"/>';
+                return '<div class="hj-mrow" style="flex-wrap:wrap;"><span class="hj-mlbl" style="width:100px;overflow:hidden;text-overflow:ellipsis;" title="' + escHtml(model) + '">' + escHtml(model) + '</span>' +
+                  priceInput('input', '输入') + priceInput('cache', '缓存') + priceInput('output', '输出') +
+                  '<select class="hj-sel" data-mp-cur="' + escHtml(model) + '" style="width:68px;"><option value="CNY"' + (cur === 'CNY' ? ' selected' : '') + '>CNY</option><option value="USD"' + (cur === 'USD' ? ' selected' : '') + '>USD</option></select></div>';
+              }).join('')
+            : '<div style="font-size:10.5px;color:#94a3b8;">暂无模型记录；有 token 记录后可逐模型填写。</div>';
           const modelAggHtml = Object.entries(modelAgg)
             .sort((a, b) => b[1].tokens.total - a[1].tokens.total)
             .map(([model, agg]) => {
               const shareValue = modelTotal > 0 ? agg.tokens.total / modelTotal * 100 : 0;
               const share = shareValue.toFixed(1) + '%';
-              const cost = d.costEstimateOn
-                ? (agg.tokens.input / 1e6 * (Number(d.priceInput) || 0) + agg.tokens.cache / 1e6 * (Number(d.priceCache) || 0) + agg.tokens.output / 1e6 * (Number(d.priceOutput) || 0))
-                : null;
+              const cost = d.costEstimateOn ? estimateTokenCost(agg.tokens, model, d) : null;
               return '<div class="hj-mrow" style="align-items:flex-start;"><span class="hj-mlbl" style="width:130px;overflow:hidden;text-overflow:ellipsis;" title="' + escHtml(model) + '">' + escHtml(model) + '</span><span style="flex:1;font-size:11.5px;color:#475569;line-height:1.55;">' + share + ' · ' + escHtml(formatTokens(agg.tokens.total)) + ' tokens（输入 ' + escHtml(formatTokens(agg.tokens.input)) + ' / 缓存 ' + escHtml(formatTokens(agg.tokens.cache)) + ' / 输出 ' + escHtml(formatTokens(agg.tokens.output)) + '）· ' + agg.rounds + ' 轮' + (cost != null ? ' · 估算 ' + escHtml(formatMoney(cost, d)) : '') +
                 '<div style="height:4px;background:#e2e8f0;border-radius:2px;margin-top:3px;overflow:hidden;"><div style="height:4px;width:' + shareValue.toFixed(1) + '%;background:#4f6ef7;border-radius:2px;"></div></div></span></div>';
             }).join('') || '<div style="font-size:11.5px;color:#94a3b8;text-align:center;padding:6px;">当前筛选范围暂无 token 数据</div>';
@@ -3735,9 +4124,7 @@ export function buildInjectScript({
             summaryResult = null;
             queueOp('records.ledger.summary', { cutoff, model: filterModel, text: filterText, filterKey: summaryKey });
           }
-          const tokenCost = (tokens) => d.costEstimateOn && tokens
-            ? ((Number(tokens.input) || 0) / 1e6 * (Number(d.priceInput) || 0) + (Number(tokens.cache) || 0) / 1e6 * (Number(d.priceCache) || 0) + (Number(tokens.output) || 0) / 1e6 * (Number(d.priceOutput) || 0))
-            : null;
+          const tokenCost = (tokens) => d.costEstimateOn && tokens ? estimateTokenCost(tokens, '', d) : null;
           const summaryHtml = () => {
             if (summaryLoading) return '<div style="font-size:11.5px;color:#64748b;text-align:center;padding:8px;">正在汇总活动账本与归档…</div>';
             if (summaryError) return '<div class="hj-warn">' + escHtml(summaryError) + '</div>';
@@ -3818,8 +4205,11 @@ export function buildInjectScript({
             <div class="hj-card">
               <div class="hj-card-t"><span>费用估算（可选）</span><label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input class="hj-chk" id="ml-cost-on" type="checkbox" \${d.costEstimateOn ? 'checked' : ''}/> 启用</label></div>
               <div class="hj-mrow"><span class="hj-mlbl">输入/百万</span><input class="hj-num" id="ml-pi" type="number" min="0" step="0.01" value="\${d.priceInput}" style="width:74px;"/><span class="hj-mlbl">缓存/百万</span><input class="hj-num" id="ml-pc" type="number" min="0" step="0.01" value="\${d.priceCache}" style="width:74px;"/></div>
-              <div class="hj-mrow"><span class="hj-mlbl">输出/百万</span><input class="hj-num" id="ml-po" type="number" min="0" step="0.01" value="\${d.priceOutput}" style="width:74px;"/><span class="hj-mlbl">币种</span><input class="hj-num" id="ml-cur" value="\${escHtml(d.priceCurrency || 'CNY')}" style="width:64px;"/></div>
-              <div style="font-size:10.5px;color:#64748b;">价格由你填写，插件不内置猜测价；仅按本轮 input/cache/output token 估算。当前筛选合计：\${d.costEstimateOn ? escHtml(formatMoney(filteredCost, d)) : '未启用'}</div>
+              <div class="hj-mrow"><span class="hj-mlbl">输出/百万</span><input class="hj-num" id="ml-po" type="number" min="0" step="0.01" value="\${d.priceOutput}" style="width:74px;"/><span class="hj-mlbl">币种</span><select class="hj-sel" id="ml-cur" style="width:72px;"><option value="CNY"\${d.priceCurrency !== 'USD' ? ' selected' : ''}>CNY</option><option value="USD"\${d.priceCurrency === 'USD' ? ' selected' : ''}>USD</option></select></div>
+              <div class="hj-mrow"><span class="hj-mlbl">USD→CNY 汇率</span><input class="hj-num" id="ml-rate" type="number" min="0.01" step="0.01" value="\${escHtml(String(d.usdRate == null ? 7.2 : d.usdRate))}" style="width:64px;"/><span style="font-size:10.5px;color:#64748b;">美元单价按此折算，账本统一显示 ¥</span></div>
+              <div style="font-size:11px;color:#475569;font-weight:600;margin-top:4px;">逐模型单价（可选；留空或 0 沿用全局）</div>
+              \${modelPricesHtml}
+              <div style="font-size:10.5px;color:#64748b;">价格由你填写，插件不内置猜测价；按本轮各模型 input/cache/output token 估算，USD 按汇率折算为 ¥。当前筛选合计：\${d.costEstimateOn ? escHtml(formatMoney(filteredCost, d)) : '未启用'}</div>
             </div>
             <div class="hj-card">
               <div class="hj-card-t">
@@ -3858,8 +4248,32 @@ export function buildInjectScript({
           bd.querySelector('#ml-w').onchange = (e) => { d.alertWeeklyLow = clampNumber(e.target.value, 0, 100, 20); };
           bd.querySelector('#ml-d').onchange = (e) => { d.alertTodayHigh = clampNumber(e.target.value, 0, 100, 30); };
           bd.querySelector('#ml-cost-on').onchange = (e) => { d.costEstimateOn = e.target.checked; redraw(); };
-          const bindPrice = (id, key, isText) => { bd.querySelector(id).onchange = (e) => { d[key] = isText ? (e.target.value || 'CNY') : Math.max(0, Number(e.target.value) || 0); redraw(); }; };
-          bindPrice('#ml-pi', 'priceInput', false); bindPrice('#ml-pc', 'priceCache', false); bindPrice('#ml-po', 'priceOutput', false); bindPrice('#ml-cur', 'priceCurrency', true);
+          const bindPrice = (id, key) => {
+            const el = bd.querySelector(id);
+            if (el) el.onchange = (e) => { d[key] = Math.max(0, Number(e.target.value) || 0); redraw(); };
+          };
+          bindPrice('#ml-pi', 'priceInput'); bindPrice('#ml-pc', 'priceCache'); bindPrice('#ml-po', 'priceOutput');
+          const curSel = bd.querySelector('#ml-cur');
+          if (curSel) curSel.onchange = (e) => { d.priceCurrency = e.target.value === 'USD' ? 'USD' : 'CNY'; redraw(); };
+          const rateInp = bd.querySelector('#ml-rate');
+          if (rateInp) rateInp.onchange = (e) => { d.usdRate = clampNumber(e.target.value, 0.01, 1000, 7.2); redraw(); };
+          const applyModelPrice = (model) => {
+            const next = Object.assign({}, d.modelPrices || {});
+            const prev = next[model] && typeof next[model] === 'object' ? Object.assign({}, next[model]) : { input: '', cache: '', output: '', currency: 'CNY' };
+            bd.querySelectorAll('[data-mp-model]').forEach((el) => {
+              if (el.dataset.mpModel !== model) return;
+              prev[el.dataset.mpField] = el.value === '' ? '' : Math.max(0, Number(el.value) || 0);
+            });
+            const cur = bd.querySelector('[data-mp-cur="' + CSS.escape(model) + '"]');
+            if (cur) prev.currency = cur.value === 'USD' ? 'USD' : 'CNY';
+            const filled = ['input', 'cache', 'output'].some((k) => prev[k] !== '' && Number(prev[k]) > 0) || prev.currency === 'USD';
+            if (filled) next[model] = { input: Number(prev.input) || 0, cache: Number(prev.cache) || 0, output: Number(prev.output) || 0, currency: prev.currency === 'USD' ? 'USD' : 'CNY' };
+            else delete next[model];
+            d.modelPrices = next;
+            redraw();
+          };
+          bd.querySelectorAll('[data-mp-model]').forEach((el) => { el.onchange = () => applyModelPrice(el.dataset.mpModel); });
+          bd.querySelectorAll('[data-mp-cur]').forEach((el) => { el.onchange = () => applyModelPrice(el.dataset.mpCur); });
           const clearArchiveResult = () => { archiveResult = null; archiveError = ''; archiveLoading = false; };
           bd.querySelector('#ml-range').onchange = (e) => { filterRange = e.target.value; clearArchiveResult(); redraw(); };
           bd.querySelector('#ml-model').onchange = (e) => { filterModel = e.target.value; clearArchiveResult(); redraw(); };
@@ -4146,13 +4560,13 @@ export function buildInjectScript({
           if (!modalMask.classList.contains('open')) return;
           const res = loadRes();
           const roleRows = [
-            { id: 'default', name: '哈基米娘 (内置)', kind: 'role', builtin: true },
+            ...BUILTIN_ROLES.map((r) => ({ id: r.id, name: r.name + ' (内置)', kind: 'role', builtin: true, asset: r.asset })),
             ...res.roles
           ].map((r) => {
             const active = state.activeRoleId === r.id;
             const safeId = escHtml(r.id);
             const safeName = escHtml(r.name);
-            const uri = r.builtin ? getAsset('mascot') : resourceUri(r);
+            const uri = r.builtin ? getAsset(r.asset || 'mascot') : resourceUri(r);
             const safeUri = escHtml(uri || '');
             return \`
               <div class="hj-res-item">
@@ -4181,7 +4595,7 @@ export function buildInjectScript({
           const groupRows = groups.length ? groups.map((g) => '<div class="hj-row-item"><span style="flex:1;font-weight:600;">' + escHtml(g.name) + '</span><span style="font-size:10.5px;color:#64748b;">按压 ' + escHtml(clipName(g.press) || '静音') + ' · 松开 ' + escHtml(clipName(g.release) || '静音') + '</span></div>').join('') : '<div style="font-size:11px;color:#94a3b8;text-align:center;padding:6px;">暂无自定义音效组</div>';
           bd.innerHTML = \`
             <details class="hj-card hj-fold hj-res-fold">
-              <summary class="hj-card-t"><span>图片</span><span style="font-weight:500;color:#64748b;">角色 \${res.roles.length + 1} · 气泡图 \${bubbleImages.length}</span></summary>
+              <summary class="hj-card-t"><span>图片</span><span style="font-weight:500;color:#64748b;">角色 \${res.roles.length + BUILTIN_ROLES.length} · 气泡图 \${bubbleImages.length}</span></summary>
               <div class="hj-mrow"><button class="hj-mbtn" id="mr-add-role">+ 导入角色</button><button class="hj-mbtn ghost" id="mr-upload-bubble">+ 上传气泡图</button><button class="hj-mbtn ghost" id="mr-open-bubble-editor">气泡图库 / 编辑器</button></div>
               <div style="font-size:11px;color:#64748b;">角色立绘</div>
               \${roleRows}
@@ -4327,6 +4741,7 @@ export function buildInjectScript({
 
     refreshRoleSelect();
     applyPos();
+    applyFrame(state.bubbleFrameId);
 
     function handleHostPayload(payload) {
       if (!payload || typeof payload !== 'object') return;

@@ -4,6 +4,7 @@ import {
   DEFAULT_SETTINGS,
   RGB_SCHEMES,
   sanitizeBubbleSequence,
+  sanitizeBubbleFrames,
   sanitizeSettings,
 } from '../sidecars/widget/settings.mjs';
 
@@ -29,6 +30,40 @@ test('new settings default safely and bubble sequence resets to the two-card def
   assert.equal(s.waitAutoCloseSec, 0);
   assert.deepEqual(s.moduleLibrary, []);
   assert.deepEqual(s.reminderCards, { turn: null, alert: null, wait: null });
+  assert.equal(s.bubbleFrameId, 'frame_classic');
+  assert.deepEqual(s.bubbleFrames.map((f) => f.type), ['classic', 'roundrect', 'zigzag']);
+});
+
+test('bubble frames sanitize colors, stroke width and per-step frame ids', () => {
+  const rawFrames = [
+    { id: 'frame_classic', name: '经典', type: 'classic', fill: '#fff', stroke: '#203170', lineW: 18 },
+    { id: 'frame_bad', name: '恶意', type: 'evil', fill: 'url(x)', stroke: 'javascript:1', lineW: 999 },
+    { id: 'frame_custom', name: '自定义圆角', type: 'roundrect', fill: '#eef2ff', stroke: '#4f6ef7', lineW: -3 },
+  ];
+  const frames = sanitizeBubbleFrames(rawFrames);
+  assert.equal(frames.length, 3);
+  assert.equal(frames[1].type, 'classic');
+  assert.equal(frames[1].fill, '#FFFFFF');
+  assert.equal(frames[1].stroke, '#203170');
+  assert.equal(frames[1].lineW, 60);
+  assert.equal(frames[2].type, 'roundrect');
+  assert.equal(frames[2].lineW, 0);
+  assert.deepEqual(sanitizeBubbleFrames([]).map((f) => f.id), ['frame_classic', 'frame_roundrect', 'frame_zigzag']);
+  const seq = sanitizeBubbleSequence([
+    { id: 's0', type: 'quota', frameId: 'frame_roundrect' },
+    { id: 's1', type: 'card', frameId: 'frame_custom', name: 'c', rows: [] },
+    { id: 's2', type: 'choice', frameId: 'frame_classic', options: [
+      { id: 'o1', type: 'quota', weight: 1, frameId: 'frame_roundrect' },
+      { id: 'o2', type: 'card', weight: 2, frameId: 'frame_custom', name: 'b', rows: [] },
+    ] },
+  ]);
+  assert.equal(seq[0].frameId, 'frame_roundrect');
+  assert.equal(seq[1].frameId, 'frame_custom');
+  assert.equal(seq[2].frameId, 'frame_classic');
+  assert.equal(seq[2].options[0].frameId, 'frame_roundrect');
+  assert.equal(seq[2].options[1].frameId, 'frame_custom');
+  const settings = sanitizeSettings({ bubbleFrames: rawFrames, bubbleFrameId: 'missing' });
+  assert.equal(settings.bubbleFrameId, 'frame_classic');
 });
 
 test('settings sanitize custom sound groups, clip keys and numeric ranges', () => {
@@ -49,6 +84,13 @@ test('settings sanitize custom sound groups, clip keys and numeric ranges', () =
     snapRightRatio: -1,
     priceInput: -5,
     priceOutput: 1e12,
+    priceCurrency: 'usd',
+    usdRate: 0,
+    modelPrices: {
+      'model-a': { input: 2, cache: 0.5, output: 4, currency: 'USD' },
+      'bad model': { input: -1, cache: 1e12, output: 3, currency: 'EUR' },
+      '': { input: 5 },
+    },
     approvalVolume: 150,
   });
   assert.equal(s.volume, 100);
@@ -59,6 +101,11 @@ test('settings sanitize custom sound groups, clip keys and numeric ranges', () =
   assert.equal(s.snapRightRatio, 0);
   assert.equal(s.priceInput, 0);
   assert.equal(s.priceOutput, 1e9);
+  assert.equal(s.priceCurrency, 'USD');
+  assert.equal(s.usdRate, 0.01);
+  assert.deepEqual(s.modelPrices['model-a'], { input: 2, cache: 0.5, output: 4, currency: 'USD' });
+  assert.deepEqual(s.modelPrices['bad model'], { input: 0, cache: 1e9, output: 3, currency: 'CNY' });
+  assert.equal(Object.prototype.hasOwnProperty.call(s.modelPrices, ''), false);
   assert.equal(s.doneSoundKey, 'clip:clip_a');
   assert.equal(s.waitSoundKey, 'a');
   assert.equal(s.approvalSoundKey, 'a');

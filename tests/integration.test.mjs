@@ -223,7 +223,7 @@ test('on-demand renderer protocol 3, per-session tokens, waits, drafts and singl
     probe: Boolean(document.querySelector('#role-xss')),
     flag: window.__roleXss || 0,
     text: Array.from(document.querySelectorAll('#__hajimi_modal_mask__ .hj-res-item span')).map((el) => el.textContent).join(' | '),
-    thumb: document.querySelectorAll('#__hajimi_modal_mask__ .hj-res-item')[1]?.querySelector('.hj-res-thumb')?.src
+    thumb: document.querySelector('#__hajimi_modal_mask__ [data-use-role="r_demo"]')?.closest('.hj-res-item')?.querySelector('.hj-res-thumb')?.src
   })`));
   assert.equal(roleModal.role, 'dialog');
   assert.equal(roleModal.modal, 'true');

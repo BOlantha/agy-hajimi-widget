@@ -38,6 +38,13 @@ export const DEFAULT_BUBBLE_SEQUENCE = [
   },
 ];
 
+export const BUBBLE_FRAME_TYPES = ['classic', 'roundrect', 'zigzag'];
+export const DEFAULT_BUBBLE_FRAMES = [
+  { id: 'frame_classic', name: '经典', type: 'classic', fill: '#FFFFFF', stroke: '#203170', lineW: 18 },
+  { id: 'frame_roundrect', name: '圆角', type: 'roundrect', fill: '#FFFFFF', stroke: '#203170', lineW: 18 },
+  { id: 'frame_zigzag', name: '锯齿', type: 'zigzag', fill: '#FFFFFF', stroke: '#203170', lineW: 18 },
+];
+
 export const DEFAULT_SETTINGS = {
   right: 14,
   bottom: 0,
@@ -92,11 +99,15 @@ export const DEFAULT_SETTINGS = {
   snapTopRatio: 0,
   customSoundGroups: [],
   bubbleSequence: DEFAULT_BUBBLE_SEQUENCE,
+  bubbleFrames: DEFAULT_BUBBLE_FRAMES,
+  bubbleFrameId: 'frame_classic',
   costEstimateOn: false,
   priceInput: 0,
   priceCache: 0,
   priceOutput: 0,
   priceCurrency: 'CNY',
+  usdRate: 7.2,
+  modelPrices: {},
   bubbleTitle: 'Gemini 周额度',
   turnSpentTitle: '本次 5h 额度花费',
   turnUnknownTitle: '本轮已完成 · 5h 剩余',
@@ -205,6 +216,7 @@ function sanitizeBubbleCard(raw, fallbackId, nameFallback = '自定义卡片') {
     id: cardId,
     type: 'card',
     name: cleanString(raw.name, 40, nameFallback),
+    frameId: cleanId(raw.frameId, '') || '',
     rows,
   };
 }
@@ -215,7 +227,11 @@ export function sanitizeBubbleSequence(raw) {
   for (const seq of raw.slice(0, 12)) {
     if (!seq || typeof seq !== 'object') continue;
     if (seq.type === 'quota') {
-      out.push({ id: cleanId(seq.id, 'seq_' + out.length) || ('seq_' + out.length), type: 'quota' });
+      out.push({
+        id: cleanId(seq.id, 'seq_' + out.length) || ('seq_' + out.length),
+        type: 'quota',
+        frameId: cleanId(seq.frameId, '') || '',
+      });
       continue;
     }
     if (seq.type === 'choice') {
@@ -224,7 +240,7 @@ export function sanitizeBubbleSequence(raw) {
         if (!opt || typeof opt !== 'object') continue;
         const weight = clampNumber(opt.weight, 1, 100, 1);
         if (opt.type === 'quota') {
-          options.push({ id: cleanId(opt.id, 'opt_' + options.length) || ('opt_' + options.length), type: 'quota', weight });
+          options.push({ id: cleanId(opt.id, 'opt_' + options.length) || ('opt_' + options.length), type: 'quota', weight, frameId: cleanId(opt.frameId, '') || '' });
         } else if (opt.type === 'card') {
           const card = sanitizeBubbleCard(opt, 'card_' + options.length, '选项卡');
           if (card) options.push({ ...card, weight });
@@ -235,6 +251,7 @@ export function sanitizeBubbleSequence(raw) {
           id: cleanId(seq.id, 'choice_' + out.length) || ('choice_' + out.length),
           type: 'choice',
           name: cleanString(seq.name, 40, 'A/B 加权选择'),
+          frameId: cleanId(seq.frameId, '') || '',
           options,
         });
       }
@@ -246,6 +263,34 @@ export function sanitizeBubbleSequence(raw) {
     }
   }
   return out.length ? out : cloneJson(DEFAULT_BUBBLE_SEQUENCE);
+}
+
+function cleanFrameColor(value, fallback) {
+  const s = cleanString(value, 24, '');
+  return /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(s) ? s : fallback;
+}
+
+export function sanitizeBubbleFrames(raw) {
+  const list = Array.isArray(raw) ? raw.slice(0, 12) : [];
+  const out = [];
+  const used = new Set();
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    const type = BUBBLE_FRAME_TYPES.includes(item.type) ? item.type : 'classic';
+    let id = cleanId(item.id, 'frame_' + out.length) || ('frame_' + out.length);
+    while (used.has(id)) id = 'frame_' + out.length + '_' + (used.size + 1);
+    used.add(id);
+    const fallbackName = (DEFAULT_BUBBLE_FRAMES.find((f) => f.type === type) || DEFAULT_BUBBLE_FRAMES[0]).name;
+    out.push({
+      id,
+      name: cleanString(item.name, 24, fallbackName),
+      type,
+      fill: cleanFrameColor(item.fill, '#FFFFFF'),
+      stroke: cleanFrameColor(item.stroke, '#203170'),
+      lineW: clampNumber(item.lineW, 0, 60, 18),
+    });
+  }
+  return out.length ? out : cloneJson(DEFAULT_BUBBLE_FRAMES);
 }
 
 export function sanitizeModuleLibrary(raw) {
@@ -313,11 +358,29 @@ export function sanitizeSettings(raw, fallback = DEFAULT_SETTINGS) {
   merged.priceInput = clampNumber(merged.priceInput, 0, 1e9, 0);
   merged.priceCache = clampNumber(merged.priceCache, 0, 1e9, 0);
   merged.priceOutput = clampNumber(merged.priceOutput, 0, 1e9, 0);
-  merged.priceCurrency = cleanString(merged.priceCurrency, 12, 'CNY');
+  merged.priceCurrency = String(merged.priceCurrency || '').trim().toUpperCase() === 'USD' ? 'USD' : 'CNY';
+  merged.usdRate = clampNumber(merged.usdRate, 0.01, 1000, 7.2);
+  const rawModelPrices = merged.modelPrices && typeof merged.modelPrices === 'object' && !Array.isArray(merged.modelPrices) ? merged.modelPrices : {};
+  const cleanModelPrices = {};
+  for (const [model, val] of Object.entries(rawModelPrices).slice(0, 60)) {
+    const key = cleanString(model, 120, '');
+    if (!key || !val || typeof val !== 'object') continue;
+    cleanModelPrices[key] = {
+      input: clampNumber(val.input, 0, 1e9, 0),
+      cache: clampNumber(val.cache, 0, 1e9, 0),
+      output: clampNumber(val.output, 0, 1e9, 0),
+      currency: String(val.currency || '').trim().toUpperCase() === 'USD' ? 'USD' : 'CNY',
+    };
+  }
+  merged.modelPrices = cleanModelPrices;
   merged.alertAutoCloseSec = clampNumber(merged.alertAutoCloseSec, 0, 3600, 6);
   merged.waitAutoCloseSec = clampNumber(merged.waitAutoCloseSec, 0, 3600, 0);
   merged.moduleLibrary = sanitizeModuleLibrary(merged.moduleLibrary);
   merged.reminderCards = sanitizeReminderCards(merged.reminderCards);
+  merged.bubbleFrames = sanitizeBubbleFrames(merged.bubbleFrames);
+  if (!merged.bubbleFrames.some((f) => f.id === merged.bubbleFrameId)) {
+    merged.bubbleFrameId = merged.bubbleFrames[0].id;
+  }
   merged.bubbleTitle = cleanString(merged.bubbleTitle, 80, 'Gemini 周额度');
   merged.turnSpentTitle = cleanString(merged.turnSpentTitle, 80, '本次 5h 额度花费');
   merged.turnUnknownTitle = cleanString(merged.turnUnknownTitle, 80, '本轮已完成 · 5h 剩余');

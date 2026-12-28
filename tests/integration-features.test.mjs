@@ -284,6 +284,24 @@ test('audio manager, bubble editor, manual refresh, guarded approval, snap/mobil
   })`));
   assert.ok(Number(cropLabels.start) > 0.5);
   assert.equal(cropLabels.preview, true);
+  const waveUi = JSON.parse(await evalPage(`(() => {
+    const canvas = document.querySelector('#au-wave');
+    const zoom = document.querySelector('#au-zoom');
+    zoom.value = '4'; zoom.dispatchEvent(new Event('input', { bubbles: true }));
+    const off = document.querySelector('#au-offset');
+    const out = {
+      hasCanvas: Boolean(canvas), w: canvas?.width || 0, h: canvas?.height || 0,
+      zoomLabel: document.querySelector('#au-zoom-v')?.textContent || '',
+      offsetMax: Number(off?.max || 0), offDisabled: Boolean(off?.disabled)
+    };
+    zoom.value = '1'; zoom.dispatchEvent(new Event('input', { bubbles: true }));
+    return JSON.stringify(out);
+  })()`));
+  assert.equal(waveUi.hasCanvas, true);
+  assert.ok(waveUi.w >= 300 && waveUi.h >= 60);
+  assert.equal(waveUi.zoomLabel, '4×');
+  assert.ok(Math.abs(waveUi.offsetMax - 0.75) < 1e-6);
+  assert.equal(waveUi.offDisabled, false);
   await evalPage(`(() => {
     const start = document.querySelector('#au-start'); start.value = '0.05'; start.dispatchEvent(new Event('input', { bubbles: true }));
     const end = document.querySelector('#au-end'); end.value = '0.22'; end.dispatchEvent(new Event('input', { bubbles: true }));
@@ -580,9 +598,15 @@ test('audio manager, bubble editor, manual refresh, guarded approval, snap/mobil
     await evalPage(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
   }
   const ledgerCost = await evalPage(`document.querySelector('#hj-modal-bd').textContent`);
-  assert.match(ledgerCost, /\$4\.0020/);
+  assert.match(ledgerCost, /¥28\.8144/, 'USD unit prices are converted to CNY using usdRate (7.2)');
   assert.match(ledgerCost, /model-a/);
   assert.match(ledgerCost, /model-b/);
+  for (const [field, value] of [['input', '1'], ['cache', '0'], ['output', '2']]) {
+    await evalPage(`(() => { const el = document.querySelector('[data-mp-model="model-a"][data-mp-field="${field}"]'); el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  }
+  const perModelCost = await evalPage(`document.querySelector('#hj-modal-bd').textContent`);
+  assert.match(perModelCost, /¥4\.8944/, 'per-model CNY price overrides the USD global price and modelUsage is billed per model');
+  assert.match(perModelCost, /¥2\.8944/);
   assert.match(ledgerCost, /显示 2 \/ 活动账本 2 条/);
   await evalPage(`(() => { const el = document.querySelector('#ml-model'); el.value = 'model-a'; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
   assert.match(await evalPage(`document.querySelector('#hj-modal-bd').textContent`), /显示 1 \/ 活动账本 2 条/);
@@ -609,6 +633,8 @@ test('audio manager, bubble editor, manual refresh, guarded approval, snap/mobil
   assert.equal(store.settings.priceCache, 0.5);
   assert.equal(store.settings.priceOutput, 4);
   assert.equal(store.settings.priceCurrency, 'USD');
+  assert.equal(store.settings.usdRate, 7.2);
+  assert.deepEqual(store.settings.modelPrices['model-a'], { input: 1, cache: 0, output: 2, currency: 'CNY' });
 
   // --- Diagnostics live refresh, masked accounts, 3p/live error, subagent setting & notification ---
   reportError('e2e-scope', new Error('simulated sidecar failure for private@example.com'));

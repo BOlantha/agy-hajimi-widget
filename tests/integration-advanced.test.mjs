@@ -273,6 +273,67 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   quotaNow = quota(65, 80);
   await sync({ refreshQuota: async () => quotaNow });
 
+  // Original built-in role assets are selectable from the role menu and requested on demand.
+  const roleOptions = await evalPage(`Array.from(document.querySelectorAll('#hj-s-role option')).map((o) => o.value).join(',')`);
+  assert.match(roleOptions, /dsniang/);
+  assert.match(roleOptions, /rua/);
+  await evalPage(`(() => { const sel = document.querySelector('#hj-s-role'); sel.value = 'dsniang'; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await sync();
+  await sync();
+  assert.equal(await evalPage(`document.querySelector('#hj-img').src.slice(0, 22)`), 'data:image/png;base64,');
+  assert.equal(store.settings.activeRoleId, 'dsniang');
+  await evalPage(`(() => { const sel = document.querySelector('#hj-s-role'); sel.value = 'default'; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await sync();
+  await sync();
+  assert.equal(store.settings.activeRoleId, 'default');
+
+  // Bubble frame library: presets, stroke/width editing and per-step frame selection.
+  await evalPage(`document.querySelector('#hj-s-bubble-editor').click(); true`);
+  const frameUi = JSON.parse(await evalPage(`JSON.stringify({
+    typeSelects: document.querySelectorAll('[data-frame-type]').length,
+    defaultOptions: document.querySelector('#be-default-frame').options.length,
+    stepSelects: document.querySelectorAll('[data-seq-frame]').length
+  })`));
+  assert.equal(frameUi.typeSelects, 3);
+  assert.equal(frameUi.defaultOptions, 3);
+  assert.equal(frameUi.stepSelects, 2);
+  await evalPage(`(() => {
+    const sel = document.querySelector('[data-seq-frame="0"]');
+    sel.value = 'frame_roundrect'; sel.dispatchEvent(new Event('change', { bubbles: true }));
+    const w = document.querySelector('[data-frame-w="frame_roundrect"]');
+    w.value = '12'; w.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  })()`);
+  await sync();
+  assert.equal(store.settings.bubbleSequence[0].frameId, 'frame_roundrect');
+  assert.equal(store.settings.bubbleFrames.find((f) => f.id === 'frame_roundrect').lineW, 12);
+  await evalPage(`document.querySelector('#hj-modal-close').click(); document.querySelector('#hj-thought').classList.remove('open'); true`);
+  await roleClick();
+  await sleep(150);
+  const frameView = JSON.parse(await evalPage(`JSON.stringify({
+    frame: document.querySelector('#hj-oval').dataset.frame,
+    path: document.querySelector('.hj-bshape').getAttribute('d').slice(0, 18),
+    strokeWidth: document.querySelector('.hj-bshape').getAttribute('stroke-width'),
+    dots: document.querySelectorAll('.hj-b1,.hj-b2').length
+  })`));
+  assert.equal(frameView.frame, 'frame_roundrect');
+  assert.match(frameView.path, /^M 146 15 H 762/);
+  assert.equal(frameView.strokeWidth, '12');
+  assert.equal(frameView.dots, 2);
+  // restore the classic frame and default stroke for the remaining checks
+  await evalPage(`document.querySelector('#hj-s-bubble-editor').click(); true`);
+  await evalPage(`(() => {
+    const sel = document.querySelector('[data-seq-frame="0"]');
+    sel.value = ''; sel.dispatchEvent(new Event('change', { bubbles: true }));
+    const w = document.querySelector('[data-frame-w="frame_roundrect"]');
+    w.value = '18'; w.dispatchEvent(new Event('change', { bubbles: true }));
+    return true;
+  })()`);
+  await sync();
+  await evalPage(`document.querySelector('#hj-modal-close').click(); true`);
+  assert.equal(store.settings.bubbleSequence[0].frameId, '');
+  assert.equal(store.settings.bubbleFrames.find((f) => f.id === 'frame_roundrect').lineW, 18);
+
   // Built-in bubble gallery assets are present and requestable on demand.
   await evalPage(`document.querySelector('#hj-s-bubble-editor').click(); true`);
   assert.match(await evalPage(`document.querySelector('#hj-modal-bd').textContent`), /petpet/);
