@@ -486,8 +486,8 @@ export function extractLiveWeekly(data, nowMs = Date.now()) {
     const entry = { remainingRaw: raw, remainingPct: formatPct(raw), resetMs };
     if (name.includes('gemini')) {
       if (!gemini) gemini = entry;
-    } else if (!thirdParty) {
-      thirdParty = entry;
+    } else if (/claude|opus|sonnet|haiku|gpt|openai|anthropic/i.test(name)) {
+      if (!thirdParty) thirdParty = entry;
     }
   }
   return { gemini, thirdParty };
