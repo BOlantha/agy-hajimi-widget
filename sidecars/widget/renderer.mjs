@@ -96,9 +96,9 @@ export function buildInjectScript({
       }
       #\${ROOT_ID} .hj-oval {
         width: 258px;
-        min-height: 158px;
+        min-height: 216px;
         box-sizing: border-box;
-        padding: 20px 28px 18px;
+        padding: 22px 26px 28px;
         background: #ffffff;
         border: 5px solid #24305e;
         border-radius: 50%;
@@ -209,28 +209,32 @@ export function buildInjectScript({
       #\${ROOT_ID} .hj-status-row {
         display: inline-flex;
         align-items: center;
-        gap: 6px;
-        font-size: 15.5px;
+        gap: 4px;
+        max-width: 100%;
+        font-size: 14px;
         font-weight: 800;
+        white-space: nowrap;
       }
       #\${ROOT_ID} .hj-tag {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        padding: 2px 7px;
+        padding: 2px 6px;
         border-radius: 6px;
         background: linear-gradient(145deg, #5ee077 0%, #2ec458 55%, #1fa847 100%);
         color: #ffffff;
-        font-size: 13px;
+        font-size: 12px;
         font-weight: 800;
         line-height: 1.25;
+        flex: 0 0 auto;
         box-shadow: inset 0 1px 0 rgba(255,255,255,0.35), 0 1px 4px rgba(34, 197, 94, 0.25);
       }
       #\${ROOT_ID} .hj-timer {
         color: #34c759;
-        border-bottom: 2px solid #34c759;
+        border-bottom: 1.5px solid #34c759;
         padding-bottom: 0px;
         line-height: 1.15;
+        white-space: nowrap;
       }
       #\${ROOT_ID} .hj-say {
         font-size: 14px;
@@ -1720,6 +1724,26 @@ export function buildInjectScript({
         }, ms);
       }
     }
+    function replayBubblePop() {
+      if (!state.bubbleOn || !thought.classList.contains('open') || typeof ovalEl.animate !== 'function') return;
+      const popEasing = 'ease';
+      const popFill = 'backwards';
+      const specs = [
+        [ovalEl, [{ transform: 'scale(0.7)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], 220, 0],
+        [thought.querySelector('.hj-dot1'), [{ transform: 'scale(0.7)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], 200, 40],
+        [thought.querySelector('.hj-dot2'), [{ transform: 'scale(0.7)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], 200, 80]
+      ];
+      Array.from(ovalEl.children).forEach((child) => {
+        specs.push([child, [{ opacity: 0 }, { opacity: 1 }], 160, 70]);
+      });
+      for (const [el, frames, duration, delay] of specs) {
+        if (!el || typeof el.animate !== 'function') continue;
+        for (const animation of el.getAnimations()) {
+          if (animation.id === 'hj-pop-replay') animation.cancel();
+        }
+        el.animate(frames, { duration, delay, easing: popEasing, fill: popFill, id: 'hj-pop-replay' });
+      }
+    }
 
     function renderUserText(template, vars) {
       return String(template || '').replace(/\\{(\\w+)\\}/g, (match, key) => (
@@ -2117,7 +2141,10 @@ export function buildInjectScript({
       bubbleSeqIndex = quotaIndex >= 0 ? quotaIndex : -1;
       setBubbleMode('quota');
       readTelemetry();
+      const wasOpen = thought.classList.contains('open');
       flashBubble(4500);
+      // The first click opens via CSS transition; later clicks replay the pop in place.
+      if (wasOpen) replayBubblePop();
     }
 
     ovalEl.addEventListener('click', (e) => {

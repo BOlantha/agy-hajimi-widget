@@ -177,8 +177,60 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   assert.equal(quotaView.templateDisplay, 'none');
   assert.equal(quotaView.title, 'Gemini 周额度');
   assert.equal(quotaView.big, '65.0%');
-  await roleClick();
-  assert.equal(await evalPage(`document.querySelector('#hj-bubble-template').style.display`), 'none', 'repeated character click stays on quota');
+  await waitFor(async () => {
+    const state = JSON.parse(await evalPage(`JSON.stringify({
+      open: document.querySelector('#hj-thought').classList.contains('open'),
+      opacity: getComputedStyle(document.querySelector('#hj-oval')).opacity,
+      transform: getComputedStyle(document.querySelector('#hj-oval')).transform
+    })`));
+    return state.open && state.opacity === '1' && state.transform === 'matrix(1, 0, 0, 1, 0, 0)';
+  }, 'quota bubble open animation');
+  // Use the widest real quota text and assert every corner stays inside the ellipse.
+  const quotaFit = JSON.parse(await evalPage(`(() => {
+    document.querySelector('#hj-timer').textContent = '100.0% · 04:59:12 · 缓存';
+    const oval = document.querySelector('#hj-oval');
+    const quota = document.querySelector('#hj-bubble-quota');
+    const box = oval.getBoundingClientRect();
+    const cx = box.left + box.width / 2;
+    const cy = box.top + box.height / 2;
+    const rx = box.width / 2;
+    const ry = box.height / 2;
+    let maxRatio = 0;
+    const check = (r) => {
+      if (!r.width || !r.height) return;
+      for (const [x, y] of [[r.left, r.top], [r.right, r.top], [r.left, r.bottom], [r.right, r.bottom]]) {
+        maxRatio = Math.max(maxRatio, ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2);
+      }
+    };
+    const walker = document.createTreeWalker(quota, NodeFilter.SHOW_TEXT);
+    for (let node; (node = walker.nextNode());) {
+      if (!node.textContent.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const rect of range.getClientRects()) check(rect);
+    }
+    for (const el of Array.from(quota.querySelectorAll('.hj-tag,.hj-timer'))) check(el.getBoundingClientRect());
+    return JSON.stringify({ maxRatio, width: box.width, height: box.height });
+  })()`));
+  assert.ok(quotaFit.maxRatio < 0.97, 'quota text and underline stay inside the oval: ' + JSON.stringify(quotaFit));
+  const replay = JSON.parse(await evalPage(`(() => {
+    const el = document.querySelector('#hj-stage');
+    const r = el.getBoundingClientRect();
+    const init = { bubbles: true, cancelable: true, button: 0, pointerId: 88, pointerType: 'mouse', clientX: r.left + 15, clientY: r.top + 15 };
+    el.dispatchEvent(new PointerEvent('pointerdown', init));
+    el.dispatchEvent(new PointerEvent('pointerup', init));
+    return JSON.stringify({
+      open: document.querySelector('#hj-thought').classList.contains('open'),
+      quotaDisplay: document.querySelector('#hj-bubble-quota').style.display,
+      templateDisplay: document.querySelector('#hj-bubble-template').style.display,
+      replayAnimations: document.querySelector('#hj-oval').getAnimations().filter((a) => a.id === 'hj-pop-replay').length
+    });
+  })()`));
+  assert.equal(replay.open, true);
+  assert.equal(replay.quotaDisplay, '');
+  assert.equal(replay.templateDisplay, 'none', 'repeated character click stays on quota');
+  assert.ok(replay.replayAnimations >= 1, 'repeated character click replays the bubble pop animation');
+  await sleep(300);
   await evalPage(`document.querySelector('#hj-oval').click(); true`);
   const quoteView = JSON.parse(await evalPage(`JSON.stringify({
     open: document.querySelector('#hj-thought').classList.contains('open'),
