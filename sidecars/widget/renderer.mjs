@@ -5555,8 +5555,8 @@ export function buildInjectScript({
             '</div></div>' +
             '<div class="hj-card"><div class="hj-card-t">sidecar 最近错误</div><div id="about-errors" style="font-size:11px;color:#475569;line-height:1.65;">' + errorHtml + '</div></div>' +
             '<div class="hj-card"><div class="hj-card-t">自检操作</div>' +
-            '<div class="hj-mrow"><button class="hj-mbtn" id="about-copy">复制诊断信息</button><button class="hj-mbtn ghost" id="about-update">检查更新</button><span id="about-status" style="font-size:11px;color:#64748b;"></span></div>' +
-            '<div style="font-size:10.5px;color:#64748b;">更新检查说明：当前插件尚未发布到 GitHub，更新检查暂未接入；上 GitHub 后再接真实版本检查。</div></div>';
+            '<div class="hj-mrow"><button class="hj-mbtn" id="about-copy">复制诊断信息</button><button class="hj-mbtn ghost" id="about-update">检查更新</button><a class="hj-mbtn ghost" href="https://github.com/BOlantha/agy-hajimi-widget" target="_blank" rel="noreferrer noopener" style="text-decoration:none;">GitHub 仓库</a><span id="about-status" style="font-size:11px;color:#64748b;"></span></div>' +
+            '<div style="font-size:10.5px;color:#64748b;">仓库地址：github.com/BOlantha/agy-hajimi-widget（点击“检查更新”查询最新 Release / Tag）。</div></div>';
           const copy = bd.querySelector('#about-copy');
           if (copy) copy.onclick = () => {
             const ok = copyPlainText(buildAboutDiagnostics());
@@ -5564,9 +5564,41 @@ export function buildInjectScript({
             if (st) st.textContent = ok ? '已复制诊断信息' : '复制失败，请检查剪贴板权限';
           };
           const upd = bd.querySelector('#about-update');
-          if (upd) upd.onclick = () => {
+          if (upd) upd.onclick = async () => {
             const st = bd.querySelector('#about-status');
-            if (st) st.textContent = '尚未发布到 GitHub，更新检查暂未接入（当前 v' + (APP.version || '0.1.1') + '）';
+            const cur = String(APP.version || '0.1.1').replace(/^v/i, '');
+            if (st) st.textContent = '正在检查 GitHub 更新…';
+            const cmpVer = (a, b) => {
+              const pa = String(a).replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+              const pb = String(b).replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+              for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+                if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+              }
+              return 0;
+            };
+            try {
+              let latest = '';
+              const r = await fetch('https://api.github.com/repos/BOlantha/agy-hajimi-widget/releases/latest', { headers: { Accept: 'application/vnd.github+json' } });
+              if (r.ok) {
+                const j = await r.json();
+                latest = String(j?.tag_name || '').trim();
+              } else {
+                const tr = await fetch('https://api.github.com/repos/BOlantha/agy-hajimi-widget/tags?per_page=1', { headers: { Accept: 'application/vnd.github+json' } });
+                if (tr.ok) {
+                  const tj = await tr.json();
+                  if (Array.isArray(tj) && tj[0]?.name) latest = String(tj[0].name).trim();
+                }
+              }
+              if (!latest) {
+                if (st) st.textContent = '当前 v' + cur + '（仓库暂无 Release / Tag）';
+              } else if (cmpVer(latest, cur) > 0) {
+                if (st) st.textContent = '发现新版本 ' + latest + '（当前 v' + cur + '）';
+              } else {
+                if (st) st.textContent = '已是最新版本 v' + cur;
+              }
+            } catch {
+              if (st) st.textContent = '检查失败，请直接访问 GitHub 仓库';
+            }
           };
         };
         paint();
