@@ -451,6 +451,7 @@ export async function syncOnce(options = {}) {
       const matching = eligible.find((t) => sessionIdFromUrl(t.url) === doneSessionId);
       if (scope === 'all') notifyTargetId = (matching || eligible[0]).id;
       else if (matching) notifyTargetId = matching.id;
+      else if (eligible.every((t) => !sessionIdFromUrl(t.url))) notifyTargetId = eligible[0].id;
     }
   }
 
