@@ -5,7 +5,7 @@
 - **日期**：2026-12-28
 - **基线**：第二轮提交 `61225e8`；第三轮提交 `6772610` / `0bd96e9`；补充轮提交见 `git log -1`
 - **版本/协议**：插件版本保持 **0.1.0**；更新协议 `WIDGET_PROTOCOL=3`
-- **运行态**：实机 Antigravity 已加载按原版 `dsh-whale-widget` 重做、放大字号、修正打开时序并去掉 5h 内联“缓存”后缀的挂件代码，并补上气泡框库、音频波形裁剪、逐模型费用/汇率与原版内置角色 DSniang/rua（records 11、resources 0、outbox 最终 0、无 signal error，rev 随运行更新）；当前由宿主 sidecar（工作区 junction；核对时 PID 9020，14:56:13 起）独占维护，独立 Node sidecar 已停止以避免双写回弹（详见 3.2）
+- **运行态**：实机 Antigravity 已加载按原版 `dsh-whale-widget` 重做、放大字号、修正打开时序并去掉 5h 内联“缓存”后缀的挂件代码，并补上气泡框库、音频波形裁剪、逐模型费用/汇率、原版内置角色 DSniang/rua、对话名/保留长度与角色透明像素穿透（records 11、resources 0、outbox 最终 0、无 signal error，rev 随运行更新）；当前由宿主 sidecar（工作区 junction；15:06:14 重启加载最新代码）独占维护，独立 Node sidecar 已停止以避免双写回弹（详见 3.2）
 
 按用户“把昨天列出的全部做完”的要求，本轮完成剩余优化与功能。以下只记录当前状态；前两轮旧文档中“审批未做、音频/气泡未做、200 条上限、60s 心跳、5000 观测”等描述均已被本轮取代。
 
@@ -77,6 +77,8 @@
 | 逐模型费用 / 汇率 | ✅ | 新设置 `modelPrices`（每模型输入/缓存/输出 + CNY/USD）与 `usdRate`（默认 7.2）；账本费用卡含汇率与逐模型单价行；估算统一折算 ¥，有 `modelUsage` 时按模型分别计价再汇总；E2E 验证全局 USD→CNY ¥28.8144 与 model-a CNY 覆盖后 ¥4.8944 |
 | 原版内置角色 | ✅ | 打包 `assets/dsniang.png`（原版 DSniang1.png）与 `assets/rua.gif`；角色下拉/资源管理含 哈基米娘、DSniang、rua；`role:dsniang`/`role:rua` 内置资产键按需请求；资源管理总数 = 上传数 + 3 |
 | 实机双 sidecar 抢写修复 | ✅ | 定位到旧宿主 sidecar（PID 7152/16532）与独立 Node sidecar（15868）同时处理同一页面 outbox，交替用旧/新 store bundle（rev 29↔31/33）覆盖设置导致框切换回弹；停掉独立 Node sidecar 与旧宿主进程后由宿主 sidecar（PID 9020，14:56:13 起，junction 指向工作区）独占维护，切换/恢复均持久化且 outbox 归零 |
+| 对话名 / 保留长度 | ✅ | `sessionLabel()` 读取 `document.title` 并去掉 ` - Antigravity`，泛化标题回退短会话 ID；`sessionNameKeep` 默认 12（0–120，0=不截断）；`{session}` 占位符/`session` 模块/提醒卡/诊断统一使用；诊断面板新增 `#md-session-keep`；E2E 验证标题显示与保留 2 字截断为“打磨…” |
+| 透明像素穿透 | ✅ | `updateRoleHitMask()` 对当前角色图 alpha≥24 像素求凸包并设置 `#hj-stage` `clip-path: polygon(...)`；全不透明/异常时自动不加裁剪；角色切换/加载时重算；实机哈基米娘 197 字符 polygon、DSniang 610×610 为 263 字符 polygon，切回默认恢复 197 字符 |
 
 ---
 
@@ -181,6 +183,7 @@ tests/*.test.mjs + 新 settings/integration-features 测试
 - 补充轮只读核对：诊断 `#diag-store` 包含“归档账本 / 轮询：/sidecar 最近错误”且邮箱仍打码；音效面板存在 8 个模板输入与 3 个音量跟随开关；账本存在归档卡与查询按钮（实机 11 条旧记录无 turnKey/opId，故没有单条删/校正按钮，新记录才有）；快照 settings 已补默认模板/跟随字段且 rev 保持 23，outbox=0、signalError=null。
 - 去掉内联缓存后缀后核对：页面 `v0.1.0 / protocol=3`、records=11、resources=0、outbox 最终 0、error 空、signalError=null（rev 随观测/交互更新，核对时 29）；用户设置保留（`width=196`、`bubbleOn=true`、`bubbleSequence=[quota,card]`；旧持久化 `clickQueueOn=true` 仍被忽略）。实机 5h 实时请求会随网络在 `live` 与 `cache`（`LS HTTP 401`/`fetch failed`）之间波动；去掉气泡内 `· 缓存` 后缀后，实机 5h 行稳定显示 `100.0% · 04:59:26`，`#hj-timer` 不含“缓存”，`#hj-oval.title` 仍显示当前来源（如 `5h 实时` / `5h 缓存`）。打开时序保持上一版验证：`.hj-shapewrap` 点击后 20ms 已开始、210ms 完全成形，文字层 260ms 前为 0、260ms 起淡入至 400ms 完成；按压时 `.hj-body` 整体压扁回弹；已显示额度时再点角色只续时不重播；点气泡（命中 SVG path）120ms 后切到随机语录卡片并保持形状打开，最后一张收起；点角色从语录可切回额度。气泡实测 329.7×224.9px（基准 `--hj-base = 196px/0.5945`）；字号保持放大版：标题 19.92px、大数字 40.17px、今日 14.46px、3P 11.25px、5h 行 11.57px、标签约 9.3px；按原版内椭圆计算真实文字与 `5h`/计时 span 四角：普通文案 0.822；E2E 以合成最坏串 `100.0% · 04:59:12 · 缓存` 做布局压力测试仍低于 0.96 阈值；语录卡片与 `.hj-quick-edit`（pointer-events:auto）在新气泡层正常显示。原有持久化 `doneSoundKey=cost` 保留（仅新安装默认 exp），`doneVolumeFollow` 已为 true；独立 sidecar（PID 4380）存活。
 - 差距审计补充后核对（2026-12-28 14:52 注入、14:57 完成）：页面 `v0.1.0 / protocol=3`、records=11、resources=0、outbox 0、error 空、signalError=null。快照设置含 `bubbleFrames=[classic,roundrect,zigzag]`、`bubbleFrameId=frame_classic`、`usdRate=7.2`、`modelPrices={}`；角色下拉为 `default, dsniang, rua`。实机打开气泡编辑器：默认框下拉 3 项、3 个类型选择、3 个 SVG 预览、2 个按步选框；将默认框切至 `frame_roundrect` 后，`.hj-oval.dataset.frame=frame_roundrect`、`.hj-bshape` 的 `d` 以 `M 146 15 H 762` 开头，点击角色打开圆角气泡（opacity 1）；再切回 `frame_classic` 并在页面与磁盘 settings.json 均确认 `bubbleFrameId=frame_classic`、outbox 0、rev 35。账本费用面板 `#ml-rate=7.2`、币种下拉 `[CNY, USD]`、当前记录无 token 时逐模型单价行显示提示。验证过程中发现双 sidecar 抢写（旧宿主 7152/16532 与独立 node 15868）导致设置回弹，停掉独立侧车并清理旧宿主进程后由宿主 9020 独占，问题不再出现；**以后不要在宿主 sidecar 之外再并行启动独立 Node sidecar**。
+- 打磨补充后核对（2026-12-28 15:06）：宿主 sidecar 重启加载最新代码（sidecar.log: started at 15:06:14；`--once` 注入新渲染器，独立 Node sidecar 保持停止）。页面 `v0.1.0 / protocol=3`，`bubbleFrameId=frame_classic`、`sessionNameKeep=12`、`activeRoleId=default`、outbox 0、error 空、signalError=null。临时设 `document.title='打磨测试对话 - Antigravity'` 后诊断面板“当前会话：打磨测试对话”正确且 `#md-session-keep=12`；未保存设置改动并还原标题。角色切到 DSniang（610×610，asset 按需加载）后 `#hj-stage.style.clipPath` 为 263 字符 polygon，切回默认角色恢复 197 字符 polygon、默认角色与 outbox 0 恢复。`node --test tests/*.test.mjs`：**73/73 通过**。
 
 ### 3.3 未在实机验证/边界
 

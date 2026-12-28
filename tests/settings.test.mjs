@@ -32,6 +32,7 @@ test('new settings default safely and bubble sequence resets to the two-card def
   assert.deepEqual(s.reminderCards, { turn: null, alert: null, wait: null });
   assert.equal(s.bubbleFrameId, 'frame_classic');
   assert.deepEqual(s.bubbleFrames.map((f) => f.type), ['classic', 'roundrect', 'zigzag']);
+  assert.equal(s.sessionNameKeep, 12);
 });
 
 test('bubble frames sanitize colors, stroke width and per-step frame ids', () => {
@@ -86,6 +87,7 @@ test('settings sanitize custom sound groups, clip keys and numeric ranges', () =
     priceOutput: 1e12,
     priceCurrency: 'usd',
     usdRate: 0,
+    sessionNameKeep: 999,
     modelPrices: {
       'model-a': { input: 2, cache: 0.5, output: 4, currency: 'USD' },
       'bad model': { input: -1, cache: 1e12, output: 3, currency: 'EUR' },
@@ -103,6 +105,7 @@ test('settings sanitize custom sound groups, clip keys and numeric ranges', () =
   assert.equal(s.priceOutput, 1e9);
   assert.equal(s.priceCurrency, 'USD');
   assert.equal(s.usdRate, 0.01);
+  assert.equal(s.sessionNameKeep, 120);
   assert.deepEqual(s.modelPrices['model-a'], { input: 2, cache: 0.5, output: 4, currency: 'USD' });
   assert.deepEqual(s.modelPrices['bad model'], { input: 0, cache: 1e9, output: 3, currency: 'CNY' });
   assert.equal(Object.prototype.hasOwnProperty.call(s.modelPrices, ''), false);

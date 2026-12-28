@@ -79,6 +79,7 @@ export const DEFAULT_SETTINGS = {
   alertTodayHigh: 30,
   alertOn: true,
   sessionScope: 'current',
+  sessionNameKeep: 12,
   quotaAccount: 'auto',
   quotaModel: 'auto',
   waitSound: false,
@@ -407,6 +408,7 @@ export function sanitizeSettings(raw, fallback = DEFAULT_SETTINGS) {
   merged.waitSoundKey = validSoundKey(merged.waitSoundKey, 'a');
   merged.approvalSoundKey = validSoundKey(merged.approvalSoundKey, 'a');
   merged.sessionScope = merged.sessionScope === 'all' ? 'all' : 'current';
+  merged.sessionNameKeep = Math.round(clampNumber(merged.sessionNameKeep, 0, 120, 12));
   merged.quotaAccount = cleanString(merged.quotaAccount, 160, 'auto');
   merged.quotaModel = cleanString(merged.quotaModel, 120, 'auto');
 

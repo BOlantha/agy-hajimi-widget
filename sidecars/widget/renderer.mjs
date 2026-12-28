@@ -1119,6 +1119,7 @@ export function buildInjectScript({
       s.modelPrices = cleanModelPrices;
       s.alertAutoCloseSec = clampNumber(s.alertAutoCloseSec, 0, 3600, 6);
       s.waitAutoCloseSec = clampNumber(s.waitAutoCloseSec, 0, 3600, 0);
+      s.sessionNameKeep = Math.round(clampNumber(s.sessionNameKeep, 0, 120, 12));
       s.moduleLibrary = Array.isArray(s.moduleLibrary) ? cloneJson(s.moduleLibrary) : [];
       s.reminderCards = s.reminderCards && typeof s.reminderCards === 'object' && !Array.isArray(s.reminderCards) ? cloneJson(s.reminderCards) : { turn: null, alert: null, wait: null };
       s.bubbleFrames = Array.isArray(s.bubbleFrames) && s.bubbleFrames.length
@@ -1459,6 +1460,57 @@ export function buildInjectScript({
       { id: 'dsniang', name: 'DSniang（原版）', asset: 'role:dsniang' },
       { id: 'rua', name: 'rua（原版）', asset: 'role:rua' },
     ];
+    function updateRoleHitMask() {
+      try {
+        const w = img.naturalWidth || 0, h = img.naturalHeight || 0;
+        if (!w || !h) { stage.style.clipPath = ''; return; }
+        const scale = Math.min(1, 112 / Math.max(w, h));
+        const cw = Math.max(2, Math.round(w * scale)), ch = Math.max(2, Math.round(h * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = cw; canvas.height = ch;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (!ctx) { stage.style.clipPath = ''; return; }
+        ctx.drawImage(img, 0, 0, cw, ch);
+        const data = ctx.getImageData(0, 0, cw, ch).data;
+        const pts = [];
+        let opaque = 0;
+        for (let y = 0; y < ch; y++) {
+          for (let x = 0; x < cw; x++) {
+            if (data[(y * cw + x) * 4 + 3] >= 24) {
+              opaque += 1;
+              pts.push([x + 0.5, y + 0.5]);
+            }
+          }
+        }
+        if (opaque < 16 || opaque > cw * ch * 0.985) { stage.style.clipPath = ''; return; }
+        pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+        const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+        const lower = [];
+        for (const p of pts) {
+          while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+          lower.push(p);
+        }
+        const upper = [];
+        for (let i = pts.length - 1; i >= 0; i--) {
+          const p = pts[i];
+          while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+          upper.push(p);
+        }
+        const hull = lower.slice(0, -1).concat(upper.slice(0, -1));
+        if (hull.length < 3) { stage.style.clipPath = ''; return; }
+        let area = 0;
+        for (let i = 0; i < hull.length; i++) {
+          const a = hull[i], b = hull[(i + 1) % hull.length];
+          area += a[0] * b[1] - b[0] * a[1];
+        }
+        area = Math.abs(area) / 2;
+        if (area / (cw * ch) > 0.93) { stage.style.clipPath = ''; return; }
+        const poly = hull.map((p) => ((p[0] / cw * 100).toFixed(2) + '% ' + (p[1] / ch * 100).toFixed(2) + '%')).join(', ');
+        stage.style.clipPath = 'polygon(' + poly + ')';
+      } catch {
+        stage.style.clipPath = '';
+      }
+    }
     function getActiveRoleUri() {
       if (state.activeRoleId) {
         const builtin = BUILTIN_ROLES.find((r) => r.id === state.activeRoleId);
@@ -1497,6 +1549,7 @@ export function buildInjectScript({
       const uri = getActiveRoleUri();
       if (uri) img.src = uri;
       else img.removeAttribute('src');
+      if (img.complete && img.naturalWidth) setTimeout(updateRoleHitMask, 0);
     }
     function preloadSelectedAssets() {
       requestAsset('mascot');
@@ -1649,7 +1702,7 @@ export function buildInjectScript({
       if (card && Array.isArray(card.rows) && card.rows.length) {
         setBubbleMode('template', card, {
           prompt: wait.prompt || '',
-          session: shortSession(wait.sessionId || activeSessionId),
+          session: sessionLabel(wait.sessionId || activeSessionId),
           kind: wait.kind || 'question'
         }, true);
       } else {
@@ -1803,7 +1856,8 @@ export function buildInjectScript({
             cost: result.spendKnown ? result.recordSpent : '',
             weekly: q.remainingPct || '--%',
             fivehour: q.fiveHourPct || '--%',
-            today: q.usedTodayPct || '--%'
+            today: q.usedTodayPct || '--%',
+            session: sessionLabel(sid)
           });
         } else {
           setBubbleMode('quota');
@@ -1930,7 +1984,8 @@ export function buildInjectScript({
         fivehour: pct(q.fiveHourPct),
         quota: pct(q.remainingPct),
         spent: '',
-        threshold: ''
+        threshold: '',
+        session: sessionLabel(activeSessionId)
       }, extra || {});
     }
     function checkAlerts(q) {
@@ -2119,7 +2174,7 @@ export function buildInjectScript({
       const q = currentHostQuota || {};
       const lastTokens = recordsState[0] && recordsState[0].tokens;
       const vals = bubbleTemplateVars(q, Object.assign({
-        session: shortSession(activeSessionId),
+        session: sessionLabel(activeSessionId),
         tokens: lastTokens && Number.isFinite(Number(lastTokens.total)) ? formatTokens(lastTokens.total) : '--'
       }, extra || {}));
       switch (mod.type) {
@@ -2130,7 +2185,7 @@ export function buildInjectScript({
         case 'quota': return q.remainingPct || '--%';
         case 'fivehour': return q.fiveHourPct || '--%';
         case 'today': return q.usedTodayPct || '--%';
-        case 'session': return shortSession(activeSessionId);
+        case 'session': return sessionLabel(activeSessionId);
         case 'tokens': {
           const rec = recordsState[0];
           const tokens = rec && rec.tokens;
@@ -2714,6 +2769,20 @@ export function buildInjectScript({
     }
     function shortSession(id) {
       return id ? String(id).slice(0, 8) : '未知';
+    }
+    function conversationTitle() {
+      let title = '';
+      try { title = String(document.title || '').trim(); } catch {}
+      title = title.replace(/\s*[-–—|]\s*Antigravity\s*$/i, '').trim();
+      if (/^(antigravity|untitled conversation|new conversation|新对话|未命名对话|无标题对话)$/i.test(title)) return '';
+      return title;
+    }
+    function sessionLabel(id) {
+      const sid = id || activeSessionId || '';
+      const title = (!id || id === activeSessionId) ? conversationTitle() : '';
+      const raw = title || shortSession(sid);
+      const keep = Math.round(clampNumber(state.sessionNameKeep, 0, 120, 12));
+      return keep > 0 && raw.length > keep ? raw.slice(0, keep) + '…' : raw;
     }
     function pickFields(source, keys) {
       const out = {};
@@ -4468,7 +4537,7 @@ export function buildInjectScript({
       });
     }
     function openDiagnosticsModal() {
-      const keys = ['sessionScope', 'quotaAccount', 'quotaModel', 'subagentNotify'];
+      const keys = ['sessionScope', 'quotaAccount', 'quotaModel', 'subagentNotify', 'sessionNameKeep'];
       openDraftModal({
         title: '额度来源、提示范围与诊断',
         initial: pickFields(state, keys),
@@ -4495,6 +4564,7 @@ export function buildInjectScript({
                 <option value="current" \${d.sessionScope === 'current' ? 'selected' : ''}>仅当前会话</option>
                 <option value="all" \${d.sessionScope === 'all' ? 'selected' : ''}>全部主会话</option>
               </select></div>
+              <div class="hj-mrow"><span class="hj-mlbl">对话名保留</span><input class="hj-num" id="md-session-keep" type="number" min="0" max="120" value="\${escHtml(String(d.sessionNameKeep == null ? 12 : d.sessionNameKeep))}" style="width:56px;"/><span style="font-size:10.5px;color:#64748b;">字（0=不截断；优先读当前页面对话标题，读不到用短会话 ID）</span></div>
               <div class="hj-mrow"><input class="hj-chk" id="md-subagent" type="checkbox" \${d.subagentNotify ? 'checked' : ''}/><span style="font-size:11.5px;color:#475569;flex:1;">子代理完成也提示（实验性：跟踪没有 USER_INPUT 的会话，完成后计入账本并提示一次）</span></div>
               <div id="diag-live">\${diagnosticsLiveHtml(q)}</div>
               <div class="hj-mrow"><button class="hj-mbtn" id="md-refresh">↻ 手动刷新额度</button><span style="font-size:11px;color:#64748b;" id="md-refresh-state">点击角色也会刷新</span></div>
@@ -4507,6 +4577,7 @@ export function buildInjectScript({
           bd.querySelector('#md-account').onchange = (e) => { d.quotaAccount = e.target.value; };
           bd.querySelector('#md-model').onchange = (e) => { d.quotaModel = e.target.value; };
           bd.querySelector('#md-scope').onchange = (e) => { d.sessionScope = e.target.value; };
+          bd.querySelector('#md-session-keep').onchange = (e) => { d.sessionNameKeep = Math.round(clampNumber(e.target.value, 0, 120, 12)); };
           bd.querySelector('#md-subagent').onchange = (e) => { d.subagentNotify = e.target.checked; };
           bd.querySelector('#md-refresh').onclick = () => {
             requestQuotaRefresh();
@@ -4533,7 +4604,7 @@ export function buildInjectScript({
                 '存储：sidecar 单写者增量文件 · rev ' + escHtml(hostDiag.rev == null ? storeRev : hostDiag.rev) + '<br/>' +
                 '记录：' + escHtml(hostDiag.recordCount == null ? recordsState.length : hostDiag.recordCount) + ' 条（活动保留 2000/90 天，超出归档） · 资源：' + escHtml(hostDiag.resourceCount == null ? resourcesIndex.length : hostDiag.resourceCount) + ' 个<br/>' +
                 '归档账本：' + escHtml(hostDiag.archiveCount == null ? '—' : hostDiag.archiveCount) + ' 条 · 自维护观测：' + escHtml(hostDiag.observationCount == null ? '—' : hostDiag.observationCount) + ' 条<br/>' +
-                '当前会话：' + escHtml(shortSession(activeSessionId)) + ' · 会话跟踪：' + meters.size + '<br/>' +
+                '当前会话：' + escHtml(sessionLabel(activeSessionId)) + ' · 会话跟踪：' + meters.size + '<br/>' +
                 '轮询：最近 ' + escHtml(lastTickText) + ' · 次数 ' + escHtml(hostDiag.pollCount == null ? '—' : hostDiag.pollCount) + ' · tracker ' + escHtml(hostDiag.trackerStates == null ? '—' : hostDiag.trackerStates) + ' · 活跃回合 ' + escHtml(hostDiag.activeTurn ? '是' : '否') + '<br/>' +
                 '待确认写队列：' + outbox.length + ' 项 · 页面最后错误：' + escHtml(lastHostError || '无') + '<br/>' +
                 '<span style="font-weight:700;color:#334155;">sidecar 最近错误：</span><br/>' + recentHtml;
@@ -4712,7 +4783,7 @@ export function buildInjectScript({
       burgerBtn.setAttribute('aria-expanded', 'false');
       state.hidden = true; applyPos(); save();
     });
-    img.addEventListener('load', applyPos);
+    img.addEventListener('load', () => { applyPos(); updateRoleHitMask(); });
     if (window.__hajimi_keydown__) window.removeEventListener('keydown', window.__hajimi_keydown__);
     window.__hajimi_keydown__ = (e) => {
       if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'h' || e.key === 'H')) {

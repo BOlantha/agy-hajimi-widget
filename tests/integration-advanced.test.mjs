@@ -273,6 +273,21 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   quotaNow = quota(65, 80);
   await sync({ refreshQuota: async () => quotaNow });
 
+  // Conversation title comes from the page title (with suffix stripped) and respects sessionNameKeep.
+  await evalPage(`window.__origTitle = document.title; document.title = '打磨测试对话 - Antigravity'; true`);
+  await evalPage(`document.querySelector('#hj-s-diag').click(); true`);
+  assert.match(await evalPage(`document.querySelector('#diag-store').textContent`), /当前会话：打磨测试对话/);
+  await evalPage(`(() => {
+    const el = document.querySelector('#md-session-keep'); el.value = '2'; el.dispatchEvent(new Event('change', { bubbles: true }));
+    document.querySelector('#hj-draft-save').click();
+    return true;
+  })()`);
+  await sync();
+  assert.equal(store.settings.sessionNameKeep, 2);
+  await evalPage(`document.querySelector('#hj-s-diag').click(); true`);
+  assert.match(await evalPage(`document.querySelector('#diag-store').textContent`), /当前会话：打磨…/);
+  await evalPage(`document.querySelector('#hj-modal-close').click(); document.title = window.__origTitle; delete window.__origTitle; true`);
+
   // Original built-in role assets are selectable from the role menu and requested on demand.
   const roleOptions = await evalPage(`Array.from(document.querySelectorAll('#hj-s-role option')).map((o) => o.value).join(',')`);
   assert.match(roleOptions, /dsniang/);
