@@ -53,13 +53,14 @@ export function buildInjectScript({
       #\${ROOT_ID} {
         --hj-img-w: 196px;
         --hj-img-h: 219px;
+        --hj-base: calc(var(--hj-img-w) / 0.5945);
+        --hj-u: calc(var(--hj-base) / 1026);
         position: fixed;
         right: 14px;
         bottom: 0;
+        width: var(--hj-base);
+        height: var(--hj-base);
         z-index: 2147483000;
-        display: flex;
-        flex-direction: column;
-        align-items: flex-end;
         pointer-events: none;
         user-select: none;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
@@ -67,122 +68,119 @@ export function buildInjectScript({
       #\${ROOT_ID}.snapping {
         transition: right 0.16s ease, bottom 0.16s ease;
       }
-      #\${ROOT_ID}.flipped {
-        align-items: flex-start;
+      #\${ROOT_ID} .hj-body {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
+        transform-origin: 50% 100%;
+        transition: transform 0.22s cubic-bezier(.34,1.56,.64,1);
       }
       #\${ROOT_ID} .hj-thought-wrap {
         position: absolute;
-        bottom: calc(var(--hj-img-h) - 25px);
-        right: calc(var(--hj-img-w) * 0.398);
+        left: 0;
+        top: 0;
+        width: 100%;
+        aspect-ratio: 1026 / 700;
         z-index: 2;
         pointer-events: none;
         visibility: hidden;
         transition: visibility 0s linear 0.5s;
       }
       #\${ROOT_ID}.flipped .hj-thought-wrap {
-        right: auto;
-        left: calc(var(--hj-img-w) * 0.398);
+        left: auto;
+        right: 0;
       }
-      #\${ROOT_ID}.top-half .hj-thought-wrap {
-        bottom: auto;
-        top: calc(var(--hj-img-h) - 24px);
+      #\${ROOT_ID}.flipped .hj-shapewrap {
+        transform: scaleX(-1);
       }
-      #\${ROOT_ID}.top-half .hj-dot1 { bottom: auto; top: -24px; }
-      #\${ROOT_ID}.top-half .hj-dot2 { bottom: auto; top: -46px; }
       #\${ROOT_ID} .hj-thought-wrap.open {
-        pointer-events: auto;
         visibility: visible;
         transition: visibility 0s linear 0s;
       }
       #\${ROOT_ID} .hj-oval {
-        width: 258px;
-        min-height: 216px;
-        box-sizing: border-box;
-        padding: 22px 26px 28px;
-        background: #ffffff;
-        border: 5px solid #24305e;
-        border-radius: 50%;
-        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
         cursor: pointer;
+      }
+      #\${ROOT_ID} .hj-shapewrap {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        transform-origin: 50% 50%;
+      }
+      #\${ROOT_ID} .hj-shapewrap svg {
+        display: block;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+      }
+      #\${ROOT_ID} .hj-shapewrap svg * { pointer-events: none; cursor: pointer; }
+      #\${ROOT_ID} .hj-thought-wrap.open .hj-shapewrap svg * { pointer-events: visiblePainted; }
+      #\${ROOT_ID} .hj-shapewrap svg image { pointer-events: none !important; }
+      #\${ROOT_ID} .hj-bshape,
+      #\${ROOT_ID} .hj-b1,
+      #\${ROOT_ID} .hj-b2 {
+        opacity: 0;
+        transform: scale(0.7);
+        transform-box: fill-box;
+        transform-origin: 50% 50%;
+        transition: opacity 0.2s ease, transform 0.2s ease;
+      }
+      #\${ROOT_ID} .hj-thought-wrap.open .hj-bshape,
+      #\${ROOT_ID} .hj-thought-wrap.open .hj-b1,
+      #\${ROOT_ID} .hj-thought-wrap.open .hj-b2 { opacity: 1; transform: none; }
+      #\${ROOT_ID} .hj-thought-wrap.open .hj-b2 { transition-delay: 0s; }
+      #\${ROOT_ID} .hj-thought-wrap.open .hj-b1 { transition-delay: 0.13s; }
+      #\${ROOT_ID} .hj-thought-wrap.open .hj-bshape { transition-delay: 0.26s; }
+      #\${ROOT_ID} .hj-thought-wrap .hj-bshape { transition-delay: 0.1s; }
+      #\${ROOT_ID} .hj-thought-wrap .hj-b1 { transition-delay: 0.2s; }
+      #\${ROOT_ID} .hj-thought-wrap .hj-b2 { transition-delay: 0.3s; }
+      #\${ROOT_ID} .hj-oval > .hj-bubble-layer {
+        position: absolute;
+        left: 44.25%;
+        top: 36%;
+        width: 66%;
+        height: 64%;
+        transform: translate(-50%, -50%);
         display: flex;
         flex-direction: column;
         align-items: center;
         justify-content: center;
         text-align: center;
         font-variant-numeric: tabular-nums;
-        transform: scale(0.7);
         opacity: 0;
-        transform-origin: 50% 50%;
-        contain: layout style;
-        will-change: transform, opacity;
-        backface-visibility: hidden;
-        transition: transform 0.2s ease 0.1s, opacity 0.2s ease 0.1s;
+        pointer-events: none;
+        transition: opacity 0.16s ease, transform 0.3s ease;
       }
-      #\${ROOT_ID} .hj-thought-wrap.open .hj-oval {
-        transform: scale(1);
+      #\${ROOT_ID} .hj-thought-wrap.open .hj-oval > .hj-bubble-layer {
         opacity: 1;
-        transition: transform 0.2s ease 0.26s, opacity 0.2s ease 0.26s;
+        transition: opacity 0.16s ease 0.36s, transform 0.3s ease;
       }
-      #\${ROOT_ID} .hj-oval > div {
-        opacity: 0;
-        transition: opacity 0.16s ease 0s;
+      #\${ROOT_ID} .hj-thought-wrap.open.swap-in .hj-oval > .hj-bubble-layer {
+        transition: opacity 0.16s ease 0s, transform 0.3s ease;
       }
-      #\${ROOT_ID} .hj-thought-wrap.open .hj-oval > div {
-        opacity: 1;
-        transition: opacity 0.16s ease 0.36s;
+      #\${ROOT_ID} .hj-thought-wrap.swapping .hj-oval > .hj-bubble-layer {
+        opacity: 0 !important;
+        transition: opacity 0.12s ease !important;
       }
-      #\${ROOT_ID} .hj-dot1 {
-        position: absolute;
-        bottom: -24px;
-        left: calc(var(--hj-img-w) * 0.367);
-        width: 26px;
-        height: 16px;
-        background: #ffffff;
-        border: 4px solid #24305e;
-        border-radius: 50%;
-        box-shadow: 0 4px 10px rgba(0,0,0,0.28);
-        transform: scale(0.7);
-        opacity: 0;
-        will-change: transform, opacity;
-        transition: transform 0.2s ease 0.2s, opacity 0.2s ease 0.2s;
-      }
-      #\${ROOT_ID} .hj-thought-wrap.open .hj-dot1 {
-        transform: scale(1);
-        opacity: 1;
-        transition: transform 0.2s ease 0.13s, opacity 0.2s ease 0.13s;
-      }
-      #\${ROOT_ID} .hj-dot2 {
-        position: absolute;
-        bottom: -46px;
-        left: calc(var(--hj-img-w) * 0.571);
-        width: 14px;
-        height: 9px;
-        background: #ffffff;
-        border: 3px solid #24305e;
-        border-radius: 50%;
-        box-shadow: 0 3px 8px rgba(0,0,0,0.25);
-        transform: scale(0.7);
-        opacity: 0;
-        will-change: transform, opacity;
-        transition: transform 0.2s ease 0.3s, opacity 0.2s ease 0.3s;
-      }
-      #\${ROOT_ID} .hj-thought-wrap.open .hj-dot2 {
-        transform: scale(1);
-        opacity: 1;
-        transition: transform 0.2s ease 0s, opacity 0.2s ease 0s;
-      }
-      #\${ROOT_ID}.flipped .hj-dot1 { left: auto; right: calc(var(--hj-img-w) * 0.367); }
-      #\${ROOT_ID}.flipped .hj-dot2 { left: auto; right: calc(var(--hj-img-w) * 0.571); }
 
       #\${ROOT_ID} .hj-title {
-        font-size: 19px;
+        font-size: calc(var(--hj-u) * 50);
         font-weight: 700;
         color: #536ba9;
         letter-spacing: 0.3px;
-        line-height: 1.2;
+        line-height: 1.15;
       }
       #\${ROOT_ID} .hj-big {
-        font-size: 44px;
+        font-size: calc(var(--hj-u) * 100);
         font-weight: 800;
         background-image: linear-gradient(90deg, rgb(32, 49, 112), rgb(52, 76, 146), rgb(74, 102, 180), rgb(100, 126, 210), rgb(130, 132, 224), rgb(130, 132, 224), rgb(100, 126, 210), rgb(74, 102, 180), rgb(52, 76, 146), rgb(32, 49, 112));
         background-size: 200% auto;
@@ -192,26 +190,33 @@ export function buildInjectScript({
         -webkit-text-fill-color: transparent;
         text-shadow: none;
         animation: hj-shimmer 2.8s linear infinite;
-        line-height: 1.06;
-        margin: 4px 0 5px;
+        line-height: 1.05;
+        margin: calc(var(--hj-u) * 2) 0 calc(var(--hj-u) * 3);
       }
       @keyframes hj-shimmer {
         0% { background-position: 0% 0; }
         100% { background-position: 200% 0; }
       }
       #\${ROOT_ID} .hj-sub {
-        font-size: 15px;
+        font-size: calc(var(--hj-u) * 40);
         font-weight: 400;
         color: #9fb0d9;
-        margin-bottom: 6px;
+        margin-bottom: calc(var(--hj-u) * 3);
         letter-spacing: 0.2px;
+        line-height: 1.15;
+      }
+      #\${ROOT_ID} #hj-third {
+        font-size: calc(var(--hj-u) * 32);
+        color: #9fb0d9;
+        line-height: 1.15;
+        margin-bottom: calc(var(--hj-u) * 2);
       }
       #\${ROOT_ID} .hj-status-row {
         display: inline-flex;
         align-items: center;
-        gap: 4px;
+        gap: calc(var(--hj-u) * 8);
         max-width: 100%;
-        font-size: 14px;
+        font-size: calc(var(--hj-u) * 34);
         font-weight: 800;
         white-space: nowrap;
       }
@@ -219,11 +224,11 @@ export function buildInjectScript({
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        padding: 2px 6px;
+        padding: calc(var(--hj-u) * 2) calc(var(--hj-u) * 7);
         border-radius: 6px;
         background: linear-gradient(145deg, #5ee077 0%, #2ec458 55%, #1fa847 100%);
         color: #ffffff;
-        font-size: 12px;
+        font-size: calc(var(--hj-u) * 28);
         font-weight: 800;
         line-height: 1.25;
         flex: 0 0 auto;
@@ -249,7 +254,7 @@ export function buildInjectScript({
       }
       #\${ROOT_ID} .hj-burger {
         position: absolute;
-        top: 6px;
+        top: calc(var(--hj-base) - var(--hj-img-h) + 6px);
         right: 2px;
         z-index: 3;
         pointer-events: auto;
@@ -275,7 +280,7 @@ export function buildInjectScript({
 
       #\${ROOT_ID} .hj-menu {
         position: absolute;
-        bottom: 204px;
+        bottom: calc(100% + 10px);
         right: 0;
         z-index: 5;
         pointer-events: none;
@@ -300,6 +305,7 @@ export function buildInjectScript({
       }
       #\${ROOT_ID}.flipped .hj-menu { right: auto; left: 0; transform-origin: bottom left; }
       #\${ROOT_ID}.top-half .hj-menu { transform-origin: top right; }
+      #\${ROOT_ID}.top-half .hj-menu { bottom: auto; top: calc(100% + 10px); }
       #\${ROOT_ID}.top-half.flipped .hj-menu { transform-origin: top left; }
       #\${ROOT_ID} .hj-menu.open {
         pointer-events: auto;
@@ -395,7 +401,10 @@ export function buildInjectScript({
       }
       #\${ROOT_ID} .hj-ver:hover { color: #4f6ef7; text-decoration: underline; }
       #\${ROOT_ID} .hj-stage {
-        position: relative;
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        width: var(--hj-img-w);
         pointer-events: auto;
         cursor: grab;
         display: flex;
@@ -405,15 +414,13 @@ export function buildInjectScript({
       }
       #\${ROOT_ID} .hj-stage:active { cursor: grabbing; }
       #\${ROOT_ID} .hj-img {
-        width: 196px;
+        width: 100%;
         height: auto;
         max-height: 216px;
         object-fit: contain;
         transform-origin: bottom center;
-        will-change: transform;
         backface-visibility: hidden;
-        transform: scaleY(1) scaleX(1);
-        transition: transform 0.22s cubic-bezier(.34,1.56,.64,1), width 0.2s ease, opacity 0.2s ease;
+        transition: width 0.2s ease, opacity 0.2s ease;
         display: block;
         touch-action: none;
       }
@@ -436,7 +443,7 @@ export function buildInjectScript({
         display: block;
       }
       #\${ROOT_ID} .hj-bubble-quote {
-        font-size: 16px;
+        font-size: calc(var(--hj-u) * 50);
         font-weight: 800;
         color: #223670;
         line-height: 1.5;
@@ -459,12 +466,14 @@ export function buildInjectScript({
       #\${ROOT_ID} .hj-tpl-link {
         color: #3b5bdb !important; text-decoration: underline; cursor: pointer;
         -webkit-text-fill-color: currentColor;
+        pointer-events: auto;
       }
       #\${ROOT_ID} .hj-quick-edit {
         position: absolute; top: -9px; right: -7px; width: 16px; height: 16px;
         padding: 0; border: 1px solid #cbd5e1; border-radius: 50%;
         background: #fff; color: #4f6ef7; font-size: 10px; line-height: 14px;
         cursor: pointer; opacity: 0; transition: opacity .15s ease; z-index: 2;
+        pointer-events: auto;
       }
       #\${ROOT_ID} .hj-tpl-item:hover .hj-quick-edit,
       #\${ROOT_ID} .hj-quick-edit:focus { opacity: 1; }
@@ -819,28 +828,33 @@ export function buildInjectScript({
     root.innerHTML = \`
       <div class="hj-thought-wrap" id="hj-thought">
         <div class="hj-oval" id="hj-oval">
-          <div id="hj-bubble-quota">
+          <div class="hj-shapewrap">
+            <svg viewBox="0 0 1026 700" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
+              <path class="hj-bshape" fill="#FFFFFF" stroke="#203170" stroke-width="18" stroke-linejoin="round" stroke-linecap="round" d="M 827 248 A 373 232 0 1 0 81 246 A 373 232 0 0 0 301 465 A 57 32 10 0 0 413 484 A 373 232 0 0 0 827 248 Z"/>
+              <ellipse class="hj-b1" cx="352" cy="561" rx="37.5" ry="26" fill="#FFFFFF" stroke="#203170" stroke-width="18"/>
+              <ellipse class="hj-b2" cx="442" cy="646" rx="24.5" ry="18" fill="#FFFFFF" stroke="#203170" stroke-width="18"/>
+            </svg>
+          </div>
+          <div class="hj-bubble-layer" id="hj-bubble-quota">
             <div class="hj-title" id="hj-title">Gemini 周额度</div>
             <div class="hj-big" id="hj-big">${quota.remainingPct}</div>
             <div class="hj-sub" id="hj-sub">今日已用 ${quota.usedTodayPct}</div>
-            <div id="hj-third" style="display:none;font-size:11px;color:#9fb0d9;margin-bottom:3px;"></div>
+            <div id="hj-third" style="display:none;"></div>
             <div class="hj-status-row">
               <span class="hj-tag" id="hj-tag">5h</span>
               <span class="hj-timer" id="hj-timer">${quota.fiveHourPct}</span>
             </div>
           </div>
-          <div class="hj-bubble-custom" id="hj-bubble-custom">
+          <div class="hj-bubble-custom hj-bubble-layer" id="hj-bubble-custom" style="display:none;">
             <div class="hj-bubble-quote" id="hj-bubble-quote"></div>
             <div id="hj-bubble-template"></div>
           </div>
-          <div class="hj-bubble-wait" id="hj-bubble-wait">
+          <div class="hj-bubble-wait hj-bubble-layer" id="hj-bubble-wait" style="display:none;">
             <div class="hj-wait-tag">⏳</div>
             <div class="hj-wait-title" id="hj-wait-title">需要你回答</div>
             <div class="hj-wait-text" id="hj-wait-text"></div>
           </div>
         </div>
-        <div class="hj-dot1"></div>
-        <div class="hj-dot2"></div>
       </div>
       <div class="hj-menu" id="hj-menu">
         <div class="hj-row">
@@ -928,6 +942,13 @@ export function buildInjectScript({
     const timerEl = root.querySelector('#hj-timer');
     const menuEl = root.querySelector('#hj-menu');
     const burgerBtn = root.querySelector('#hj-burger');
+    const bodyEl = document.createElement('div');
+    bodyEl.className = 'hj-body';
+    bodyEl.id = 'hj-body';
+    root.insertBefore(bodyEl, thought);
+    bodyEl.appendChild(thought);
+    bodyEl.appendChild(stage);
+    root.insertBefore(burgerBtn, menuEl);
     const sRole = root.querySelector('#hj-s-role');
     const sSize = root.querySelector('#hj-s-size');
     const sSizeN = root.querySelector('#hj-s-size-n');
@@ -1443,6 +1464,10 @@ export function buildInjectScript({
     let displayedWait = null;
     let bubbleTemplateItem = null;
     let bubbleSeqIndex = -1;
+    let bubbleCurrentMode = 'quota';
+    let bubbleWaitShown = false;
+    let bubbleSwapTimer = null;
+    const BUBBLE_MS = 5000;
     let lastWaitKey = '';
     const dismissedWaitIds = new Set();
     let quotaRefreshOpId = null;
@@ -1451,6 +1476,8 @@ export function buildInjectScript({
     let waitAutoCloseTimer = null;
 
     function setBubbleMode(mode, payload, extraVars, waitCard = false) {
+      bubbleCurrentMode = mode;
+      bubbleWaitShown = (mode === 'wait') || (mode === 'template' && waitCard);
       bubbleWaitEl.style.display = 'none';
       bubbleTemplateEl.style.display = 'none';
       bubbleQuoteEl.style.display = '';
@@ -1482,6 +1509,13 @@ export function buildInjectScript({
         bubbleWaitTextEl.textContent = wait.prompt || '请在 Antigravity 中处理';
       }
     }
+    function closeBubbleVisual() {
+      if (autoHideTimer) { clearTimeout(autoHideTimer); autoHideTimer = null; }
+      if (bubbleSwapTimer) { clearTimeout(bubbleSwapTimer); bubbleSwapTimer = null; }
+      thought.classList.remove('open', 'swapping', 'swap-in');
+      clickStep = 0;
+      bubbleSeqIndex = -1;
+    }
     function showWaitBubble(wait) {
       const card = state.reminderCards && state.reminderCards.wait;
       if (card && Array.isArray(card.rows) && card.rows.length) {
@@ -1502,7 +1536,7 @@ export function buildInjectScript({
       waitAutoCloseTimer = setTimeout(() => {
         if (displayedWait && displayedWait.id === wait.id) {
           dismissedWaitIds.add(wait.id);
-          thought.classList.remove('open');
+          closeBubbleVisual();
         }
       }, sec * 1000);
     }
@@ -1570,8 +1604,7 @@ export function buildInjectScript({
         waitAutoCloseTimer = null;
         if (bubbleWaitEl.style.display !== 'none' || waitTemplateActive) {
           setBubbleMode('quota');
-          bubbleSeqIndex = 0;
-          if (!pinnedOpen) thought.classList.remove('open');
+          if (!pinnedOpen) closeBubbleVisual();
         }
       }
       lastWaitKey = nextKey;
@@ -1670,11 +1703,12 @@ export function buildInjectScript({
       img.style.maxHeight = fallbackH + 'px';
       const rect = img.getBoundingClientRect();
       const renderedH = rect.height > 0 ? Math.round(rect.height) : fallbackH;
+      const base = Math.ceil(w / 0.5945);
       root.style.setProperty('--hj-img-w', w + 'px');
       root.style.setProperty('--hj-img-h', renderedH + 'px');
 
-      const maxRight = Math.max(0, window.innerWidth - w - 14);
-      const maxBottom = Math.max(0, window.innerHeight - renderedH);
+      const maxRight = Math.max(0, window.innerWidth - base - 14);
+      const maxBottom = Math.max(0, window.innerHeight - base);
       state.right = clampNumber(state.right, 0, maxRight, Math.min(14, maxRight));
       state.bottom = clampNumber(state.bottom, 0, maxBottom, 0);
       const rightPad = state.avoidScrollbar ? Math.max(0, Number(state.scrollbarWidth) || 0) : 0;
@@ -1691,13 +1725,6 @@ export function buildInjectScript({
 
       const isTopHalf = state.bottom > window.innerHeight / 2;
       root.classList.toggle('top-half', isTopHalf);
-      if (isTopHalf) {
-        menuEl.style.bottom = 'auto';
-        menuEl.style.top = (renderedH + 10) + 'px';
-      } else {
-        menuEl.style.top = 'auto';
-        menuEl.style.bottom = (renderedH + 10) + 'px';
-      }
       sSize.value = String(w);
       sSizeN.value = String(w);
       sBubble.checked = Boolean(state.bubbleOn);
@@ -1708,40 +1735,57 @@ export function buildInjectScript({
     function randomMarqueeMs() {
       return Math.round(1500 + Math.random() * 3000);
     }
-    function flashBubble(ms = 4500) {
+    function flashBubble(ms = BUBBLE_MS) {
       if (!state.bubbleOn) return;
       menuEl.classList.remove('open');
+      if (bubbleSwapTimer) { clearTimeout(bubbleSwapTimer); bubbleSwapTimer = null; }
+      thought.classList.remove('swapping', 'swap-in');
       thought.classList.add('open');
       bigEl.style.animationDuration = randomMarqueeMs() + 'ms';
       clearTimeout(autoHideTimer);
       if (ms > 0 && !pinnedOpen) {
         autoHideTimer = setTimeout(() => {
-          if (!pinnedOpen) {
-            thought.classList.remove('open');
-            clickStep = 0;
-            bubbleSeqIndex = -1;
-          }
+          autoHideTimer = null;
+          if (!pinnedOpen) closeBubbleVisual();
         }, ms);
       }
     }
-    function replayBubblePop() {
-      if (!state.bubbleOn || !thought.classList.contains('open') || typeof ovalEl.animate !== 'function') return;
-      const popEasing = 'ease';
-      const popFill = 'backwards';
-      const specs = [
-        [ovalEl, [{ transform: 'scale(0.7)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], 220, 0],
-        [thought.querySelector('.hj-dot1'), [{ transform: 'scale(0.7)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], 200, 40],
-        [thought.querySelector('.hj-dot2'), [{ transform: 'scale(0.7)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], 200, 80]
-      ];
-      Array.from(ovalEl.children).forEach((child) => {
-        specs.push([child, [{ opacity: 0 }, { opacity: 1 }], 160, 70]);
-      });
-      for (const [el, frames, duration, delay] of specs) {
-        if (!el || typeof el.animate !== 'function') continue;
-        for (const animation of el.getAnimations()) {
-          if (animation.id === 'hj-pop-replay') animation.cancel();
+    // Port of dsh-whale-widget sceneOpen(): opening plays the SVG shape pop; swapping
+    // content while the bubble is already visible only crossfades the text layer.
+    function sceneOpen(renderFn, ms = BUBBLE_MS, opts = {}) {
+      if (!state.bubbleOn) return;
+      menuEl.classList.remove('open');
+      const wasOpen = thought.classList.contains('open');
+      if (autoHideTimer) { clearTimeout(autoHideTimer); autoHideTimer = null; }
+      if (bubbleSwapTimer) { clearTimeout(bubbleSwapTimer); bubbleSwapTimer = null; }
+      const finish = () => {
+        renderFn();
+        thought.classList.remove('swapping');
+        thought.classList.add('open');
+        bigEl.style.animationDuration = randomMarqueeMs() + 'ms';
+        if (wasOpen && opts.swap) {
+          thought.classList.add('swap-in');
+          bubbleSwapTimer = setTimeout(() => {
+            bubbleSwapTimer = null;
+            thought.classList.remove('swap-in');
+          }, 180);
         }
-        el.animate(frames, { duration, delay, easing: popEasing, fill: popFill, id: 'hj-pop-replay' });
+        if (ms > 0 && !pinnedOpen) {
+          autoHideTimer = setTimeout(() => {
+            autoHideTimer = null;
+            if (!pinnedOpen) closeBubbleVisual();
+          }, ms);
+        }
+      };
+      if (wasOpen && opts.swap) {
+        thought.classList.remove('swap-in');
+        thought.classList.add('swapping');
+        bubbleSwapTimer = setTimeout(() => {
+          bubbleSwapTimer = null;
+          finish();
+        }, 120);
+      } else {
+        finish();
       }
     }
 
@@ -2031,7 +2075,9 @@ export function buildInjectScript({
               inner.textContent = templateText(mod, extra);
             }
             if (mod.font) inner.style.fontFamily = mod.font;
-            inner.style.fontSize = Math.max(8, Math.min(40, Number(mod.size) || 14)) + 'px';
+            // Same as dsh-whale-widget: module font sizes scale with --dshw-u so the
+            // bubble text stays proportional when the widget is resized.
+            inner.style.fontSize = 'calc(var(--hj-u) * ' + (Math.max(8, Math.min(40, Number(mod.size) || 14)) * 3.112).toFixed(2) + ')';
             inner.style.fontWeight = mod.bold ? '800' : '500';
             inner.style.fontStyle = mod.italic ? 'italic' : 'normal';
             inner.style.textDecoration = mod.underline ? 'underline' : 'none';
@@ -2100,29 +2146,46 @@ export function buildInjectScript({
       if (!state.bubbleOn) return;
       const seq = bubbleSequence();
       const nonQuota = seq.map((item, index) => ({ item, index })).filter((entry) => entry.item && entry.item.type !== 'quota');
-      if (!nonQuota.length) {
-        bubbleSeqIndex = -1;
-        setBubbleMode('quote', pickQuote());
-        flashBubble(4500);
+      const isOpen = thought.classList.contains('open');
+      if (!isOpen) {
+        if (!nonQuota.length) {
+          bubbleSeqIndex = -1;
+          sceneOpen(() => { setBubbleMode('quote', pickQuote()); }, BUBBLE_MS);
+          return;
+        }
+        bubbleSeqIndex = nonQuota[0].index;
+        sceneOpen(() => showSequenceItem(nonQuota[0].item), BUBBLE_MS);
         return;
       }
+      const quotaIndex = seq.findIndex((item) => item && item.type === 'quota');
       const currentPos = nonQuota.findIndex((entry) => entry.index === bubbleSeqIndex);
-      const quoteOpen = thought.classList.contains('open') && currentPos >= 0;
-      if (quoteOpen && currentPos === nonQuota.length - 1) {
-        bubbleSeqIndex = -1;
-        clearTimeout(autoHideTimer);
-        thought.classList.remove('open');
+      const onPureQuota = bubbleSeqIndex === quotaIndex && bubbleCurrentMode === 'quota';
+      const showingQuote = currentPos >= 0 && !onPureQuota && !bubbleWaitShown;
+      if (showingQuote && currentPos === nonQuota.length - 1) {
+        closeBubbleVisual();
         return;
       }
-      const next = quoteOpen ? nonQuota[(currentPos + 1) % nonQuota.length] : nonQuota[0];
+      const next = showingQuote ? nonQuota[(currentPos + 1) % nonQuota.length] : (nonQuota[0] || null);
+      if (!next) {
+        bubbleSeqIndex = -1;
+        sceneOpen(() => { setBubbleMode('quote', pickQuote()); }, BUBBLE_MS, { swap: true });
+        return;
+      }
       bubbleSeqIndex = next.index;
-      showSequenceItem(next.item);
-      flashBubble(4500);
+      sceneOpen(() => showSequenceItem(next.item), BUBBLE_MS, { swap: true });
     }
 
     function handleMascotClick() {
-      if (displayedWait && (bubbleWaitEl.style.display !== 'none' || waitTemplateActive) && !state.waitCharClose) {
+      if (displayedWait && (bubbleWaitEl.style.display !== 'none' || waitTemplateActive)) {
         playReleasePress();
+        // dsh-whale-widget whaleClick(): during a wait prompt the character click only
+        // dismisses it when waitCharClose is enabled; it never opens the quota round here.
+        if (state.waitCharClose) {
+          pinnedOpen = false;
+          dismissedWaitIds.add(displayedWait.id);
+          closeBubbleVisual();
+          setBubbleMode('quota');
+        }
         return;
       }
       pinnedOpen = false;
@@ -2138,13 +2201,18 @@ export function buildInjectScript({
       if (!state.bubbleOn) return;
       const seq = bubbleSequence();
       const quotaIndex = seq.findIndex((item) => item && item.type === 'quota');
+      // dsh-whale-widget whaleClick(): while the first quota item is already visible,
+      // a click on the character only renews the TTL (no re-pop, no content switch).
+      if (thought.classList.contains('open') && !bubbleSwapTimer && bubbleCurrentMode === 'quota' && bubbleSeqIndex === quotaIndex) {
+        flashBubble(BUBBLE_MS);
+        return;
+      }
       bubbleSeqIndex = quotaIndex >= 0 ? quotaIndex : -1;
-      setBubbleMode('quota');
-      readTelemetry();
-      const wasOpen = thought.classList.contains('open');
-      flashBubble(4500);
-      // The first click opens via CSS transition; later clicks replay the pop in place.
-      if (wasOpen) replayBubblePop();
+      const swap = thought.classList.contains('open');
+      sceneOpen(() => {
+        setBubbleMode('quota');
+        readTelemetry();
+      }, BUBBLE_MS, { swap });
     }
 
     ovalEl.addEventListener('click', (e) => {
@@ -2153,8 +2221,7 @@ export function buildInjectScript({
       if (displayedWait && (bubbleWaitEl.style.display !== 'none' || waitTemplateActive)) {
         dismissedWaitIds.add(displayedWait.id);
         pinnedOpen = false;
-        clearTimeout(autoHideTimer);
-        thought.classList.remove('open');
+        closeBubbleVisual();
         return;
       }
       pinnedOpen = false;
@@ -2210,7 +2277,7 @@ export function buildInjectScript({
       startBottom = state.bottom;
       try { stage.setPointerCapture(e.pointerId); } catch {}
       pressVisualStartedAt = performance.now();
-      img.style.transform = SQUISH;
+      bodyEl.style.transform = SQUISH;
       curPressA = playPress(0);
       longPressFired = false;
       if (longPressTimer) clearTimeout(longPressTimer);
@@ -2219,7 +2286,7 @@ export function buildInjectScript({
           if (!dragging || moved) return;
           longPressFired = true;
           dragging = false;
-          img.style.transform = 'scaleY(1) scaleX(1)';
+          bodyEl.style.transform = 'scaleY(1) scaleX(1)';
           try { stage.releasePointerCapture(e.pointerId); } catch {}
           menuEl.classList.remove('open');
           toggleMenu();
@@ -2232,13 +2299,14 @@ export function buildInjectScript({
       const dy = e.clientY - startY;
       if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
         if (longPressTimer) clearTimeout(longPressTimer);
-        if (!moved) img.style.transform = 'scaleY(1) scaleX(1)';
+        if (!moved) bodyEl.style.transform = 'scaleY(1) scaleX(1)';
         moved = true;
       }
       if (!moved) return;
       const curW = Math.max(120, Math.min(260, Number(state.width) || 196));
-      const maxRight = Math.max(0, window.innerWidth - curW - 14);
-      const maxBottom = Math.max(0, window.innerHeight - (img.getBoundingClientRect().height || curW * 1.12));
+      const curBase = Math.ceil(curW / 0.5945);
+      const maxRight = Math.max(0, window.innerWidth - curBase - 14);
+      const maxBottom = Math.max(0, window.innerHeight - curBase);
       let nextRight = Math.max(0, Math.min(maxRight, startRight - dx));
       let nextBottom = Math.max(0, Math.min(maxBottom, startBottom - dy));
       if (state.snapOn) {
@@ -2263,18 +2331,19 @@ export function buildInjectScript({
       if (!dragging) return;
       dragging = false;
       if (!moved && performance.now() - pressVisualStartedAt < 32) {
-        const previous = img.style.transition;
-        img.style.transition = 'none';
-        img.style.transform = SQUISH;
-        void img.offsetWidth;
-        img.style.transition = previous;
+        const previous = bodyEl.style.transition;
+        bodyEl.style.transition = 'none';
+        bodyEl.style.transform = SQUISH;
+        void bodyEl.offsetWidth;
+        bodyEl.style.transition = previous;
       }
-      img.style.transform = 'scaleY(1) scaleX(1)';
+      bodyEl.style.transform = 'scaleY(1) scaleX(1)';
       try { stage.releasePointerCapture(e.pointerId); } catch {}
       if (moved) {
         const curW = Math.max(120, Math.min(260, Number(state.width) || 196));
-        const maxRight = Math.max(0, window.innerWidth - curW - 14);
-        const maxBottom = Math.max(0, window.innerHeight - (img.getBoundingClientRect().height || curW * 1.12));
+        const curBase = Math.ceil(curW / 0.5945);
+        const maxRight = Math.max(0, window.innerWidth - curBase - 14);
+        const maxBottom = Math.max(0, window.innerHeight - curBase);
         if (state.snapOn) {
           const sd = getSnapDistances();
           const sR = sd.right, sL = sd.left, sB = sd.bottom, sT = sd.top;
@@ -2297,7 +2366,7 @@ export function buildInjectScript({
       longPressTimer = null;
       longPressFired = false;
       dragging = false;
-      img.style.transform = 'scaleY(1) scaleX(1)';
+      bodyEl.style.transform = 'scaleY(1) scaleX(1)';
     });
 
     let modalReturnFocus = null;
@@ -3226,7 +3295,7 @@ export function buildInjectScript({
           const libRows = lib.length ? lib.map((m, i) => '<div class="hj-row-item"><span style="flex:1;">' + escHtml(m.moduleName || '常用模块') + ' · ' + escHtml(m.type) + '</span><button class="hj-mbtn danger" data-lib-del="' + i + '">删</button></div>').join('') : '<div style="font-size:11.5px;color:#94a3b8;text-align:center;padding:6px;">暂无模块库条目；编辑卡片时点模块上的“存库”加入。</div>';
           bd.innerHTML = '<div class="hj-card"><div class="hj-card-t"><span>点击序列</span><span><button class="hj-mbtn" id="be-add-card">+ 自定义卡片</button> <button class="hj-mbtn" id="be-add-choice">+ A/B 加权选择</button> <button class="hj-mbtn ghost" id="be-reset">恢复默认</button></span></div>' +
             seqRows +
-            '<div style="font-size:11px;color:#64748b;">点角色固定显示额度卡；点气泡在语录/自定义卡片之间切换（A/B 每轮按权重抽一个且不连续重复），最后一张再点收起。</div></div>' +
+            '<div style="font-size:11px;color:#64748b;">原版 dsh-whale-widget 交互：点角色时气泡关闭则从第 1 项弹出；正显示语录/卡片则回到第 1 项（额度卡）；已是第 1 项仅续时。点气泡在语录/自定义卡片之间切换（A/B 每轮按权重抽一个且不连续重复），最后一张再点收起。</div></div>' +
             '<div class="hj-card"><div class="hj-card-t">模块化提醒（本轮消耗 / 额度预警 / 等待）</div>' + reminderRows +
             '<div style="font-size:10.5px;color:#64748b;">卡片可自由排版文字、图片、随机语录等；占位符支持 {spent} {weekly} {today} {fivehour} {threshold} {prompt} {session} {tokens}。</div></div>' +
             '<div class="hj-card"><div class="hj-card-t"><span>模块库（' + lib.length + '）</span></div>' + libRows + '</div>' +
@@ -4174,9 +4243,7 @@ export function buildInjectScript({
       burgerBtn.setAttribute('aria-expanded', opening ? 'true' : 'false');
       if (opening) {
         pinnedOpen = false;
-        bubbleSeqIndex = -1;
-        clearTimeout(autoHideTimer);
-        thought.classList.remove('open');
+        closeBubbleVisual();
       }
     }
     burgerBtn.addEventListener('click', (e) => {
@@ -4210,7 +4277,7 @@ export function buildInjectScript({
     root.querySelector('#hj-s-about').addEventListener('click', openAboutModal);
     sBubble.addEventListener('change', () => {
       state.bubbleOn = sBubble.checked;
-      if (!state.bubbleOn) thought.classList.remove('open');
+      if (!state.bubbleOn) closeBubbleVisual();
       save();
     });
     sSb.addEventListener('change', () => { state.avoidScrollbar = sSb.checked; applyPos(); save(); });
@@ -4243,8 +4310,7 @@ export function buildInjectScript({
         menuEl.classList.remove('open');
         if (pinnedOpen) {
           pinnedOpen = false;
-          bubbleSeqIndex = -1;
-          thought.classList.remove('open');
+          closeBubbleVisual();
         }
       }
     };

@@ -5,7 +5,7 @@
 - **日期**：2026-12-28
 - **基线**：第二轮提交 `61225e8`；第三轮提交 `6772610` / `0bd96e9`；补充轮提交见 `git log -1`
 - **版本/协议**：插件版本保持 **0.1.0**；更新协议 `WIDGET_PROTOCOL=3`
-- **运行态**：实机 Antigravity 已加载点击弹出/额度气泡防溢出修复后的最终代码（rev 23，outbox 0，无 signal error）；宿主 sidecar 在启动约 3 秒后会被 `sidecar_manager` 停止（见 3.2），当前由独立 Node sidecar（PID 12992，14:06:59 起）保持更新
+- **运行态**：实机 Antigravity 已加载按原版 `dsh-whale-widget` 重做的 SVG 气泡/联动压弹/原版点击序列代码（records 11、outbox 0、无 signal error，rev 随运行更新）；宿主 sidecar 在启动约 3 秒后会被 `sidecar_manager` 停止（见 3.2），当前由独立 Node sidecar（PID 8576，14:20:00 起）保持更新
 
 按用户“把昨天列出的全部做完”的要求，本轮完成剩余优化与功能。以下只记录当前状态；前两轮旧文档中“审批未做、音频/气泡未做、200 条上限、60s 心跳、5000 观测”等描述均已被本轮取代。
 
@@ -22,7 +22,7 @@
 | 5. 模块化气泡编辑器 | ✅ | 点击序列（12 项上限）、卡片 6×6、文本/随机语录/加权随机文本/额度/5h/今日/会话/tokens/图片/加权随机图片；字号 8–40、粗斜下划线、纯色/14 套渐变/底色；GIF 图库上传/删除；拖拽行与模块重排；恢复默认；模板占位符；同一气泡会话随机值稳定 |
 | 6. 长期账本、按模型 token、费用估算、筛选、3P | ✅ | 2000 活动 + JSONL 归档 + 90 天；`modelUsage` 按轮内模型累计；账本按模型聚合 token/占比/轮数；日期（今天/本月/7/30 天/累计）、模型、文本搜索；可选自填单价费用估算（不内置厂商价）；3P 周展示 |
 | 7. 比例吸附/预览、移动端长按、等待角色关闭、子代理提示、诊断实时/脱敏/错误 | ✅ | 吸附 px/ratio + 四边可视化预览；触摸长按 650ms 菜单；`waitCharClose` 开关；`subagentNotify` opt-in（无 USER_INPUT 的会话）；诊断打开时自动刷新、`checkedAt`、`liveError`、warnings、账号打码、手动刷新按钮 |
-| 8. 测试、实机、README/交接、Git | ✅ | 72/72（69 逻辑 + 3 Edge E2E）；实机真实鼠标、重播动画与文字边界核对；README/本稿更新；提交见 git |
+| 8. 测试、实机、README/交接、Git | ✅ | 72/72（69 逻辑 + 3 Edge E2E）；实机真实鼠标、原版 SVG 弹出/压弹联动/点击序列与内椭圆文字边界核对；README/本稿更新；提交见 git |
 
 ### 0.1 同日补充轮（完整性审计与优化）
 
@@ -68,8 +68,9 @@
 | 模块库拖拽 | ✅ | 模块库条目可拖到目标模块/行插入（非图片插到该位置，图片建独立行），同时保留点击插入所选行 |
 | 关于/更新文案 | ✅ | 按用户要求暂不接检查更新，提示改为“尚未发布到 GitHub，更新检查暂未接入”，不联网假检查 |
 | 点击交互修正 | ✅ | 点角色固定显示额度卡并弹出气泡（连续点角色不会进入语录）；只有点气泡才在随机语录/自定义卡片间切换，最后一张再点收起；旧 `clickQueueOn` 保留兼容但不再改变该交互（默认 false） |
-| 角色重复点击重播弹出 | ✅ | 气泡关闭时首次点角色走 CSS transition 弹出；气泡已打开时再次点角色通过 WAAPI 重播椭圆/圆点缩放与内容淡入（动画 id `hj-pop-replay`），仍保持额度卡，不会因为队列/已打开而静止 |
-| 额度气泡防溢出 | ✅ | 宽度保持 258px；椭圆 min-height 216px、padding 22/26/28px；状态行 14px、标签 12px、gap 4px、计时下划线 1.5px；真实鼠标实机实测含 `· 缓存` 的最坏文案，文字与下划线都在椭圆内 |
+| 气泡/动效对齐原版 | ✅ | 以本机原版 `dsh-whale-widget\assets\whale-widget.js` 为参考重做：经典 SVG 气泡框（1026×700 viewBox、`.hj-bshape/.hj-b1/.hj-b2`、`#203170` 18 描边）、`.hj-body` 包住角色+气泡并统一压弹（`scaleY(.88) scaleX(1.05)` + `cubic-bezier(.34,1.56,.64,1)`）、文字层复刻原版 44.25%/36% 66%×64% 居中盒、字号/间距全部按 `--hj-u = --hj-base/1026` 缩放（`--hj-base = --hj-img-w/0.5945`，默认 329.7×224.9px）；CSS transition 错峰弹出（bshape .26s、b1 .13s、b2 0s，文字 .36s 淡入） |
+| 原版点击序列/切换 | ✅ | 复刻 `whaleClick()/bubbleNext()/sceneOpen()`：关闭时点角色从第 1 项额度弹出；语录/卡片状态点角色回到第 1 项并 120ms 淡出→淡入文字（形状保持打开）；已是第 1 项点角色只续时 5 秒、不重播；点气泡切到下一语录/自定义卡片，最后一张收起；仅 SVG 可见形状接点击（`visiblePainted`），拖尾圆点/透明区穿透；旧的 WAAPI 重播（`hj-pop-replay`）已移除 |
+| 额度气泡防溢出 | ✅ | 内椭圆几何取原版经典框（中心 454u/247u、内 rx 364u / ry 223u），额度标题 50u、大数字 100u、今日 40u、3P 32u、5h 行 34u、标签 28u；真实鼠标实机实测含 `· 缓存` 的最坏文案角点比例 0.856（E2E 阈值 0.96），文字与下划线完全在内椭圆内；字号随大小滑块等比缩放 |
 
 ---
 
@@ -156,7 +157,7 @@ tests/*.test.mjs + 新 settings/integration-features 测试
 - 补充轮：`main.test.mjs`（tick 延迟 800/1800、最近错误环去重与邮箱打码）；`settings.test.mjs`（模板/音量跟随清洗与默认）；`state-store.test.mjs`（`.bak` 恢复主文件与资源二进制、归档查询/筛选/分页/去重/单条删除/批量 meta）。
 - `integration-features.test.mjs`：音频导入→Web Audio 解码→裁剪 WAV→试听→自定义音效组→音效设置选中→UI 删除；授权无控件隐藏/有 Allow+Deny 显示/点角色默认不收起/开启 waitCharClose 收起；点角色手动刷新/失败标签；比例吸附预览与持久化；触摸长按；气泡图库上传、文本占位符/随机文本权重/图片/样式/底色、拖拽整行重排、保存、三段点击序列渲染（随机稳定）、最后一项收起、恢复默认；账本费用估算/按模型聚合/模型/日期/文本筛选与保存；诊断脱敏/自动刷新/刷新按钮/3P/实时错误/子代理开关与端到端通知；3P 主气泡行。
 - 补充轮 Edge E2E：自定义气泡/摘要/预警文案与占位符、音量跟随 UI 禁用独立滑块、归档查询（2 条归档全部/筛选）、删记录→撤销→永久删除、诊断归档/轮询/最近错误脱敏、2048×1024 角色图降采样为 1024×512、模板化预警触发且不产生 HTML 子节点。
-- 第三轮新增：`settings.test.mjs` 覆盖 A/B/choice、link/font、moduleLibrary、reminderCards、自动关闭与新默认值；`state-store.test.mjs` 覆盖活动+归档日/月/模型聚合与导出；`integration-advanced.test.mjs` 覆盖 A/B 编辑/权重渲染、模块库存/插、超链接/字体、拆行/合并、快捷编辑、模块化本轮/预警/等待提醒（含内置 GIF）、角色重复点击重播动画与椭圆文字/下划线边界（含 `· 缓存` 后缀）、关于/自检/复制/更新说明、账本日/月汇总、占比条、按日折叠、归档导出。
+- 第三轮新增：`settings.test.mjs` 覆盖 A/B/choice、link/font、moduleLibrary、reminderCards、自动关闭与新默认值；`state-store.test.mjs` 覆盖活动+归档日/月/模型聚合与导出；`integration-advanced.test.mjs` 覆盖 A/B 编辑/权重渲染、模块库存/插、超链接/字体、拆行/合并、快捷编辑、模块化本轮/预警/等待提醒（含内置 GIF）、SVG 气泡弹出动画（`.hj-bshape` opacity/transform）、角色已打开额度时再点不重播且仍为额度、点气泡切换语录（含 120ms 文字淡出）与最后一张收起、原版内椭圆文字/下划线边界（含 `· 缓存` 后缀）、关于/自检/复制/更新说明、账本日/月汇总、占比条、按日折叠、归档导出。
 - `integration.test.mjs`：既有基线 + 滚动防遥测重入等待断言。
 
 ### 3.2 实机 Antigravity
@@ -165,14 +166,14 @@ tests/*.test.mjs + 新 settings/integration-features 测试
 
 最终状态：
 
-- sidecar 宿主于 2026-12-28 09:48:51 启动，约 3 秒后 language_server 的 `sidecar_manager.go:936` 对全部插件 sidecar（包括 agy-max、context-mode、hajimi-widget）记录 `removed from directory, stopping...` 并停止；随后执行 `node sidecars/widget/main.mjs --once` 成功注入（`HAJIMI_INJECTED_PAGES=1`），并以独立 `node sidecars/widget/main.mjs` 进程保持 host tick；弹出/防溢出修复后 14:06 再次强制注入并重启独立 sidecar（PID 12992，14:06:59 起）；allowed-origins 指向 `http://127.0.0.1:3063`（及 localhost/[::1]）。
+- sidecar 宿主于 2026-12-28 09:48:51 启动，约 3 秒后 language_server 的 `sidecar_manager.go:936` 对全部插件 sidecar（包括 agy-max、context-mode、hajimi-widget）记录 `removed from directory, stopping...` 并停止；随后执行 `node sidecars/widget/main.mjs --once` 成功注入（`HAJIMI_INJECTED_PAGES=1`），并以独立 `node sidecars/widget/main.mjs` 进程保持 host tick；按原版重做气泡后 14:20 再次强制注入并重启独立 sidecar（PID 8576，14:20:00 起）；allowed-origins 指向 `http://127.0.0.1:3063`（及 localhost/[::1]）。
 - 主页面：`http://127.0.0.1:3063/`（标题 Antigravity；最新重启后的根页面，CDP 3060）。
 - 页面：root=true，`v0.1.0`，`protocol=3`，`__hajimiWidgetBridge__.onHostTick/onHostReply` 为 function，`signalError=null`；snapshot：`rev=23`、records=11、resources=0、outbox=0、error 空。
 - 主气泡：标题 Gemini 周额度，`13.4%`；`#hj-third = "3P 周剩余 0.0%"`；5h `100.0%`，核查期间曾在 `fiveHourSource=live`（warnings/liveError 为空）与 `cache`（`LS HTTP 401`）之间波动；两种状态均核对过显示与宽度。
 - 只读打开核对并关闭：诊断（`he***@gmail.com`，无完整邮箱；`3P周：0.0%`；实时错误显示；刷新按钮/子代理开关存在）、气泡编辑器（2 个序列项，新增/恢复默认/上传入口）、音频管理（导入/新建音效组/空状态）、账本（显示 11/11 条、按模型聚合/费用估算/筛选控件）。未修改任何实机设置（rev 保持 23）。
-- 独立 Node sidecar 启动后再次检查：页面仍 root=true、`v0.1.0 / protocol=3`、rev=23、records=11、resources=0、outbox=0、error 空、`signalError=null`，`#hj-big=13.4%`、`#hj-third=3P 周剩余 0.0%`，进程存活（最新 PID 12992）。
+- 独立 Node sidecar 启动后再次检查：页面仍 root=true、`v0.1.0 / protocol=3`、records=11、resources=0、outbox=0、error 空、`signalError=null`，`#hj-big=13.4%`、`#hj-third=3P 周剩余 0.0%`，进程存活（最新 PID 8576）。
 - 补充轮只读核对：诊断 `#diag-store` 包含“归档账本 / 轮询：/sidecar 最近错误”且邮箱仍打码；音效面板存在 8 个模板输入与 3 个音量跟随开关；账本存在归档卡与查询按钮（实机 11 条旧记录无 turnKey/opId，故没有单条删/校正按钮，新记录才有）；快照 settings 已补默认模板/跟随字段且 rev 保持 23，outbox=0、signalError=null。
-- 第三轮最终收尾只读/交互核对：页面 `v0.1.0 / protocol=3`、rev=23、records=11、resources=0、outbox 最终 0、error 空、signalError=null；实机真实鼠标首次点角色经 CSS transition 打开额度气泡，气泡已打开再点角色仍为额度卡且 `hj-pop-replay` WAAPI 动画运行（70ms 时椭圆 scale 0.883，随后回到 1）；点气泡显示随机语录、再点收起、点角色回到额度（旧持久化 `clickQueueOn=true` 已被忽略）。气泡实测 258×216；真实文字节点及带底色/下划线 span 的椭圆角点比例：普通 `100.0% · 04:59:12` 为 0.761，追加 `· 缓存` 为 0.887，均在边框内，实机截图确认下划线不再穿出。气泡编辑器出现 A/B、模块化提醒、模块库、内置 petpet/money1；音效面板 5 个折叠区，等待/授权独立、预警/等待自动关闭输入存在；资源管理为两个折叠入口，摘要 `图片 角色1 · 气泡图2` / `音频 音效组0 · 片段0`，打开后按需资源请求 outbox 最终归零；关于/自检更新检查显示“尚未发布到 GitHub，更新检查暂未接入”；账本汇总加载（旧 11 条记录无 token 时显示 0 tokens）且导出按钮存在；原有持久化 `doneSoundKey=cost` 保留（仅新安装默认 exp），`doneVolumeFollow` 已为 true；独立 sidecar（PID 12992）存活。
+- 原版气泡/动效对齐后核对：页面 `v0.1.0 / protocol=3`、records=11、resources=0、outbox 最终 0、error 空、signalError=null（rev 随观测/交互更新，核对时 29）；用户设置保留（`width=196`、`bubbleOn=true`、`bubbleSequence=[quota,card]`；旧持久化 `clickQueueOn=true` 仍被忽略）。实机真实鼠标：按住角色时 `.hj-body` 进入压扁矩阵（角色与气泡同体），松开回弹；关闭状态点角色以原版 SVG 错峰 transition 打开额度气泡（`.hj-bshape` opacity 0→1、scale .7→1），文字延迟淡入；已显示额度时再点角色只续时，形状动画数 0、仍为额度；点气泡（命中 SVG path）120ms 后切到随机语录卡片且形状保持打开，再点最后一张收起；点角色从语录可切回额度。气泡实测 329.7×224.9px（基准 `--hj-base = 196px/0.5945`）；字号实测标题 16.07px、大数字 32.13px、今日 12.85px、3P 10.28px、5h 行 10.93px；按原版内椭圆计算真实文字与 `5h`/计时 span 四角，含 `· 缓存` 的最坏角点比例 0.856（E2E 阈值 0.96），截图确认文字/下划线完全在气泡内；语录卡片与 `.hj-quick-edit`（pointer-events:auto）在新气泡层正常显示。原有持久化 `doneSoundKey=cost` 保留（仅新安装默认 exp），`doneVolumeFollow` 已为 true；独立 sidecar（PID 8576）存活。
 
 ### 3.3 未在实机验证/边界
 

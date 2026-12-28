@@ -528,10 +528,12 @@ test('audio manager, bubble editor, manual refresh, guarded approval, snap/mobil
   assert.equal(await evalPage(`document.querySelector('#hj-title').textContent`), '我的额度 55.0%');
   assert.equal(await evalPage(`document.querySelector('#hj-bubble-template').style.display`), 'none');
   await evalPage(`document.querySelector('#hj-oval').click(); true`);
+  await sleep(220);
   assert.equal(await evalPage(`document.querySelector('#hj-bubble-custom').style.display`), 'flex');
   assert.equal(await evalPage(`document.querySelector('#hj-bubble-template').style.display`), 'flex');
   assert.ok((await evalPage(`document.querySelector('#hj-bubble-template').textContent`)).length > 0);
   await evalPage(`document.querySelector('#hj-oval').click(); true`);
+  await sleep(220);
   const tpl = JSON.parse(await evalPage(`JSON.stringify({
     open: document.querySelector('#hj-thought').classList.contains('open'),
     text: document.querySelector('#hj-bubble-template').textContent,
@@ -545,7 +547,7 @@ test('audio manager, bubble editor, manual refresh, guarded approval, snap/mobil
   assert.match(tpl.text, /Alpha|Beta/);
   assert.equal(tpl.img, 'data:image/png;base64,');
   assert.equal(tpl.galaxy, true);
-  assert.equal(tpl.size, '20px');
+  assert.match(tpl.size, /calc\(var\(--hj-u\) \* 62\.24\)/, 'module font sizes follow the original --dshw-u scaling');
   assert.ok(tpl.bg.includes('238') || /eef2ff/i.test(tpl.bg), 'module background persists into the rendered card');
   const chosenText = tpl.text;
   await sync();

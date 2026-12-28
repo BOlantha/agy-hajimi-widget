@@ -180,21 +180,22 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   await waitFor(async () => {
     const state = JSON.parse(await evalPage(`JSON.stringify({
       open: document.querySelector('#hj-thought').classList.contains('open'),
-      opacity: getComputedStyle(document.querySelector('#hj-oval')).opacity,
-      transform: getComputedStyle(document.querySelector('#hj-oval')).transform
+      opacity: getComputedStyle(document.querySelector('.hj-bshape')).opacity,
+      transform: getComputedStyle(document.querySelector('.hj-bshape')).transform
     })`));
-    return state.open && state.opacity === '1' && state.transform === 'matrix(1, 0, 0, 1, 0, 0)';
-  }, 'quota bubble open animation');
-  // Use the widest real quota text and assert every corner stays inside the ellipse.
+    return state.open && state.opacity === '1' && (state.transform === 'none' || state.transform === 'matrix(1, 0, 0, 1, 0, 0)');
+  }, 'quota bubble SVG pop-in animation');
+  // Use the widest real quota text and assert every corner stays inside the classic
+  // dsh-whale-widget bubble ellipse (rx 373 - stroke 9, ry 232 - stroke 9 in a 1026x700 frame).
   const quotaFit = JSON.parse(await evalPage(`(() => {
     document.querySelector('#hj-timer').textContent = '100.0% · 04:59:12 · 缓存';
-    const oval = document.querySelector('#hj-oval');
+    const pop = document.querySelector('#hj-oval');
     const quota = document.querySelector('#hj-bubble-quota');
-    const box = oval.getBoundingClientRect();
-    const cx = box.left + box.width / 2;
-    const cy = box.top + box.height / 2;
-    const rx = box.width / 2;
-    const ry = box.height / 2;
+    const box = pop.getBoundingClientRect();
+    const cx = box.left + box.width * (454 / 1026);
+    const cy = box.top + box.height * (247 / 700);
+    const rx = box.width * (364 / 1026);
+    const ry = box.height * (223 / 700);
     let maxRatio = 0;
     const check = (r) => {
       if (!r.width || !r.height) return;
@@ -212,8 +213,8 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
     for (const el of Array.from(quota.querySelectorAll('.hj-tag,.hj-timer'))) check(el.getBoundingClientRect());
     return JSON.stringify({ maxRatio, width: box.width, height: box.height });
   })()`));
-  assert.ok(quotaFit.maxRatio < 0.97, 'quota text and underline stay inside the oval: ' + JSON.stringify(quotaFit));
-  const replay = JSON.parse(await evalPage(`(() => {
+  assert.ok(quotaFit.maxRatio < 0.96, 'quota text and underline stay inside the speech bubble: ' + JSON.stringify(quotaFit));
+  const repeated = JSON.parse(await evalPage(`(() => {
     const el = document.querySelector('#hj-stage');
     const r = el.getBoundingClientRect();
     const init = { bubbles: true, cancelable: true, button: 0, pointerId: 88, pointerType: 'mouse', clientX: r.left + 15, clientY: r.top + 15 };
@@ -223,15 +224,15 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
       open: document.querySelector('#hj-thought').classList.contains('open'),
       quotaDisplay: document.querySelector('#hj-bubble-quota').style.display,
       templateDisplay: document.querySelector('#hj-bubble-template').style.display,
-      replayAnimations: document.querySelector('#hj-oval').getAnimations().filter((a) => a.id === 'hj-pop-replay').length
+      shapeAnimations: Array.from(document.querySelectorAll('.hj-bshape,.hj-b1,.hj-b2')).reduce((n, el) => n + el.getAnimations().length, 0)
     });
   })()`));
-  assert.equal(replay.open, true);
-  assert.equal(replay.quotaDisplay, '');
-  assert.equal(replay.templateDisplay, 'none', 'repeated character click stays on quota');
-  assert.ok(replay.replayAnimations >= 1, 'repeated character click replays the bubble pop animation');
-  await sleep(300);
+  assert.equal(repeated.open, true);
+  assert.equal(repeated.quotaDisplay, '');
+  assert.equal(repeated.templateDisplay, 'none', 'repeated character click stays on quota');
+  assert.equal(repeated.shapeAnimations, 0, 'repeated character click on the quota item only renews TTL (no re-pop)');
   await evalPage(`document.querySelector('#hj-oval').click(); true`);
+  await sleep(220);
   const quoteView = JSON.parse(await evalPage(`JSON.stringify({
     open: document.querySelector('#hj-thought').classList.contains('open'),
     quotaDisplay: document.querySelector('#hj-bubble-quota').style.display,
@@ -319,8 +320,11 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   // Force the weighted choice to option B and verify link/font/quick edit.
   await evalPage(`window.__origRandom = Math.random; Math.random = () => 0.99; true`);
   await roleClick();
+  await sleep(200);
   await evalPage(`document.querySelector('#hj-oval').click(); true`);
+  await sleep(220);
   await evalPage(`document.querySelector('#hj-oval').click(); true`);
+  await sleep(220);
   const choiceView = JSON.parse(await evalPage(`JSON.stringify({
     open: document.querySelector('#hj-thought').classList.contains('open'),
     hasLink: Boolean(document.querySelector('.hj-tpl-link')),
