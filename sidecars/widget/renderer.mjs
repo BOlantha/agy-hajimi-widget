@@ -5567,6 +5567,21 @@ export function buildInjectScript({
           const upd = bd.querySelector('#about-update');
           if (upd) upd.onclick = async () => {
             const st = bd.querySelector('#about-status');
+            if (upd.dataset.updateReady) {
+              upd.disabled = true;
+              upd.textContent = '正在更新…';
+              if (st) st.textContent = '正在从 GitHub 拉取最新代码并自动重载，请稍候…';
+              queueOp('plugin.update', {});
+              setTimeout(() => {
+                if (bd.isConnected && upd.disabled) {
+                  upd.disabled = false;
+                  upd.textContent = '重新检查';
+                  delete upd.dataset.updateReady;
+                  if (st) st.textContent = '更新指令已执行，若未自动刷新请重启 Antigravity';
+                }
+              }, 10000);
+              return;
+            }
             const cur = String(APP.version || '0.1.2').replace(/^v/i, '');
             if (st) st.textContent = '正在检查 GitHub 更新…';
             const cmpVer = (a, b) => {
@@ -5596,7 +5611,10 @@ export function buildInjectScript({
               if (!latest) {
                 if (st) st.textContent = '当前 v' + cur + '（仓库暂无 Release / Tag）';
               } else if (cmpVer(latest, cur) > 0) {
-                if (st) st.textContent = '发现新版本 ' + latest + '（当前 v' + cur + '）';
+                upd.dataset.updateReady = latest;
+                upd.classList.remove('ghost');
+                upd.textContent = '立即更新到 ' + latest;
+                if (st) st.textContent = '发现新版本 ' + latest + '（当前 v' + cur + '），点击按钮一键自动更新';
               } else {
                 if (st) st.textContent = '已是最新版本 v' + cur;
               }

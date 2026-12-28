@@ -1,7 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
+
+const execFileAsync = promisify(execFile);
 import {
   getQuotaInfo,
   observationFromQuota,
@@ -534,6 +538,17 @@ export async function syncOnce(options = {}) {
                 for (const key of op.keys) {
                   if (typeof key === 'string' && key) requestedKeys.push(key);
                 }
+              }
+              continue;
+            }
+            if (op.type === 'plugin.update') {
+              try {
+                const repoRoot = path.resolve(__dirname, '../..');
+                await execFileAsync('git', ['-C', repoRoot, 'pull', '--ff-only'], { timeout: 15000 });
+                results.push({ id: op.id, ok: true });
+                if (!onceMode) setTimeout(() => process.exit(0), 600);
+              } catch (error) {
+                results.push({ id: op.id, ok: false, error: String(error?.stderr || error?.message || error).trim().slice(0, 160) });
               }
               continue;
             }
