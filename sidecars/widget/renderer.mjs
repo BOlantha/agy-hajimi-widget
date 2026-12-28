@@ -1099,7 +1099,6 @@ export function buildInjectScript({
     };
     function bubbleImageUri(id) {
       if (!id) return '';
-      if (BUILTIN_BUBBLE_IMAGES.some((b) => b.id === id)) return getAsset('bubble:' + id);
       const res = resourcesIndex.find((r) => r.kind === 'bubble' && r.id === id);
       return res ? resourceUri(res) : '';
     }
@@ -1660,7 +1659,6 @@ export function buildInjectScript({
         'waitVolumeFollow', 'approvalVolumeFollow'
       ].forEach((key) => { s[key] = Boolean(s[key]); });
       s.activeRoleId = typeof s.activeRoleId === 'string' && s.activeRoleId ? s.activeRoleId.slice(0, 100) : 'default';
-      s.activeGifId = typeof s.activeGifId === 'string' && s.activeGifId ? s.activeGifId.slice(0, 100) : 'petpet';
       s.quotes = Array.isArray(s.quotes)
         ? s.quotes.filter((q) => typeof q === 'string' && q.trim()).map((q) => q.trim().slice(0, 500))
         : [];
@@ -1848,7 +1846,6 @@ export function buildInjectScript({
       resourcesIndex = sanitizeResourceIndex(bundle.resources || []);
       const liveKeys = new Set();
       for (const r of resourcesIndex) liveKeys.add(resourceAssetKey(r.kind, r.id));
-      for (const b of BUILTIN_BUBBLE_IMAGES) liveKeys.add('bubble:' + b.id);
       for (const r of BUILTIN_ROLES) if (r.asset && r.asset !== 'mascot') liveKeys.add(r.asset);
       for (const key of Array.from(assetCache.keys())) {
         if ((key.indexOf('role:') === 0 || key.indexOf('gif:') === 0 || key.indexOf('clip:') === 0 || key.indexOf('bubble:') === 0) && !liveKeys.has(key)) assetCache.delete(key);
@@ -2023,13 +2020,6 @@ export function buildInjectScript({
         if (found) return resourceUri(found);
       }
       return getAsset('mascot');
-    }
-    function getActiveGifUri() {
-      if (state.activeGifId && state.activeGifId !== 'petpet') {
-        const found = loadRes().gifs.find((g) => g.id === state.activeGifId);
-        if (found) return resourceUri(found);
-      }
-      return '';
     }
     function orderedRoleEntries(res) {
       const base = [
@@ -2715,9 +2705,8 @@ export function buildInjectScript({
       if (value) lastWeightedChoice[moduleId] = value;
       return value;
     }
-    const BUILTIN_BUBBLE_IMAGES = [];
     function bubbleImageResources() {
-      return BUILTIN_BUBBLE_IMAGES.concat(resourcesIndex.filter((r) => r.kind === 'bubble'));
+      return resourcesIndex.filter((r) => r.kind === 'bubble');
     }
     function templateText(mod, extra) {
       const q = currentHostQuota || {};

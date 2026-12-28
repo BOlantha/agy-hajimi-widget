@@ -402,3 +402,17 @@ test('frame library sorts pinned/createdAt, keeps classic last and caps 50 custo
   const settings = sanitizeSettings({ bubbleFrames: [{ id: 'f_only', type: 'roundrect' }], bubbleFrameId: 'bogus' });
   assert.equal(settings.bubbleFrameId, 'frame_classic');
 });
+
+test('legacy DSH-only gif/quote bubble settings are stripped', () => {
+  const s = sanitizeSettings({
+    activeGifId: 'petpet',
+    gifBubbleOn: true,
+    quoteBubbleOn: true,
+    bubbleOn: true,
+  });
+  assert.equal(Object.prototype.hasOwnProperty.call(s, 'activeGifId'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(s, 'gifBubbleOn'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(s, 'quoteBubbleOn'), false);
+  assert.equal(s.bubbleOn, true);
+  assert.equal(Object.prototype.hasOwnProperty.call(sanitizeSettings({}), 'activeGifId'), false);
+});

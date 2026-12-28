@@ -320,3 +320,9 @@ node --test tests/*.test.mjs
   - 兜底卡片：`bubbleOn=false` 且周额度阈值临时调到 95% 后，出现 `#hj-notice-mask.open`，文字“⚠️ 周额度预警：当前仅剩 10.0%”，`#hj-thought` 未打开；点 × 关闭。
 - **恢复与收尾**：临时框已删除，默认框 `frame_classic`，`bubbleOn=true`、`alertWeeklyLow=20`、`alertTodayHigh=30`、`sessionScope='current'`、`sessionNameKeep=12`、`resources=0`、`outbox=0`、error 空、`signalError=null`、弹窗/气泡/兜底卡片均关闭；磁盘 `settings.json` 与备份逐键对比仅 `bubbleFrames` 因新增字段（`pinned/createdAt/textColor`、经典框固定末位）不同，帧内容等价，其余键全部相同。
 - **本轮未在实机覆盖（仍由 Edge E2E/单测覆盖）**：槽位图片帧与预警卡图片渲染、等待/本轮消耗兜底卡片、角色置顶排序 UI、后台会话标题、5h 真实口径、标题栏避让、真实鼠标 OS 级拖动。
+
+## 2026-12-28 21:58 收尾清理
+
+- 移除 DSH 原版遗留且无实际作用的设置字段：`activeGifId`、`gifBubbleOn`、`quoteBubbleOn`（`DEFAULT_SETTINGS`、布尔清洗列表、`sanitizeSettings` 中删除旧键）；`renderer.mjs` 移除 `s.activeGifId`、未使用的 `getActiveGifUri()` 与空 `BUILTIN_BUBBLE_IMAGES` 常量，`bubbleImageUri` 只查用户 `bubble` 资源，`bubbleImageResources()` 直接返回用户图库过滤结果。
+- `settings.test.mjs` 新增“legacy DSH-only gif/quote bubble settings are stripped”用例：确认清洗后三个旧键不存在且 `bubbleOn` 保留。
+- **验证**：全量 `node --test tests/*.test.mjs` → **81/81 通过**（78 纯逻辑 + 3 Edge E2E）；注入脚本约 364KB（仍低于 380KB 上限）。重启宿主 sidecar（21:57:08 起）并用当前 origin `http://127.0.0.1:6888`（CDP 6885）重新注入成功：页面 `v0.1.0 / protocol=3`、`frame_classic`、`role=default`、`bubbleOn=true`、`alertWeeklyLow=20`、`sessionNameKeep=12`、records=21、resources=0、outbox=0、error 空、`signalError=null`、弹窗/气泡/兜底卡片均关闭；页面 settings 中三个旧键已不存在，磁盘 `settings.json` 的旧键会在下次设置保存时一起清掉（当前帧/开关/阈值/记录等均与验收前一致）。

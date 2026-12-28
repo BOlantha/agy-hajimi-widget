@@ -296,3 +296,9 @@ tests/*.test.mjs + 新 settings/integration-features 测试
 - **实机通过**：图库空→上传 1 项→删除归 0；经典框只读无编辑/删除控件；无覆盖 UI；临时框 textColor/槽位 paint/小2 bgOn=false/大泡 roundrect 预设渲染；置顶 ☆/取消置顶持久化；预览拖动大泡 dx 0→50、安全框平移 +40/+25、SE 缩放 677×448→617×408；svgCode 绿色矩形替换形状（`.hj-bshape` 隐藏、绿色 rect 显示）且自动安全区 `{197,93,405,314}`；窄安全区 `{363,250,300,200}` 标题/状态行换行、文字层宽=96.4px（安全区宽）、高 151.5px > 安全区高 64.3px；`bubbleOn=false` + 阈值 95 触发居中预警卡“⚠️ 周额度预警：当前仅剩 10.0%”。
 - **恢复结果**：临时框已删、默认 `frame_classic`、`bubbleOn=true`、`alertWeeklyLow=20`、`alertTodayHigh=30`、`sessionScope=current`、`sessionNameKeep=12`、resources=0、outbox=0、error 空、signalError=null；磁盘 settings 与备份仅 `bubbleFrames` 新增字段/排序不同，帧内容等价，其余键一致。
 - **未实机覆盖**（仍由 E2E/单测）：槽位图片帧/预警卡图片渲染、turn/wait 兜底卡片、角色置顶排序 UI、后台会话标题、5h 实时口径、标题栏避让、OS 级真实鼠标拖动。
+
+## 2026-12-28 21:58 收尾清理（DSH）
+
+- 删除 DSH 遗留无效设置 `activeGifId`/`gifBubbleOn`/`quoteBubbleOn`（默认值、清洗、旧键清理）；renderer 删除 `s.activeGifId`、未使用的 `getActiveGifUri()` 与空 `BUILTIN_BUBBLE_IMAGES`，图库统一走用户 `bubble` 资源。
+- `settings.test.mjs` 新增旧键剥离用例；全量 **81/81 通过**；注入脚本约 364KB。
+- 实机：重启宿主 sidecar（21:57:08）并以 origin `http://127.0.0.1:6888` / CDP 6885 重新注入 `HAJIMI_INJECTED_PAGES=1`；页面 `v0.1.0 / protocol=3`、`frame_classic`、role=default、`bubbleOn=true`、`alertWeeklyLow=20`、`sessionNameKeep=12`、records=21、resources=0、outbox=0、error 空、signalError=null，弹窗/气泡/卡片均关闭；页面 settings 三个旧键已清除，磁盘文件旧键将在下次设置保存时清理。

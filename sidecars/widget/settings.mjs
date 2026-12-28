@@ -60,8 +60,6 @@ export const DEFAULT_SETTINGS = {
   turnAutoCloseSec: 4.5,
   bubbleOn: true,
   clickQueueOn: false,
-  gifBubbleOn: true,
-  quoteBubbleOn: true,
   quotes: DEFAULT_QUOTES,
   avoidScrollbar: false,
   scrollbarWidth: 17,
@@ -76,7 +74,6 @@ export const DEFAULT_SETTINGS = {
   activeRoleId: 'default',
   pinnedRoleIds: [],
   roleOrder: [],
-  activeGifId: 'petpet',
   alertWeeklyLow: 20,
   alertTodayHigh: 30,
   alertOn: true,
@@ -612,8 +609,6 @@ export function sanitizeSettings(raw, fallback = DEFAULT_SETTINGS) {
     'turnBubbleOn',
     'bubbleOn',
     'clickQueueOn',
-    'gifBubbleOn',
-    'quoteBubbleOn',
     'avoidScrollbar',
     'snapOn',
     'flipOn',
@@ -640,7 +635,10 @@ export function sanitizeSettings(raw, fallback = DEFAULT_SETTINGS) {
   merged.roleOrder = Array.isArray(merged.roleOrder)
     ? Array.from(new Set(merged.roleOrder.map((id) => cleanString(id, 100, '')).filter(Boolean))).slice(0, 28)
     : [];
-  merged.activeGifId = cleanString(merged.activeGifId, 100, 'petpet');
+  // DSH 原版遗留的 gif/quote 气泡开关与 activeGifId 对本插件已无作用，清理掉旧字段。
+  delete merged.gifBubbleOn;
+  delete merged.quoteBubbleOn;
+  delete merged.activeGifId;
   merged.quotes = Array.isArray(merged.quotes)
     ? merged.quotes
         .filter((q) => typeof q === 'string' && q.trim())
