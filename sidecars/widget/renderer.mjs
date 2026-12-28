@@ -490,7 +490,7 @@ export function buildInjectScript({
       @media (hover: none) { #\${ROOT_ID} .hj-quick-edit { opacity: .7; } }
       #\${ROOT_ID} .hj-tpl-text { display: inline-block; white-space: normal; word-break: normal; overflow-wrap: break-word; color: var(--hj-frame-text, #536ba9); }
       #\${ROOT_ID} .hj-tpl-img { display: block; max-width: 150px; max-height: 80px; border-radius: 8px; object-fit: contain; }
-      /* 安全区文字层（对齐原版 .dshwv-textsafe）：只在非经典框或改过经典框安全区时启用；
+      /* 安全区文字层：只在非经典框或改过经典框安全区时启用；
          宽度由 --hj-safe-w 决定，高度 auto（以安全区中心上下对称生长），可换行、不拆数字。 */
       #\${ROOT_ID} .hj-oval.hj-textsafe > .hj-bubble-layer {
         height: auto !important;
@@ -1898,8 +1898,7 @@ export function buildInjectScript({
     }
     function loadRes() {
       return {
-        roles: resourcesIndex.filter((r) => r.kind === 'role'),
-        gifs: resourcesIndex.filter((r) => r.kind === 'gif')
+        roles: resourcesIndex.filter((r) => r.kind === 'role')
       };
     }
     function resourceUri(resource) {
@@ -1958,8 +1957,8 @@ export function buildInjectScript({
 
     const BUILTIN_ROLES = [
       { id: 'default', name: '哈基米娘', asset: 'mascot' },
-      { id: 'dsniang', name: 'DSniang（原版）', asset: 'role:dsniang' },
-      { id: 'rua', name: 'rua（原版）', asset: 'role:rua' },
+      { id: 'dsniang', name: 'DSniang', asset: 'role:dsniang' },
+      { id: 'rua', name: 'rua', asset: 'role:rua' },
     ];
     function updateRoleHitMask() {
       try {
@@ -2468,7 +2467,7 @@ export function buildInjectScript({
         }, ms);
       }
     }
-    // Port of dsh-whale-widget sceneOpen(): opening plays the SVG shape pop; swapping
+    // Bubble open/swap behavior: opening plays the SVG shape pop; swapping
     // content while the bubble is already visible only crossfades the text layer.
     function sceneOpen(renderFn, ms = BUBBLE_MS, opts = {}) {
       if (!state.bubbleOn) return;
@@ -2797,7 +2796,7 @@ export function buildInjectScript({
               inner.textContent = templateText(mod, extra);
             }
             if (mod.font) inner.style.fontFamily = mod.font;
-            // Same as dsh-whale-widget: module font sizes scale with --dshw-u so the
+            // Module font sizes scale with --hj-u so the
             // bubble text stays proportional when the widget is resized.
             inner.style.fontSize = 'calc(var(--hj-u) * ' + (Math.max(8, Math.min(40, Number(mod.size) || 14)) * 3.112).toFixed(2) + ')';
             inner.style.fontWeight = mod.bold ? '800' : '500';
@@ -2947,7 +2946,7 @@ export function buildInjectScript({
     function handleMascotClick() {
       if (displayedWait && (bubbleWaitEl.style.display !== 'none' || waitTemplateActive)) {
         playReleasePress();
-        // dsh-whale-widget whaleClick(): during a wait prompt the character click only
+        // During a wait prompt the character click only
         // dismisses it when waitCharClose is enabled; it never opens the quota round here.
         if (state.waitCharClose) {
           pinnedOpen = false;
@@ -2970,7 +2969,7 @@ export function buildInjectScript({
       if (!state.bubbleOn) return;
       const seq = bubbleSequence();
       const quotaIndex = seq.findIndex((item) => item && item.type === 'quota');
-      // dsh-whale-widget whaleClick(): while the first quota item is already visible,
+      // While the first quota item is already visible,
       // a click on the character only renews the TTL (no re-pop, no content switch).
       if (thought.classList.contains('open') && !bubbleSwapTimer && bubbleCurrentMode === 'quota' && bubbleSeqIndex === quotaIndex) {
         flashBubble(BUBBLE_MS);
@@ -4377,7 +4376,7 @@ export function buildInjectScript({
             '<div style="font-size:10.5px;color:#64748b;">经典框为内置只读；其余框可新建/编辑/删。每步点击序列（含 A/B 每个选项）与卡片/提醒卡可指定框。高级里可改自定义 SVG path、底色/描边透明度、虚线/端点/连接、槽位默认 paint（底色/描边/开关）、槽位位移缩放/图片/预设或 SVG 代码、文字安全区（支持按形状或图片不透明范围自动测量）。</div></div>';
           bd.innerHTML = '<div class="hj-card"><div class="hj-card-t"><span>点击序列</span><span><button class="hj-mbtn" id="be-add-card">+ 自定义卡片</button> <button class="hj-mbtn" id="be-add-choice">+ A/B 加权选择</button> <button class="hj-mbtn ghost" id="be-reset">恢复默认</button></span></div>' +
             seqRows +
-            '<div style="font-size:11px;color:#64748b;">原版 dsh-whale-widget 交互：点角色时气泡关闭则从第 1 项弹出；正显示语录/卡片则回到第 1 项（额度卡）；已是第 1 项仅续时。点气泡在语录/自定义卡片之间切换（A/B 每轮按权重抽一个且不连续重复），最后一张再点收起。</div></div>' +
+            '<div style="font-size:11px;color:#64748b;">点击交互：点角色时气泡关闭则从第 1 项弹出；正显示语录/卡片则回到第 1 项（额度卡）；已是第 1 项仅续时。点气泡在语录/自定义卡片之间切换（A/B 每轮按权重抽一个且不连续重复），最后一张再点收起。</div></div>' +
             framesHtml +
             '<div class="hj-card"><div class="hj-card-t">模块化提醒（本轮消耗 / 额度预警 / 等待）</div>' + reminderRows +
             '<div style="font-size:10.5px;color:#64748b;">卡片可自由排版文字、图片、随机语录等；占位符支持 {spent} {weekly} {today} {fivehour} {threshold} {prompt} {session} {tokens}。</div></div>' +

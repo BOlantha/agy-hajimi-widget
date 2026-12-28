@@ -302,3 +302,10 @@ tests/*.test.mjs + 新 settings/integration-features 测试
 - 删除 DSH 遗留无效设置 `activeGifId`/`gifBubbleOn`/`quoteBubbleOn`（默认值、清洗、旧键清理）；renderer 删除 `s.activeGifId`、未使用的 `getActiveGifUri()` 与空 `BUILTIN_BUBBLE_IMAGES`，图库统一走用户 `bubble` 资源。
 - `settings.test.mjs` 新增旧键剥离用例；全量 **81/81 通过**；注入脚本约 364KB。
 - 实机：重启宿主 sidecar（21:57:08）并以 origin `http://127.0.0.1:6888` / CDP 6885 重新注入 `HAJIMI_INJECTED_PAGES=1`；页面 `v0.1.0 / protocol=3`、`frame_classic`、role=default、`bubbleOn=true`、`alertWeeklyLow=20`、`sessionNameKeep=12`、records=21、resources=0、outbox=0、error 空、signalError=null，弹窗/气泡/卡片均关闭；页面 settings 三个旧键已清除，磁盘文件旧键将在下次设置保存时清理。
+
+## 2026-12-28 22:01 DSH 残留复审（DSH）
+
+- 删除最后一个 DSH 原版专用且被忽略的设置 `clickQueueOn`（默认值/布尔清洗/`sanitizeSettings` 清理旧键）；settings 单测覆盖旧键剥离。
+- renderer：`loadRes()` 去掉无用的 `gifs`；`BUILTIN_ROLES` 名称改为 `DSniang`/`rua`；气泡编辑器底部“原版 dsh-whale-widget 交互”改为“点击交互”；相关注释去掉 `dsh-whale-widget/dshwv/--dshw-u` 提法。sidecars/widget 代码中除旧键清理注释外已无 DSH/whale/clickQueueOn 引用。
+- 复审保留：`thirdParty`/`3p-weekly` 经查来自 `agy-max/quota-samples.json`（确为 Antigravity 额度），保留；`storage.json` 迁移的 `gifs` 仅用于旧持久化兼容，无运行逻辑；`assets/dsniang.png`/`assets/rua.gif` 为角色素材，是否移除待确认。
+- 验证：**81/81 通过**；重启宿主 sidecar（22:01:07）后以 origin 6888/CDP 6885 注入成功，页面 `v0.1.0 / protocol=3`、frame_classic、role=default、bubbleOn=true、alertWeeklyLow=20、sessionNameKeep=12、records=21、resources=0、outbox=0、error 空、signalError=null，settings 中四个旧键均不存在，角色下拉为 `哈基米娘 (默认) / DSniang / rua`。

@@ -326,3 +326,10 @@ node --test tests/*.test.mjs
 - 移除 DSH 原版遗留且无实际作用的设置字段：`activeGifId`、`gifBubbleOn`、`quoteBubbleOn`（`DEFAULT_SETTINGS`、布尔清洗列表、`sanitizeSettings` 中删除旧键）；`renderer.mjs` 移除 `s.activeGifId`、未使用的 `getActiveGifUri()` 与空 `BUILTIN_BUBBLE_IMAGES` 常量，`bubbleImageUri` 只查用户 `bubble` 资源，`bubbleImageResources()` 直接返回用户图库过滤结果。
 - `settings.test.mjs` 新增“legacy DSH-only gif/quote bubble settings are stripped”用例：确认清洗后三个旧键不存在且 `bubbleOn` 保留。
 - **验证**：全量 `node --test tests/*.test.mjs` → **81/81 通过**（78 纯逻辑 + 3 Edge E2E）；注入脚本约 364KB（仍低于 380KB 上限）。重启宿主 sidecar（21:57:08 起）并用当前 origin `http://127.0.0.1:6888`（CDP 6885）重新注入成功：页面 `v0.1.0 / protocol=3`、`frame_classic`、`role=default`、`bubbleOn=true`、`alertWeeklyLow=20`、`sessionNameKeep=12`、records=21、resources=0、outbox=0、error 空、`signalError=null`、弹窗/气泡/兜底卡片均关闭；页面 settings 中三个旧键已不存在，磁盘 `settings.json` 的旧键会在下次设置保存时一起清掉（当前帧/开关/阈值/记录等均与验收前一致）。
+
+## 2026-12-28 22:01 DSH 残留复审
+
+- 删除最后一个 DSH 原版专用且被忽略的设置 `clickQueueOn`（`DEFAULT_SETTINGS`、布尔清洗列表；`sanitizeSettings` 额外 `delete merged.clickQueueOn` 清理旧持久化字段）；`tests/settings.test.mjs` 旧键用例改名为 `legacy gif/quote/clickQueue bubble settings are stripped` 并断言 `clickQueueOn` 被剥离。
+- `renderer.mjs`：`loadRes()` 去掉已无用的 `gifs` 返回项；`BUILTIN_ROLES` 名称去掉“（原版）”改为 `DSniang` / `rua`；气泡编辑器底部的“原版 dsh-whale-widget 交互”文案改为“点击交互”；若干注释里的 `dsh-whale-widget/dshwv/--dshw-u` 提法改为通用描述。`sidecars/widget/*.mjs` 中除清理旧字段的注释外已无 DSH/whale/clickQueueOn 等引用。
+- **复审确认保留的项**：`thirdParty` / `3p-weekly` 数据确实来自 Antigravity 的 `agy-max/quota-samples.json`（实测文件含 `3p-weekly` 记录），属 AGY 额度，保留；`storage.json` 迁移里的 `gifs` 数组仅为兼容旧持久化（`state-store` `_migrateLegacy`），不再有 UI/运行逻辑使用；`assets/dsniang.png`/`assets/rua.gif` 仍是可选角色素材（仍作为内置角色，如需一并去掉另行确认）。
+- **验证**：全量 **81/81 通过**；注入脚本约 364KB；重启宿主 sidecar（22:01:07 起）并以 `http://127.0.0.1:6888`（CDP 6885）注入 `HAJIMI_INJECTED_PAGES=1`。页面 `v0.1.0 / protocol=3`、`frame_classic`、`role=default`、`bubbleOn=true`、`alertWeeklyLow=20`、`sessionNameKeep=12`、records=21、resources=0、outbox=0、error 空、`signalError=null`；页面 settings 中 `activeGifId/gifBubbleOn/quoteBubbleOn/clickQueueOn` 均不存在；角色下拉为 `哈基米娘 (默认) / DSniang / rua`。
