@@ -523,9 +523,10 @@ test('audio manager, bubble editor, manual refresh, guarded approval, snap/mobil
   assert.deepEqual(randomMod.randomText, [{ text: 'Alpha', weight: 3 }, { text: 'Beta', weight: 1 }]);
 
   await evalPage(`document.querySelector('#hj-modal-close').click(); true`);
-  // Closed -> quota (index 0); oval click -> default quote card (index 1); oval click -> custom card (index 2).
-  await evalPage(`document.querySelector('#hj-oval').click(); true`);
+  // Character click -> quota; bubble click -> default quote card; next bubble click -> custom card; last click closes.
+  await roleClick();
   assert.equal(await evalPage(`document.querySelector('#hj-title').textContent`), '我的额度 55.0%');
+  assert.equal(await evalPage(`document.querySelector('#hj-bubble-template').style.display`), 'none');
   await evalPage(`document.querySelector('#hj-oval').click(); true`);
   assert.equal(await evalPage(`document.querySelector('#hj-bubble-custom').style.display`), 'flex');
   assert.equal(await evalPage(`document.querySelector('#hj-bubble-template').style.display`), 'flex');

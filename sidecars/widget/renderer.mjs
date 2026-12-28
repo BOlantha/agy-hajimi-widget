@@ -2072,25 +2072,27 @@ export function buildInjectScript({
       }
       readTelemetry();
     }
-    function advanceBubbleSequence(fromRole) {
+    function advanceBubbleSequence() {
       if (!state.bubbleOn) return;
       const seq = bubbleSequence();
-      if (!fromRole || !state.clickQueueOn) {
-        if (fromRole) {
-          bubbleSeqIndex = 0;
-          showSequenceItem(seq[0]);
-          flashBubble(4500);
-          return;
-        }
+      const nonQuota = seq.map((item, index) => ({ item, index })).filter((entry) => entry.item && entry.item.type !== 'quota');
+      if (!nonQuota.length) {
+        bubbleSeqIndex = -1;
+        setBubbleMode('quote', pickQuote());
+        flashBubble(4500);
+        return;
       }
-      if (thought.classList.contains('open') && bubbleSeqIndex >= seq.length - 1) {
+      const currentPos = nonQuota.findIndex((entry) => entry.index === bubbleSeqIndex);
+      const quoteOpen = thought.classList.contains('open') && currentPos >= 0;
+      if (quoteOpen && currentPos === nonQuota.length - 1) {
         bubbleSeqIndex = -1;
         clearTimeout(autoHideTimer);
         thought.classList.remove('open');
         return;
       }
-      bubbleSeqIndex = (bubbleSeqIndex + 1) % seq.length;
-      showSequenceItem(seq[bubbleSeqIndex]);
+      const next = quoteOpen ? nonQuota[(currentPos + 1) % nonQuota.length] : nonQuota[0];
+      bubbleSeqIndex = next.index;
+      showSequenceItem(next.item);
       flashBubble(4500);
     }
 
@@ -2110,7 +2112,12 @@ export function buildInjectScript({
       playReleasePress();
       requestQuotaRefresh();
       if (!state.bubbleOn) return;
-      advanceBubbleSequence(true);
+      const seq = bubbleSequence();
+      const quotaIndex = seq.findIndex((item) => item && item.type === 'quota');
+      bubbleSeqIndex = quotaIndex >= 0 ? quotaIndex : -1;
+      setBubbleMode('quota');
+      readTelemetry();
+      flashBubble(4500);
     }
 
     ovalEl.addEventListener('click', (e) => {
@@ -2130,7 +2137,7 @@ export function buildInjectScript({
       } else {
         getMeter(activeSessionId || 'legacy').dismiss();
       }
-      advanceBubbleSequence(false);
+      advanceBubbleSequence();
     });
     ovalEl.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
@@ -3192,7 +3199,7 @@ export function buildInjectScript({
           const libRows = lib.length ? lib.map((m, i) => '<div class="hj-row-item"><span style="flex:1;">' + escHtml(m.moduleName || '常用模块') + ' · ' + escHtml(m.type) + '</span><button class="hj-mbtn danger" data-lib-del="' + i + '">删</button></div>').join('') : '<div style="font-size:11.5px;color:#94a3b8;text-align:center;padding:6px;">暂无模块库条目；编辑卡片时点模块上的“存库”加入。</div>';
           bd.innerHTML = '<div class="hj-card"><div class="hj-card-t"><span>点击序列</span><span><button class="hj-mbtn" id="be-add-card">+ 自定义卡片</button> <button class="hj-mbtn" id="be-add-choice">+ A/B 加权选择</button> <button class="hj-mbtn ghost" id="be-reset">恢复默认</button></span></div>' +
             seqRows +
-            '<div style="font-size:11px;color:#64748b;">点角色/气泡按顺序推进；A/B 每轮按权重抽一个且不连续重复；最后一项再点一次收起。设置里“点按角色推进队列”关闭时，点角色始终回到第 1 项。</div></div>' +
+            '<div style="font-size:11px;color:#64748b;">点角色固定显示额度卡；点气泡在语录/自定义卡片之间切换（A/B 每轮按权重抽一个且不连续重复），最后一张再点收起。</div></div>' +
             '<div class="hj-card"><div class="hj-card-t">模块化提醒（本轮消耗 / 额度预警 / 等待）</div>' + reminderRows +
             '<div style="font-size:10.5px;color:#64748b;">卡片可自由排版文字、图片、随机语录等；占位符支持 {spent} {weekly} {today} {fivehour} {threshold} {prompt} {session} {tokens}。</div></div>' +
             '<div class="hj-card"><div class="hj-card-t"><span>模块库（' + lib.length + '）</span></div>' + libRows + '</div>' +

@@ -118,6 +118,16 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
       throw error;
     });
   await waitFor(async () => (await evalPage('document.readyState')) === 'complete', 'page ready');
+  const roleClick = async () => {
+    await evalPage(`(() => {
+      const el = document.querySelector('#hj-stage');
+      const r = el.getBoundingClientRect();
+      const init = { bubbles: true, cancelable: true, button: 0, pointerId: 88, pointerType: 'mouse', clientX: r.left + 15, clientY: r.top + 15 };
+      el.dispatchEvent(new PointerEvent('pointerdown', init));
+      el.dispatchEvent(new PointerEvent('pointerup', init));
+      return true;
+    })()`);
+  };
 
   const now = Date.now();
   fs.mkdirSync(dataDir, { recursive: true });
@@ -152,6 +162,37 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   assert.equal(await sync(), 1);
   await sync();
   assert.equal(await evalPage(`Boolean(document.getElementById('__hajimi_floating_widget__'))`), true);
+
+  // Clicking the character always shows quota (and opens the bubble); clicking the bubble shows quotes.
+  await roleClick();
+  const quotaView = JSON.parse(await evalPage(`JSON.stringify({
+    open: document.querySelector('#hj-thought').classList.contains('open'),
+    quotaDisplay: document.querySelector('#hj-bubble-quota').style.display,
+    templateDisplay: document.querySelector('#hj-bubble-template').style.display,
+    title: document.querySelector('#hj-title').textContent,
+    big: document.querySelector('#hj-big').textContent
+  })`));
+  assert.equal(quotaView.open, true);
+  assert.equal(quotaView.quotaDisplay, '');
+  assert.equal(quotaView.templateDisplay, 'none');
+  assert.equal(quotaView.title, 'Gemini 周额度');
+  assert.equal(quotaView.big, '65.0%');
+  await roleClick();
+  assert.equal(await evalPage(`document.querySelector('#hj-bubble-template').style.display`), 'none', 'repeated character click stays on quota');
+  await evalPage(`document.querySelector('#hj-oval').click(); true`);
+  const quoteView = JSON.parse(await evalPage(`JSON.stringify({
+    open: document.querySelector('#hj-thought').classList.contains('open'),
+    quotaDisplay: document.querySelector('#hj-bubble-quota').style.display,
+    templateDisplay: document.querySelector('#hj-bubble-template').style.display,
+    text: document.querySelector('#hj-bubble-template').textContent
+  })`));
+  assert.equal(quoteView.open, true);
+  assert.equal(quoteView.quotaDisplay, 'none');
+  assert.equal(quoteView.templateDisplay, 'flex');
+  assert.ok(quoteView.text.length > 0, 'bubble click shows a quote/card');
+  await evalPage(`document.querySelector('#hj-oval').click(); true`);
+  assert.equal(await evalPage(`document.querySelector('#hj-thought').classList.contains('open')`), false, 'last quote closes the bubble');
+  await roleClick();
 
   // Built-in bubble gallery assets are present and requestable on demand.
   await evalPage(`document.querySelector('#hj-s-bubble-editor').click(); true`);
@@ -225,7 +266,7 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
 
   // Force the weighted choice to option B and verify link/font/quick edit.
   await evalPage(`window.__origRandom = Math.random; Math.random = () => 0.99; true`);
-  await evalPage(`document.querySelector('#hj-oval').click(); true`);
+  await roleClick();
   await evalPage(`document.querySelector('#hj-oval').click(); true`);
   await evalPage(`document.querySelector('#hj-oval').click(); true`);
   const choiceView = JSON.parse(await evalPage(`JSON.stringify({

@@ -52,7 +52,7 @@ export const DEFAULT_SETTINGS = {
   turnBubbleOn: true,
   turnAutoCloseSec: 4.5,
   bubbleOn: true,
-  clickQueueOn: true,
+  clickQueueOn: false,
   gifBubbleOn: true,
   quoteBubbleOn: true,
   quotes: DEFAULT_QUOTES,
