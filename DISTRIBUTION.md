@@ -39,7 +39,7 @@ agy plugin install <解压目录>
    git push origin v0.1.0
    # 用网页或 gh CLI 创建 Release，上传 dist/agy-hajimi-widget-0.1.0.tar.gz（正式 Release，不要 Draft/Pre-release）
    ```
-4. 仓库 About 添加 topics：`antigravity-plugin`、`antigravity`、`agy`、`google-antigravity`、`desktop-widget`、`quota-monitor`、`hajimi`（AGY Market Track 2 会扫描 `antigravity-plugin` topic）。本机无 GitHub API/网页操作权限，topics 需你在仓库 About 页手动加上（若 API token 可用则会一并设置）。
+4. 仓库 About topics 已通过 API 设置：`antigravity-plugin`、`antigravity`、`agy`、`google-antigravity`、`desktop-widget`、`quota-monitor`、`hajimi`、`speech-bubble`；Release 已创建并上传 `agy-hajimi-widget-0.1.0.tar.gz`（2026-12-29）。
 5. 用户可通过 `agy plugin install https://github.com/BOlantha/agy-hajimi-widget` 安装；或下载 Release tar.gz 解压到 `~/.gemini/config/plugins/agy-hajimi-widget` 后重启 Antigravity App。
 
 ## 3. 渠道二：官方 Antigravity Marketplace
@@ -83,7 +83,7 @@ AGY Market 是 Antigravity 右侧 Sidebar 的社区插件市场（客户端：<h
      en: Hajimi-chan desktop widget for Antigravity with live quota bubbles, a per-model token ledger, reminders, sounds and a draggable speech-bubble frame editor.
    ```
    （本仓库实际 YAML：`data/plugins/bolantha__agy-hajimi-widget.yml`，`url: https://github.com/bolantha/agy-hajimi-widget`；分类可只用 `ui-themes` 或 `monitoring-quota`；YAML 缩进 2 空格、不要 Tab、不要手写 `sha256` 等机算字段；一个 PR 只加这一个 `.yml` 文件。）
-4. 提 PR，等待自动门禁/维护者审核合并。合并后每 30 分钟自动同步 SemVer Release。
+4. 提 PR，等待自动门禁/维护者审核合并。合并后每 30 分钟自动同步 SemVer Release。**已提交：<https://github.com/azwosile/agy-market-catalog/pull/92>**（Track 1；新仓库未满 24 小时时会挂 `pending: repo-age`，满 24 小时后自动复审合并）。
 
 ### 4.2 免 PR 快捷通道：Track 2 / Tier-0
 - 给 GitHub 仓库加 topic `antigravity-plugin` → 每 6 小时自动发现进入 Track 2（用户需在 AGY Market 设置开启“实验性 Track 2”可见）。
@@ -92,6 +92,7 @@ AGY Market 是 Antigravity 右侧 Sidebar 的社区插件市场（客户端：<h
 ## 5. 渠道四：Awesome Antigravity Plugins 社区列表
 
 - `biTQ-m/awesome-antigravity-plugins`（<https://github.com/biTQ-m/awesome-antigravity-plugins>）收录社区工具与插件，包含 Desktop tools / Pets & stickers / Interface controls 等分区；收录后可被社区用户发现。按该仓库 CONTRIBUTING（PR/Issue）提交一条链接+简介；需要 GitHub 仓库公开后你手动提交（没有 gh 登录态我无法代开 PR）。
+- **已提交 PR：<https://github.com/biTQ-m/awesome-antigravity-plugins/pull/228>**（Pets & stickers / 桌宠与表情，双语同步；本地 `python scripts/validate.py` 通过：321 社区插件 + 63 Marketplace = 384 条）。等待维护者审核合并。
 - `rdmgator12/awesome-antigravity-plugins`（<https://github.com/rdmgator12/awesome-antigravity-plugins>）是官方 Google/partner 市场插件的自动整理目录；等官方 Marketplace 上架后自然覆盖，不需要单独提交。
 
 ## 6. 其它/不建议的渠道
@@ -104,5 +105,6 @@ AGY Market 是 Antigravity 右侧 Sidebar 的社区插件市场（客户端：<h
 ## 7. 我现在能/不能做的
 
 - 已完成：logo、`plugin.json` 完整元数据、`sidecar.json` 清理、`LICENSE`、`PROVENANCE.md`、`agy-market.json`、精简版 `README.md`（中文）+ `README.en.md`、老 README 移至 `docs/DEVELOPMENT.md`、打包脚本 `scripts/package-release.mjs`、本地发布包（见 `dist/`）。
-- 我不能代做：提交 Google 表单（需你的 Google 账号）、Fork PR 到 AGY Market 或 awesome list（需 GitHub 登录态/浏览器操作）、安装本地 `agy` CLI 验证（本机 PATH 中没有 `agy`）；GitHub 仓库推送已用本机已保存的 SSH 凭据完成。
-- 还需你手动做：官方 Marketplace 的 partner intake 表单、AGY Market 目录的 YAML PR（或允许后在浏览器/API 协助提交）、awesome list 的社区条目、给 GitHub 仓库加 topics（无 API token 权限时在仓库 About 页手动加）。
+- 已完成（2026-12-29）：GitHub 推送 `main` + tag `v0.1.0`、Release + tar.gz 资产、仓库描述/topics；AGY Market 目录 PR #92；awesome-antigravity-plugins PR #228。
+- 我不能代做：提交官方 Antigravity Marketplace 的 Google partner intake 表单（<https://forms.gle/2EX5RFYPoJe1UgxR9>，需你的 Google 账号登录）；本机没有 `agy` CLI，`agy plugin validate --strict` 需要你在有 CLI 的环境执行后补填表单。
+- 还需你手动做：填官方 partner intake 表单（数据已齐备）；关注 AGY Market PR #92 与 awesome PR #228 审核；如 PR 要求修改再告诉我。
