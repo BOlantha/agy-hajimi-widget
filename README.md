@@ -1,8 +1,8 @@
 # AGY Hajimi Widget（哈基米挂件 · Antigravity 版）
 
-面向 **Google Antigravity 桌面端（Electron）** 的常驻浮窗挂件：右下角的哈基米娘会实时显示 **Gemini 周额度 / 5h 额度 / 第三方周额度**，并支持逐模型 token 账本、提醒、音效、角色素材、可拖拽编辑的气泡框和语音气泡序列。
+面向 **Google Antigravity 桌面端（Electron）** 的常驻浮窗挂件：右下角的 Gemini娘会实时显示 **Gemini 周额度 / 5h 额度 / 第三方周额度**，并支持逐模型 token 账本、提醒、音效、角色素材、可拖拽编辑的气泡框和语音气泡序列。
 
-当前版本：`0.1.0`（bubble/renderer 协议 `protocol=3`）。
+当前版本：`0.1.1`（bubble/renderer 协议 `protocol=3`）。
 
 ## 功能亮点
 

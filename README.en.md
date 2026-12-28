@@ -1,8 +1,8 @@
 # AGY Hajimi Widget
 
-A persistent floating desktop widget for **Google Antigravity (Electron)**: a cute Hajimi-chan in the bottom-right corner showing **live Gemini weekly / 5h / third-party weekly quota**, plus a per-model token ledger, reminders, sounds, role assets, a draggable bubble-frame editor and customizable speech-bubble sequences.
+A persistent floating desktop widget for **Google Antigravity (Electron)**: a cute Gemini-chan in the bottom-right corner showing **live Gemini weekly / 5h / third-party weekly quota**, plus a per-model token ledger, reminders, sounds, role assets, a draggable bubble-frame editor and customizable speech-bubble sequences.
 
-Current version: `0.1.0` (renderer protocol `protocol=3`).
+Current version: `0.1.1` (renderer protocol `protocol=3`).
 
 ## Highlights
 
@@ -23,7 +23,7 @@ Current version: `0.1.0` (renderer protocol `protocol=3`).
 - **GitHub / release archive**:
   ```powershell
   agy plugin install https://github.com/BOlantha/agy-hajimi-widget
-  # or extract agy-hajimi-widget-0.1.0.tar.gz into
+  # or extract agy-hajimi-widget-0.1.1.tar.gz into
   #   <home>\.gemini\config\plugins\agy-hajimi-widget
   # then restart Antigravity App
   ```

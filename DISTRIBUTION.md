@@ -16,7 +16,7 @@
 node scripts/package-release.mjs
 ```
 
-产物：`dist/agy-hajimi-widget-0.1.0/` 与 `dist/agy-hajimi-widget-0.1.0.tar.gz`（只含 `plugin.json`、两份 README、`LICENSE`、`PROVENANCE.md`、`agy-market.json`、`assets/`、`sidecars/`，不含 tests / 文档 / 脚本；脚本会检查 `plugin.json` 顶层字段白名单、logo 存在、sidecar.json 字段、无 symlink）。脚本同时输出 tar.gz 的 `sha256`。
+产物：`dist/agy-hajimi-widget-0.1.1/` 与 `dist/agy-hajimi-widget-0.1.1.tar.gz`（只含 `plugin.json`、两份 README、`LICENSE`、`PROVENANCE.md`、`THIRD_PARTY_NOTICES.md`、`agy-market.json`、`assets/`、`sidecars/`，不含 tests / 文档 / 脚本；脚本会检查 `plugin.json` 顶层字段白名单、logo 存在、sidecar.json 字段、无 symlink）。脚本同时输出 tar.gz 的 `sha256`。
 
 本地安装验证（发布前可在自己的 Antigravity 上用发布包验证一次）：
 
@@ -32,14 +32,14 @@ agy plugin install <解压目录>
 
 1. 在 GitHub 新建仓库（建议名 `agy-hajimi-widget`，公开）。
 2. `plugin.json` 已含 `repository` / `homepage`（https://github.com/BOlantha/agy-hajimi-widget）。
-3. 推送代码并发布正式 Release（以下已由 2026-12-29 的发布流程执行）：
+3. 推送代码并发布正式 Release（`v0.1.1` 已于 2026-12-29 发布；`v0.1.0` 保持不可变）：
    ```powershell
    git push -u origin main
-   git tag v0.1.0
-   git push origin v0.1.0
-   # 用网页或 gh CLI 创建 Release，上传 dist/agy-hajimi-widget-0.1.0.tar.gz（正式 Release，不要 Draft/Pre-release）
+   git tag v0.1.1
+   git push origin v0.1.1
+   # 用网页或 gh CLI 创建 Release，上传 dist/agy-hajimi-widget-0.1.1.tar.gz（正式 Release，不要 Draft/Pre-release）
    ```
-4. 仓库 About topics 已通过 API 设置：`antigravity-plugin`、`antigravity`、`agy`、`google-antigravity`、`desktop-widget`、`quota-monitor`、`hajimi`、`speech-bubble`；Release 已创建并上传 `agy-hajimi-widget-0.1.0.tar.gz`（2026-12-29）。
+4. 仓库 About topics 已通过 API 设置：`antigravity-plugin`、`antigravity`、`agy`、`google-antigravity`、`desktop-widget`、`quota-monitor`、`hajimi`、`speech-bubble`；Release 已创建并上传 `agy-hajimi-widget-0.1.1.tar.gz`（2026-12-29）；`v0.1.0` 的附件保留不覆盖。
 5. 用户可通过 `agy plugin install https://github.com/BOlantha/agy-hajimi-widget` 安装；或下载 Release tar.gz 解压到 `~/.gemini/config/plugins/agy-hajimi-widget` 后重启 Antigravity App。
 
 ## 3. 渠道二：官方 Antigravity Marketplace
@@ -48,7 +48,7 @@ agy plugin install <解压目录>
 
 - 提交入口：<https://forms.gle/2EX5RFYPoJe1UgxR9>（Google 表单，需要你的 Google 账号；我无法代填/代登录）
 - 提交前检查：`plugin.json` 含 `name`、`displayName`、`description`、`version`、`logo`、`author`（`suggestedPrompts` 为建议项，本插件暂无对应 agent 技能，故未填）；`README.md` 与 `assets/logo.png` 已随包；建议同时提供 GitHub 仓库与 Release 链接。
-- 已具备：`$schema`、`name=agy-hajimi-widget`（kebab-case）、`displayName=AGY Hajimi Widget`、`version=0.1.0`、`logo=assets/logo.png`（512×512 PNG）、`author`、`license=MIT`、`keywords`。
+- 已具备：`$schema`、`name=agy-hajimi-widget`（kebab-case）、`displayName=AGY Hajimi Widget`、`version=0.1.1`、`logo=assets/logo.png`（512×512 PNG）、`author`、`license=GPL-3.0-only`、`keywords`。
 - 待补：Google 表单里的联系人/邮箱/说明（`repository`/`homepage` 已填好）；另外由你自行用 `agy plugin validate --strict` 验证（本机缺 `agy` 命令）。
 - 审核通过后（partner 目录）可用深链：
   - `antigravity://plugin/agy-hajimi-widget?marketplace=antigravity-plugins-partners`
@@ -66,9 +66,9 @@ AGY Market 是 Antigravity 右侧 Sidebar 的社区插件市场（客户端：<h
 
 条件：
 - 仓库创建满 24 小时（未满会挂 `pending: repo-age`，满后自动复审合并）；建议有 ≥3 个非空提交（不同 tree hash，本仓库已有大量提交）。
-- 至少一个正式 SemVer Tag / Release；推荐上传 `dist/agy-hajimi-widget-0.1.0.tar.gz`（预构建自包含包，无需 npm）；**Tag 一旦发布不要 force-push 或覆盖同名资产**，修问题发新版本号。
+- 至少一个正式 SemVer Tag / Release；推荐上传 `dist/agy-hajimi-widget-0.1.1.tar.gz`（预构建自包含包，无需 npm）；**Tag 一旦发布不要 force-push 或覆盖同名资产**，修问题发新版本号。
 - `plugin.json` 只能含官方 v1 的 15 个顶层键（本仓库已符合；已写 `$schema`、`license`、`keywords` 等，均在白名单内）。
-- 已添加 `agy-market.json`（`categories: ["ui-themes","monitoring-quota"]`、`platforms: ["win32"]`、`releaseAsset: "agy-hajimi-widget-0.1.0.tar.gz"`），若版本号变化请同步修改 `releaseAsset`。
+- 已添加 `agy-market.json`（`categories: ["ui-themes","monitoring-quota"]`、`platforms: ["win32"]`、`releaseAsset: "agy-hajimi-widget-0.1.1.tar.gz"`），若版本号变化请同步修改 `releaseAsset`。
 
 步骤：
 1. Fork <https://github.com/azwosile/agy-market-catalog>。
@@ -79,11 +79,11 @@ AGY Market 是 Antigravity 右侧 Sidebar 的社区插件市场（客户端：<h
    pluginRoot: .
    category: ui-themes
    description:
-     zh: 面向 Antigravity 桌面的哈基米娘浮窗挂件：实时额度气泡、逐模型 token 账本、提醒、音效与可拖拽编辑的自定义气泡框。
-     en: Hajimi-chan desktop widget for Antigravity with live quota bubbles, a per-model token ledger, reminders, sounds and a draggable speech-bubble frame editor.
+     zh: 面向 Antigravity 桌面的 Gemini娘浮窗挂件：实时额度气泡、逐模型 token 账本、提醒、音效与可拖拽编辑的自定义气泡框。
+     en: Gemini-chan desktop widget for Antigravity with live quota bubbles, a per-model token ledger, reminders, sounds and a draggable speech-bubble frame editor.
    ```
    （本仓库实际 YAML：`data/plugins/bolantha__agy-hajimi-widget.yml`，`url: https://github.com/bolantha/agy-hajimi-widget`；分类可只用 `ui-themes` 或 `monitoring-quota`；YAML 缩进 2 空格、不要 Tab、不要手写 `sha256` 等机算字段；一个 PR 只加这一个 `.yml` 文件。）
-4. 提 PR，等待自动门禁/维护者审核合并。合并后每 30 分钟自动同步 SemVer Release。**已提交：<https://github.com/azwosile/agy-market-catalog/pull/92>**（Track 1；新仓库未满 24 小时时会挂 `pending: repo-age`，满 24 小时后自动复审合并）。
+4. 提 PR，等待自动门禁/维护者审核合并。合并后每 30 分钟自动同步 SemVer Release。**已提交：<https://github.com/azwosile/agy-market-catalog/pull/92>**（Track 1；新仓库未满 24 小时时会挂 `pending: repo-age`，满 24 小时后自动复审合并；简介文案已同步为 Gemini娘 / Gemini-chan）。
 
 ### 4.2 免 PR 快捷通道：Track 2 / Tier-0
 - 给 GitHub 仓库加 topic `antigravity-plugin` → 每 6 小时自动发现进入 Track 2（用户需在 AGY Market 设置开启“实验性 Track 2”可见）。
@@ -92,7 +92,7 @@ AGY Market 是 Antigravity 右侧 Sidebar 的社区插件市场（客户端：<h
 ## 5. 渠道四：Awesome Antigravity Plugins 社区列表
 
 - `biTQ-m/awesome-antigravity-plugins`（<https://github.com/biTQ-m/awesome-antigravity-plugins>）收录社区工具与插件，包含 Desktop tools / Pets & stickers / Interface controls 等分区；收录后可被社区用户发现。按该仓库 CONTRIBUTING（PR/Issue）提交一条链接+简介；需要 GitHub 仓库公开后你手动提交（没有 gh 登录态我无法代开 PR）。
-- **已提交 PR：<https://github.com/biTQ-m/awesome-antigravity-plugins/pull/228>**（Pets & stickers / 桌宠与表情，双语同步；本地 `python scripts/validate.py` 通过：321 社区插件 + 63 Marketplace = 384 条）。等待维护者审核合并。
+- **已提交 PR：<https://github.com/biTQ-m/awesome-antigravity-plugins/pull/228>**（Pets & stickers / 桌宠与表情，双语同步；简介文案已用 Gemini-chan / Gemini娘；本地 `python scripts/validate.py` 通过：321 社区插件 + 63 Marketplace = 384 条）。等待维护者审核合并。
 - `rdmgator12/awesome-antigravity-plugins`（<https://github.com/rdmgator12/awesome-antigravity-plugins>）是官方 Google/partner 市场插件的自动整理目录；等官方 Marketplace 上架后自然覆盖，不需要单独提交。
 
 ## 6. 其它/不建议的渠道
@@ -106,5 +106,6 @@ AGY Market 是 Antigravity 右侧 Sidebar 的社区插件市场（客户端：<h
 
 - 已完成：logo、`plugin.json` 完整元数据、`sidecar.json` 清理、`LICENSE`、`PROVENANCE.md`、`agy-market.json`、精简版 `README.md`（中文）+ `README.en.md`、老 README 移至 `docs/DEVELOPMENT.md`、打包脚本 `scripts/package-release.mjs`、本地发布包（见 `dist/`）。
 - 已完成（2026-12-29）：GitHub 推送 `main` + tag `v0.1.0`、Release + tar.gz 资产、仓库描述/topics；AGY Market 目录 PR #92；awesome-antigravity-plugins PR #228。
+- 已完成（2026-12-29，v0.1.1）：对外简介角色名统一为 Gemini娘 / Gemini-chan；重新打包并发布 `v0.1.1`（包含最新 README 致谢与简介）；仓库描述、旧 Release 备注与两个社区 PR 的条目/描述同步更新。`v0.1.0` tag 与附件保持不可变。
 - 我不能代做：提交官方 Antigravity Marketplace 的 Google partner intake 表单（<https://forms.gle/2EX5RFYPoJe1UgxR9>，需你的 Google 账号登录）；本机没有 `agy` CLI，`agy plugin validate --strict` 需要你在有 CLI 的环境执行后补填表单。
 - 还需你手动做：填官方 partner intake 表单（数据已齐备）；关注 AGY Market PR #92 与 awesome PR #228 审核；如 PR 要求修改再告诉我。

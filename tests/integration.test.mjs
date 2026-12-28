@@ -22,6 +22,7 @@ const TINY_PNG =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl8v9sAAAAASUVORK5CYII=';
 const FIXED_RESET = Date.now() + 3600_000;
 const SESSION_ID = 'abcdef12-3456-7890-abcd-ef1234567890';
+const PLUGIN_VERSION = JSON.parse(fs.readFileSync(new URL('../plugin.json', import.meta.url), 'utf8')).version;
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -150,7 +151,7 @@ test('on-demand renderer protocol 3, per-session tokens, waits, drafts and singl
   });
 
   // Injection itself carries no asset base64; assets are requested via the outbox.
-  const injectedScript = buildInjectScript({ quota: quotaNow, bootstrap: store.getStateBundle(), version: '0.1.0', force: false });
+  const injectedScript = buildInjectScript({ quota: quotaNow, bootstrap: store.getStateBundle(), version: PLUGIN_VERSION, force: false });
   assert.equal(injectedScript.includes(TINY_PNG.split(',')[1]), false);
   assert.ok(Buffer.byteLength(injectedScript) < 380_000);
   assert.equal(await sync(), 1);
@@ -171,7 +172,7 @@ test('on-demand renderer protocol 3, per-session tokens, waits, drafts and singl
   assert.equal(initial.root, true);
   assert.equal(initial.title, 'Gemini 周额度');
   assert.equal(initial.big, '65.0%');
-  assert.equal(initial.version, 'v0.1.0');
+  assert.equal(initial.version, 'v' + PLUGIN_VERSION);
   assert.equal(initial.protocol, 3);
   assert.equal(initial.bridge, 'function');
   assert.equal(initial.reply, 'function');

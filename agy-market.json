@@ -4,5 +4,5 @@
   "categories": ["ui-themes", "monitoring-quota"],
   "tags": ["antigravity", "widget", "quota", "token-ledger", "reminders", "speech-bubble", "desktop-pet", "hajimi"],
   "platforms": ["win32"],
-  "releaseAsset": "agy-hajimi-widget-0.1.0.tar.gz"
+  "releaseAsset": "agy-hajimi-widget-0.1.1.tar.gz"
 }

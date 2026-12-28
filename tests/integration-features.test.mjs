@@ -22,6 +22,7 @@ const TINY_PNG =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl8v9sAAAAASUVORK5CYII=';
 const SESSION_ID = 'abcdef12-3456-7890-abcd-ef1234567890';
 const FIXED_RESET = Date.now() + 3600_000;
+const PLUGIN_VERSION = JSON.parse(fs.readFileSync(new URL('../plugin.json', import.meta.url), 'utf8')).version;
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -197,7 +198,7 @@ test('audio manager, bubble editor, manual refresh, guarded approval, snap/mobil
   const sync = (extra = {}) => syncOnce({
     port: debugPort, quota: quotaNow, store, targetStates: states, allowedOrigins, ...extra,
   });
-  const script = buildInjectScript({ quota: quotaNow, bootstrap: store.getStateBundle(), version: '0.1.0', force: false });
+  const script = buildInjectScript({ quota: quotaNow, bootstrap: store.getStateBundle(), version: PLUGIN_VERSION, force: false });
   assert.ok(Buffer.byteLength(script) < 380_000);
   assert.equal(await sync(), 1);
   await sync();

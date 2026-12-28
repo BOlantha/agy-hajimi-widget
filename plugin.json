@@ -2,8 +2,8 @@
   "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "agy-hajimi-widget",
   "displayName": "AGY Hajimi Widget",
-  "version": "0.1.0",
-  "description": "Cute interactive Hajimi-chan desktop widget for Antigravity: live quota, per-model token ledger, reminders, sounds and customizable speech bubbles.",
+  "version": "0.1.1",
+  "description": "Cute interactive Gemini-chan desktop widget for Antigravity: live quota, per-model token ledger, reminders, sounds and customizable speech bubbles.",
   "logo": "assets/logo.png",
   "author": {
     "name": "BOlantha",

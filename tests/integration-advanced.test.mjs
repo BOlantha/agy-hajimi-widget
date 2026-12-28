@@ -19,6 +19,7 @@ const EDGE_PATHS = [
 ];
 const SESSION_ID = 'abcdef12-3456-7890-abcd-ef1234567890';
 const FIXED_RESET = Date.now() + 3600_000;
+const PLUGIN_VERSION = JSON.parse(fs.readFileSync(new URL('../plugin.json', import.meta.url), 'utf8')).version;
 
 function sleep(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
 function freePort() {
@@ -184,7 +185,7 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   const sync = (extra = {}) => syncOnce({
     port: debugPort, quota: quotaNow, store, targetStates: states, allowedOrigins, ...extra,
   });
-  const script = buildInjectScript({ quota: quotaNow, bootstrap: store.getStateBundle(), version: '0.1.0', force: false });
+  const script = buildInjectScript({ quota: quotaNow, bootstrap: store.getStateBundle(), version: PLUGIN_VERSION, force: false });
   assert.ok(Buffer.byteLength(script) < 380_000);
   assert.equal(await sync(), 1);
   await sync();
@@ -1063,7 +1064,7 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   // About/self-check panel opened from the clickable version line.
   await evalPage(`document.querySelector('#hj-s-about').click(); true`);
   const aboutText = await evalPage(`document.querySelector('#hj-modal-bd').textContent`);
-  assert.match(aboutText, /v0\.1\.0/);
+  assert.ok(aboutText.includes('v' + PLUGIN_VERSION), 'about panel shows the current plugin version');
   assert.match(aboutText, /protocol 3/);
   assert.match(aboutText, /数据目录/);
   await evalPage(`document.querySelector('#about-copy').click(); document.querySelector('#about-update').click(); true`);

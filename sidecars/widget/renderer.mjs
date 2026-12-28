@@ -990,7 +990,7 @@ export function buildInjectScript({
           <button class="hj-nbtn ghost" id="hj-s-diag" style="flex:1;">数据来源 / 提示范围</button>
         </div>
         <button class="hj-banner" id="hj-s-ledger">- = 哈基米记账 = -</button>
-        <button class="hj-ver" id="hj-s-about" type="button" title="关于 / 自检">v${version || '0.1.0'}</button>
+        <button class="hj-ver" id="hj-s-about" type="button" title="关于 / 自检">v${version || '0.1.1'}</button>
       </div>
       <div class="hj-stage" id="hj-stage" role="button" tabindex="0" aria-label="哈基米角色：左键互动，右键或点菜单打开设置，拖动磁吸" title="左键互动 / 右键或点☰打开设置 / 拖动磁吸 / Alt+H 隐藏">
         <button class="hj-burger" id="hj-burger" title="设置" aria-label="打开挂件设置" aria-expanded="false">☰</button>
@@ -5523,7 +5523,7 @@ export function buildInjectScript({
     function buildAboutDiagnostics() {
       const q = currentHostQuota || {};
       const lines = [
-        'Hajimi Widget v' + (APP.version || '0.1.0') + ' · protocol ' + APP.protocol,
+        'Hajimi Widget v' + (APP.version || '0.1.1') + ' · protocol ' + APP.protocol,
         'dataDir: ' + (hostDiag.dataDir || '(未获取)'),
         'store rev: ' + (hostDiag.rev == null ? storeRev : hostDiag.rev),
         'records: ' + (hostDiag.recordCount == null ? recordsState.length : hostDiag.recordCount) + ' · archive: ' + (hostDiag.archiveCount == null ? '—' : hostDiag.archiveCount) + ' · resources: ' + (hostDiag.resourceCount == null ? resourcesIndex.length : hostDiag.resourceCount) + ' · observations: ' + (hostDiag.observationCount == null ? '—' : hostDiag.observationCount),
@@ -5545,7 +5545,7 @@ export function buildInjectScript({
                 return escHtml(maskEmails(at + ' [' + (item?.scope || 'error') + '] ' + (item?.message || ''))) + (item && item.count > 1 ? escHtml(' ×' + item.count) : '');
               }).join('<br/>')
             : '无';
-          bd.innerHTML = '<div class="hj-card"><div class="hj-card-t"><span>Hajimi Widget</span><span style="font-weight:500;color:#64748b;">v' + escHtml(APP.version || '0.1.0') + ' · protocol ' + escHtml(APP.protocol) + '</span></div>' +
+          bd.innerHTML = '<div class="hj-card"><div class="hj-card-t"><span>Hajimi Widget</span><span style="font-weight:500;color:#64748b;">v' + escHtml(APP.version || '0.1.1') + ' · protocol ' + escHtml(APP.protocol) + '</span></div>' +
             '<div style="font-size:11.5px;color:#475569;line-height:1.7;">' +
             '数据目录：<code style="word-break:break-all;">' + escHtml(hostDiag.dataDir || '（等待 sidecar 回传）') + '</code><br/>' +
             '存储：rev ' + escHtml(hostDiag.rev == null ? storeRev : hostDiag.rev) + ' · 活动记录 ' + escHtml(hostDiag.recordCount == null ? recordsState.length : hostDiag.recordCount) + ' 条 · 归档 ' + escHtml(hostDiag.archiveCount == null ? '—' : hostDiag.archiveCount) + ' 条 · 资源 ' + escHtml(hostDiag.resourceCount == null ? resourcesIndex.length : hostDiag.resourceCount) + ' 个 · 观测 ' + escHtml(hostDiag.observationCount == null ? '—' : hostDiag.observationCount) + ' 条<br/>' +
@@ -5566,7 +5566,7 @@ export function buildInjectScript({
           const upd = bd.querySelector('#about-update');
           if (upd) upd.onclick = () => {
             const st = bd.querySelector('#about-status');
-            if (st) st.textContent = '尚未发布到 GitHub，更新检查暂未接入（当前 v' + (APP.version || '0.1.0') + '）';
+            if (st) st.textContent = '尚未发布到 GitHub，更新检查暂未接入（当前 v' + (APP.version || '0.1.1') + '）';
           };
         };
         paint();
