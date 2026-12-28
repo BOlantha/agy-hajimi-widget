@@ -964,6 +964,14 @@ export function buildInjectScript({
       s.priceCache = clampNumber(s.priceCache, 0, 1e9, 0);
       s.priceOutput = clampNumber(s.priceOutput, 0, 1e9, 0);
       s.priceCurrency = typeof s.priceCurrency === 'string' && s.priceCurrency.trim() ? s.priceCurrency.trim().slice(0, 12) : 'CNY';
+      s.bubbleTitle = typeof s.bubbleTitle === 'string' && s.bubbleTitle.trim() ? s.bubbleTitle.trim().slice(0, 80) : 'Gemini 周额度';
+      s.turnSpentTitle = typeof s.turnSpentTitle === 'string' && s.turnSpentTitle.trim() ? s.turnSpentTitle.trim().slice(0, 80) : '本次 5h 额度花费';
+      s.turnUnknownTitle = typeof s.turnUnknownTitle === 'string' && s.turnUnknownTitle.trim() ? s.turnUnknownTitle.trim().slice(0, 80) : '本轮已完成 · 5h 剩余';
+      s.turnResetTitle = typeof s.turnResetTitle === 'string' && s.turnResetTitle.trim() ? s.turnResetTitle.trim().slice(0, 80) : '5h 已重置 · 当前剩余';
+      s.quotaSubTemplate = typeof s.quotaSubTemplate === 'string' && s.quotaSubTemplate.trim() ? s.quotaSubTemplate.trim().slice(0, 120) : '今日已用 {today}';
+      s.turnSubTemplate = typeof s.turnSubTemplate === 'string' && s.turnSubTemplate.trim() ? s.turnSubTemplate.trim().slice(0, 120) : '周剩余 {weekly}';
+      s.alertWeeklyText = typeof s.alertWeeklyText === 'string' && s.alertWeeklyText.trim() ? s.alertWeeklyText.trim().slice(0, 180) : '⚠️ 周额度预警：当前仅剩 {weekly}';
+      s.alertTodayText = typeof s.alertTodayText === 'string' && s.alertTodayText.trim() ? s.alertTodayText.trim().slice(0, 180) : '💸 今日预算提醒：今日已用 {today}';
       s.snapMode = s.snapMode === 'ratio' ? 'ratio' : 'px';
       s.customSoundGroups = Array.isArray(s.customSoundGroups)
         ? s.customSoundGroups.filter((g) => g && typeof g.id === 'string' && /^[a-zA-Z0-9_-]+$/.test(g.id)).slice(0, 24).map((g) => ({
@@ -984,7 +992,8 @@ export function buildInjectScript({
         'duckSound', 'doneSound', 'turnBubbleOn', 'bubbleOn', 'avoidScrollbar',
         'snapOn', 'flipOn', 'hideBurger', 'hidden', 'alertOn',
         'waitSound', 'waitBubbleOn', 'approvalSound', 'waitCharClose',
-        'subagentNotify', 'costEstimateOn'
+        'subagentNotify', 'costEstimateOn', 'doneVolumeFollow',
+        'waitVolumeFollow', 'approvalVolumeFollow'
       ].forEach((key) => { s[key] = Boolean(s[key]); });
       s.activeRoleId = typeof s.activeRoleId === 'string' && s.activeRoleId ? s.activeRoleId.slice(0, 100) : 'default';
       s.activeGifId = typeof s.activeGifId === 'string' && s.activeGifId ? s.activeGifId.slice(0, 100) : 'petpet';
@@ -1165,6 +1174,7 @@ export function buildInjectScript({
       let nextRecords = sanitizeRecords(bundle.records || []);
       for (const op of outbox) {
         if (op.type === 'records.clear') nextRecords = [];
+        else if (op.type === 'records.delete') nextRecords = nextRecords.filter((r) => recordKey(r) !== op.recordKey);
         else if (op.type === 'records.add') {
           const rec = sanitizeRecords([op.record])[0];
           if (rec) nextRecords = [rec].concat(nextRecords).slice(0, 2000);
@@ -1367,6 +1377,12 @@ export function buildInjectScript({
         playPress(1, packOverride, volOverride);
       }
     }
+    function effectiveVolume(kind) {
+      if (kind === 'done') return state.doneVolumeFollow ? state.volume : (state.doneVolume ?? state.volume ?? 75);
+      if (kind === 'wait') return state.waitVolumeFollow ? state.volume : (state.waitVolume ?? state.doneVolume ?? state.volume ?? 75);
+      if (kind === 'approval') return state.approvalVolumeFollow ? state.volume : (state.approvalVolume ?? state.doneVolume ?? state.volume ?? 75);
+      return state.volume ?? 75;
+    }
     function playTaskEnd(keyOverride, volOverride) {
       if (!keyOverride && !state.doneSound) return;
       const key = keyOverride || state.doneSoundKey || 'cost';
@@ -1374,7 +1390,7 @@ export function buildInjectScript({
       if (!uri) return;
       try {
         const a = new Audio(uri);
-        const v = volOverride != null ? volOverride : (state.doneVolume ?? state.volume ?? 75);
+        const v = volOverride != null ? volOverride : effectiveVolume('done');
         a.volume = Math.max(0, Math.min(1, v / 100));
         a.play().catch(() => {});
       } catch {}
@@ -1477,7 +1493,7 @@ export function buildInjectScript({
           if (soundOn) {
             playTaskEnd(
               isApproval ? (state.approvalSoundKey || 'a') : (state.waitSoundKey || 'a'),
-              isApproval ? (state.approvalVolume ?? state.doneVolume) : (state.waitVolume ?? state.doneVolume)
+              isApproval ? effectiveVolume('approval') : effectiveVolume('wait')
             );
           }
         }
@@ -1637,6 +1653,22 @@ export function buildInjectScript({
       }
     }
 
+    function renderUserText(template, vars) {
+      return String(template || '').replace(/\\{(\\w+)\\}/g, (match, key) => (
+        Object.prototype.hasOwnProperty.call(vars || {}, key) && vars[key] != null ? String(vars[key]) : match
+      ));
+    }
+    function bubbleTemplateVars(q, extra) {
+      const pct = (value) => value || '--%';
+      return Object.assign({
+        weekly: pct(q.remainingPct),
+        today: pct(q.usedTodayPct),
+        fivehour: pct(q.fiveHourPct),
+        quota: pct(q.remainingPct),
+        spent: '',
+        threshold: ''
+      }, extra || {});
+    }
     function checkAlerts(q) {
       if (!state.alertOn || displayedWait) return;
       const todayKey = new Date().toDateString();
@@ -1661,10 +1693,16 @@ export function buildInjectScript({
       if (todayDue) alertedToday = true;
 
       let message = '';
-      if (weeklyDue) message = '⚠️ 周额度预警：当前仅剩 ' + (q.remainingPct || '--%');
+      if (weeklyDue) {
+        message = renderUserText(state.alertWeeklyText, bubbleTemplateVars(q, {
+          threshold: state.alertWeeklyLow + '%'
+        }));
+      }
       if (todayDue) {
         if (message) message += '；';
-        message += '💸 今日预算提醒：今日已用 ' + (q.usedTodayPct || '--%');
+        message += renderUserText(state.alertTodayText, bubbleTemplateVars(q, {
+          threshold: state.alertTodayHigh + '%'
+        }));
       }
       setBubbleMode('quote', message);
       flashBubble(6000);
@@ -1733,9 +1771,15 @@ export function buildInjectScript({
         }
         if (view.inSummary && !summarySessionId) summarySessionId = activeSessionId || 'legacy';
         checkAlerts(q);
-        titleEl.textContent = view.title;
-        setBigText(view.big, view.title === 'Gemini 周额度' && thought.classList.contains('open'));
-        subEl.textContent = view.sub;
+        const vars = bubbleTemplateVars(q, { spent: view.big || '' });
+        let displayTitle = view.title;
+        if (view.title === 'Gemini 周额度') displayTitle = renderUserText(state.bubbleTitle, vars);
+        else if (view.title === '本次 5h 额度花费') displayTitle = renderUserText(state.turnSpentTitle, vars);
+        else if (view.title === '本轮已完成 · 5h 剩余') displayTitle = renderUserText(state.turnUnknownTitle, vars);
+        else if (view.title === '5h 已重置 · 当前剩余') displayTitle = renderUserText(state.turnResetTitle, vars);
+        titleEl.textContent = displayTitle;
+        setBigText(view.big, !view.inSummary && thought.classList.contains('open'));
+        subEl.textContent = renderUserText(view.inSummary ? state.turnSubTemplate : state.quotaSubTemplate, vars);
         if (q.thirdParty && q.thirdParty.remainingPct) {
           thirdEl.style.display = '';
           thirdEl.textContent = '3P 周剩余 ' + q.thirdParty.remainingPct;
@@ -2096,6 +2140,7 @@ export function buildInjectScript({
 
     let modalReturnFocus = null;
     let diagnosticsLiveRefresh = null;
+    let ledgerArchiveListener = null;
     function modalFocus() {
       const modal = modalMask.querySelector('.hj-modal');
       if (modal) modal.focus();
@@ -2106,6 +2151,7 @@ export function buildInjectScript({
       modalMask.setAttribute('aria-hidden', 'true');
       openModalRefresh = null;
       diagnosticsLiveRefresh = null;
+      ledgerArchiveListener = null;
       const target = modalReturnFocus;
       modalReturnFocus = null;
       if (target && typeof target.focus === 'function' && document.contains(target)) {
@@ -2121,6 +2167,7 @@ export function buildInjectScript({
       modalFt.style.display = 'none';
       openModalRefresh = null;
       diagnosticsLiveRefresh = null;
+      ledgerArchiveListener = null;
       modalReturnFocus = document.activeElement;
       modalMask.classList.add('open');
       modalMask.setAttribute('aria-hidden', 'false');
@@ -2191,6 +2238,9 @@ export function buildInjectScript({
       if (r && typeof r.spent5h === 'string' && r.spent5h) return r.spent5h;
       return '未观测';
     }
+    function recordKey(r) {
+      return (r && (r.turnKey || r.opId)) || '';
+    }
     function newId(prefix) {
       return prefix + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
     }
@@ -2201,6 +2251,9 @@ export function buildInjectScript({
       if (at > 1) return s.slice(0, Math.min(2, at)) + '***' + s.slice(at);
       if (s.length <= 4) return s[0] + '***';
       return s.slice(0, 2) + '***' + s.slice(-2);
+    }
+    function maskEmails(text) {
+      return String(text || '').replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, (match) => maskAccount(match));
     }
     function recordTokens(r) {
       if (r && r.tokens) return r.tokens;
@@ -2229,7 +2282,7 @@ export function buildInjectScript({
     function diagnosticsLiveHtml(q) {
       const quote = q || {};
       const warn = Array.isArray(quote.warnings) && quote.warnings.length
-        ? '<div class="hj-warn">' + quote.warnings.map(escHtml).join('<br>') + '</div>' : '';
+        ? '<div class="hj-warn">' + quote.warnings.map((w) => escHtml(maskEmails(w))).join('<br>') + '</div>' : '';
       return '<div style="font-size:11.5px;color:#475569;line-height:1.7;">' +
         '账号：' + escHtml(maskAccount(quote.accountLabel || quote.account || '--')) +
         ' · 周：' + escHtml(quote.remainingPct || '--%') +
@@ -2239,7 +2292,7 @@ export function buildInjectScript({
         ' · 新近度：周 ' + escHtml(formatAge(quote.freshness ? quote.freshness.weeklyAgeMs : null)) +
         ' / 5h ' + escHtml(formatAge(quote.freshness ? quote.freshness.fiveHourAgeMs : null)) +
         ' / 3P ' + escHtml(formatAge(quote.freshness ? quote.freshness.thirdPartyAgeMs : null)) + '<br/>' +
-        '实时检查：' + escHtml(quote.liveError || '正常') + ' · 采样检查：' + escHtml((quote.freshness && quote.freshness.checkedAt) ? formatAge(Date.now() - quote.freshness.checkedAt) : '刚刚') +
+        '实时检查：' + escHtml(maskEmails(quote.liveError || '正常')) + ' · 采样检查：' + escHtml((quote.freshness && quote.freshness.checkedAt) ? formatAge(Date.now() - quote.freshness.checkedAt) : '刚刚') +
         '</div>' + warn;
     }
     function formatTokens(n) {
@@ -2269,6 +2322,64 @@ export function buildInjectScript({
       return out;
     }
 
+    function imageFileToDataUri(file) {
+      return new Promise((resolve, reject) => {
+        const isGif = file.type === 'image/gif';
+        if (isGif) {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error('read failed'));
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.readAsDataURL(file);
+          return;
+        }
+        const mime = file.type === 'image/jpeg' ? 'image/jpeg' : file.type === 'image/webp' ? 'image/webp' : 'image/png';
+        const finalize = (source, width, height) => {
+          try {
+            const maxEdge = 1024;
+            const scale = Math.min(1, maxEdge / Math.max(1, width, height));
+            const targetW = Math.max(1, Math.round(width * scale));
+            const targetH = Math.max(1, Math.round(height * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = targetW;
+            canvas.height = targetH;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) throw new Error('canvas unavailable');
+            if (mime === 'image/jpeg') {
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(0, 0, targetW, targetH);
+            }
+            ctx.drawImage(source, 0, 0, targetW, targetH);
+            let uri = canvas.toDataURL(mime, mime === 'image/png' ? undefined : 0.9);
+            if (uri.length * 0.75 > MAX_UPLOAD_BYTES && mime === 'image/png') {
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(0, 0, targetW, targetH);
+              ctx.drawImage(source, 0, 0, targetW, targetH);
+              uri = canvas.toDataURL('image/jpeg', 0.9);
+            }
+            if (typeof source.close === 'function') source.close();
+            if (!validImageUri(uri) || uri.length * 0.75 > MAX_UPLOAD_BYTES) throw new Error('too large');
+            resolve(uri);
+          } catch (error) {
+            reject(error);
+          }
+        };
+        if (typeof createImageBitmap === 'function') {
+          createImageBitmap(file).then((bitmap) => finalize(bitmap, bitmap.width, bitmap.height)).catch(() => {
+            const url = URL.createObjectURL(file);
+            const image = new Image();
+            image.onload = () => { finalize(image, image.naturalWidth, image.naturalHeight); URL.revokeObjectURL(url); };
+            image.onerror = () => { URL.revokeObjectURL(url); reject(new Error('decode failed')); };
+            image.src = url;
+          });
+        } else {
+          const url = URL.createObjectURL(file);
+          const image = new Image();
+          image.onload = () => { finalize(image, image.naturalWidth, image.naturalHeight); URL.revokeObjectURL(url); };
+          image.onerror = () => { URL.revokeObjectURL(url); reject(new Error('decode failed')); };
+          image.src = url;
+        }
+      });
+    }
     function pickImageFile(cb) {
       const inp = document.createElement('input');
       inp.type = 'file';
@@ -2284,18 +2395,14 @@ export function buildInjectScript({
           alert('单张图片不能超过 8 MB');
           return;
         }
-        const reader = new FileReader();
-        reader.onerror = () => alert('图片读取失败，请重新选择');
-        reader.onload = () => {
-          const uri = String(reader.result || '');
+        imageFileToDataUri(f).then((uri) => {
           if (!validImageUri(uri)) {
             alert('图片读取失败或格式不受支持');
             return;
           }
           const name = (f.name.replace(/\\.[^.]+$/, '').trim().slice(0, 80)) || '自定义角色';
           cb(name, uri);
-        };
-        reader.readAsDataURL(f);
+        }).catch(() => alert('图片读取或压缩失败，请换一张图片'));
       };
       inp.click();
     }
@@ -2534,14 +2641,14 @@ export function buildInjectScript({
     }
 
     function openSoundModal() {
-      const keys = ['duckSound', 'pressPack', 'volume', 'turnBubbleOn', 'doneSound', 'doneSoundKey', 'doneVolume', 'turnAutoCloseSec', 'waitSound', 'waitSoundKey', 'waitBubbleOn', 'waitVolume', 'approvalSound', 'approvalSoundKey', 'approvalVolume', 'waitCharClose'];
+      const keys = ['duckSound', 'pressPack', 'volume', 'turnBubbleOn', 'doneSound', 'doneSoundKey', 'doneVolume', 'doneVolumeFollow', 'turnAutoCloseSec', 'waitSound', 'waitSoundKey', 'waitBubbleOn', 'waitVolume', 'waitVolumeFollow', 'approvalSound', 'approvalSoundKey', 'approvalVolume', 'approvalVolumeFollow', 'waitCharClose', 'bubbleTitle', 'turnSpentTitle', 'turnUnknownTitle', 'turnResetTitle', 'quotaSubTemplate', 'turnSubTemplate', 'alertWeeklyText', 'alertTodayText'];
       ['press:duck:0', 'press:duck:1', 'press:d1:0', 'press:d1:1', 'done:cost', 'done:exp', 'done:a'].forEach(requestAsset);
       audioClips().forEach((clip) => requestAsset('clip:' + clip.id));
       openDraftModal({
         title: '音效与提示设置',
         initial: pickFields(state, keys),
         defaults: pickFields(defState, keys),
-        render: (bd, d) => {
+        render: (bd, d, redraw) => {
           const sel = (value, current) => value === current ? 'selected' : '';
           const checked = (value) => value ? 'checked' : '';
           const soundOptions = (current, includeDefault = false) => {
@@ -2591,8 +2698,9 @@ export function buildInjectScript({
               </div>
               <div class="hj-mrow">
                 <span class="hj-mlbl">提示音量</span>
-                <input class="hj-range" id="m-dvol" type="range" min="0" max="100" step="5" value="\${d.doneVolume}" />
-                <span id="m-dvol-v" style="min-width:34px;text-align:right;">\${d.doneVolume}%</span>
+                <input class="hj-range" id="m-dvol" type="range" min="0" max="100" step="5" value="\${d.doneVolumeFollow ? d.volume : d.doneVolume}" \${d.doneVolumeFollow ? 'disabled' : ''} />
+                <span id="m-dvol-v" style="min-width:34px;text-align:right;">\${d.doneVolumeFollow ? d.volume : d.doneVolume}%</span>
+                <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;font-size:11px;color:#64748b;"><input class="hj-chk" id="m-dfollow" type="checkbox" \${checked(d.doneVolumeFollow)} /> 跟随全局</label>
               </div>
               <div class="hj-mrow">
                 <span class="hj-mlbl">自动关闭</span>
@@ -2617,8 +2725,9 @@ export function buildInjectScript({
               </div>
               <div class="hj-mrow">
                 <span class="hj-mlbl">等待音量</span>
-                <input class="hj-range" id="m-wvol" type="range" min="0" max="100" step="5" value="\${d.waitVolume}" />
-                <span id="m-wvol-v" style="min-width:34px;text-align:right;">\${d.waitVolume}%</span>
+                <input class="hj-range" id="m-wvol" type="range" min="0" max="100" step="5" value="\${d.waitVolumeFollow ? d.volume : d.waitVolume}" \${d.waitVolumeFollow ? 'disabled' : ''} />
+                <span id="m-wvol-v" style="min-width:34px;text-align:right;">\${d.waitVolumeFollow ? d.volume : d.waitVolume}%</span>
+                <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;font-size:11px;color:#64748b;"><input class="hj-chk" id="m-wfollow" type="checkbox" \${checked(d.waitVolumeFollow)} /> 跟随全局</label>
               </div>
               <div class="hj-mrow">
                 <span class="hj-mlbl">授权等待音</span>
@@ -2628,11 +2737,24 @@ export function buildInjectScript({
               </div>
               <div class="hj-mrow">
                 <span class="hj-mlbl">授权音量</span>
-                <input class="hj-range" id="m-avol" type="range" min="0" max="100" step="5" value="\${d.approvalVolume}" />
-                <span id="m-avol-v" style="min-width:34px;text-align:right;">\${d.approvalVolume}%</span>
+                <input class="hj-range" id="m-avol" type="range" min="0" max="100" step="5" value="\${d.approvalVolumeFollow ? d.volume : d.approvalVolume}" \${d.approvalVolumeFollow ? 'disabled' : ''} />
+                <span id="m-avol-v" style="min-width:34px;text-align:right;">\${d.approvalVolumeFollow ? d.volume : d.approvalVolume}%</span>
+                <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;font-size:11px;color:#64748b;"><input class="hj-chk" id="m-afollow" type="checkbox" \${checked(d.approvalVolumeFollow)} /> 跟随全局</label>
                 <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;margin-left:6px;"><input class="hj-chk" id="m-wait-char" type="checkbox" \${checked(d.waitCharClose)} /> 点角色也收起等待气泡</label>
               </div>
               <div style="font-size:11px;color:#64748b;">提问提示基于已核实的 ask_question；授权提示需同时检测到工具调用静默与页面批准/拒绝控件，避免长命令误报。</div>
+            </div>
+            <div class="hj-card">
+              <div class="hj-card-t">提示与预警文案</div>
+              <div style="font-size:10.5px;color:#64748b;line-height:1.5;">支持占位符：{weekly} 周剩余 / {today} 今日已用 / {fivehour} 5h 剩余 / {spent} 本轮消耗 / {threshold} 阈值 / {quota} 同 {weekly}。留空会恢复默认。</div>
+              <div class="hj-mrow"><span class="hj-mlbl">气泡标题</span><input class="hj-textarea" id="m-tpl-bubble" style="min-height:0;padding:4px 7px;" /></div>
+              <div class="hj-mrow"><span class="hj-mlbl">本轮消耗</span><input class="hj-textarea" id="m-tpl-spent" style="min-height:0;padding:4px 7px;" /></div>
+              <div class="hj-mrow"><span class="hj-mlbl">本轮未观测</span><input class="hj-textarea" id="m-tpl-unknown" style="min-height:0;padding:4px 7px;" /></div>
+              <div class="hj-mrow"><span class="hj-mlbl">本轮已重置</span><input class="hj-textarea" id="m-tpl-reset" style="min-height:0;padding:4px 7px;" /></div>
+              <div class="hj-mrow"><span class="hj-mlbl">额度副标题</span><input class="hj-textarea" id="m-tpl-quota-sub" style="min-height:0;padding:4px 7px;" /></div>
+              <div class="hj-mrow"><span class="hj-mlbl">摘要副标题</span><input class="hj-textarea" id="m-tpl-turn-sub" style="min-height:0;padding:4px 7px;" /></div>
+              <div class="hj-mrow"><span class="hj-mlbl">周额度预警</span><input class="hj-textarea" id="m-tpl-weekly" style="min-height:0;padding:4px 7px;" /></div>
+              <div class="hj-mrow"><span class="hj-mlbl">今日预算提醒</span><input class="hj-textarea" id="m-tpl-today" style="min-height:0;padding:4px 7px;" /></div>
             </div>
           \`;
           bd.querySelector('#m-duck').onchange = (e) => { d.duckSound = e.target.checked; };
@@ -2642,7 +2764,13 @@ export function buildInjectScript({
             if (resolved.press) requestAsset(resolved.press);
             if (resolved.release) requestAsset(resolved.release);
           };
-          bd.querySelector('#m-vol').oninput = (e) => { d.volume = Number(e.target.value); bd.querySelector('#m-vol-v').textContent = d.volume + '%'; };
+          bd.querySelector('#m-vol').oninput = (e) => {
+            d.volume = Number(e.target.value);
+            bd.querySelector('#m-vol-v').textContent = d.volume + '%';
+            if (d.doneVolumeFollow) { bd.querySelector('#m-dvol').value = String(d.volume); bd.querySelector('#m-dvol-v').textContent = d.volume + '%'; }
+            if (d.waitVolumeFollow) { bd.querySelector('#m-wvol').value = String(d.volume); bd.querySelector('#m-wvol-v').textContent = d.volume + '%'; }
+            if (d.approvalVolumeFollow) { bd.querySelector('#m-avol').value = String(d.volume); bd.querySelector('#m-avol-v').textContent = d.volume + '%'; }
+          };
           bd.querySelector('#m-test-press').onclick = () => {
             curPressA = playPress(0, d.pressPack, d.volume);
             setTimeout(() => playReleasePress(d.pressPack, d.volume), 95);
@@ -2651,18 +2779,31 @@ export function buildInjectScript({
           bd.querySelector('#m-done').onchange = (e) => { d.doneSound = e.target.checked; };
           bd.querySelector('#m-done-k').onchange = (e) => { d.doneSoundKey = e.target.value; requestAsset(soundKeyToAsset(d.doneSoundKey)); };
           bd.querySelector('#m-dvol').oninput = (e) => { d.doneVolume = Number(e.target.value); bd.querySelector('#m-dvol-v').textContent = d.doneVolume + '%'; };
-          bd.querySelector('#m-test-done').onclick = () => playTaskEnd(d.doneSoundKey, d.doneVolume);
+          bd.querySelector('#m-dfollow').onchange = (e) => { d.doneVolumeFollow = e.target.checked; redraw(); };
+          bd.querySelector('#m-test-done').onclick = () => playTaskEnd(d.doneSoundKey, d.doneVolumeFollow ? d.volume : d.doneVolume);
           bd.querySelector('#m-ttl').onchange = (e) => { d.turnAutoCloseSec = clampNumber(e.target.value, 0, 3600, 4.5); };
           bd.querySelector('#m-wait-bubble').onchange = (e) => { d.waitBubbleOn = e.target.checked; };
           bd.querySelector('#m-wait').onchange = (e) => { d.waitSound = e.target.checked; };
           bd.querySelector('#m-wait-k').onchange = (e) => { d.waitSoundKey = e.target.value; requestAsset(soundKeyToAsset(d.waitSoundKey)); };
           bd.querySelector('#m-wvol').oninput = (e) => { d.waitVolume = Number(e.target.value); bd.querySelector('#m-wvol-v').textContent = d.waitVolume + '%'; };
-          bd.querySelector('#m-test-wait').onclick = () => playTaskEnd(d.waitSoundKey, d.waitVolume);
+          bd.querySelector('#m-wfollow').onchange = (e) => { d.waitVolumeFollow = e.target.checked; redraw(); };
+          bd.querySelector('#m-test-wait').onclick = () => playTaskEnd(d.waitSoundKey, d.waitVolumeFollow ? d.volume : d.waitVolume);
           bd.querySelector('#m-approval').onchange = (e) => { d.approvalSound = e.target.checked; };
           bd.querySelector('#m-approval-k').onchange = (e) => { d.approvalSoundKey = e.target.value; requestAsset(soundKeyToAsset(d.approvalSoundKey)); };
           bd.querySelector('#m-avol').oninput = (e) => { d.approvalVolume = Number(e.target.value); bd.querySelector('#m-avol-v').textContent = d.approvalVolume + '%'; };
-          bd.querySelector('#m-test-approval').onclick = () => playTaskEnd(d.approvalSoundKey, d.approvalVolume);
+          bd.querySelector('#m-afollow').onchange = (e) => { d.approvalVolumeFollow = e.target.checked; redraw(); };
+          bd.querySelector('#m-test-approval').onclick = () => playTaskEnd(d.approvalSoundKey, d.approvalVolumeFollow ? d.volume : d.approvalVolume);
           bd.querySelector('#m-wait-char').onchange = (e) => { d.waitCharClose = e.target.checked; };
+          for (const [sel, key] of [
+            ['#m-tpl-bubble', 'bubbleTitle'], ['#m-tpl-spent', 'turnSpentTitle'],
+            ['#m-tpl-unknown', 'turnUnknownTitle'], ['#m-tpl-reset', 'turnResetTitle'],
+            ['#m-tpl-quota-sub', 'quotaSubTemplate'], ['#m-tpl-turn-sub', 'turnSubTemplate'],
+            ['#m-tpl-weekly', 'alertWeeklyText'], ['#m-tpl-today', 'alertTodayText']
+          ]) {
+            const inp = bd.querySelector(sel);
+            inp.value = d[key] || '';
+            inp.oninput = () => { d[key] = inp.value; };
+          }
         },
         commit: (d) => {
           Object.assign(state, d);
@@ -2940,6 +3081,10 @@ export function buildInjectScript({
       let filterRange = 'all';
       let filterModel = 'all';
       let filterText = '';
+      let archiveResult = null;
+      let archiveLoading = false;
+      let archiveError = '';
+      let undoRecord = null;
       openDraftModal({
         title: '哈基米记账 · 用量记录',
         initial: pickFields(state, keys),
@@ -3002,12 +3147,30 @@ export function buildInjectScript({
                 const tokenLine = recordTokenLine(r);
                 const modelMix = r.modelUsage ? Object.entries(r.modelUsage).map(([m, v]) => m + ' ' + formatTokens(v.tokens?.total || 0)).join(' / ') : '';
                 const cost = estimateCost(r, d);
-                return '<div class="hj-rec-item"><div class="hj-rec-main"><span style="color:#64748b;">' + escHtml(ts) + '</span><b>5h ' + escHtml(recordSpentLabel(r)) + '</b><span style="color:#223670;">周剩 ' + escHtml(r.remWeekly) + '</span></div><div class="hj-rec-sub">' + (r.model ? escHtml(r.model) + ' · ' : '') + escHtml(tokenLine) + (cost != null ? ' · 估算 ' + escHtml(formatMoney(cost, d)) : '') + (modelMix ? '<br/>模型：' + escHtml(modelMix) : '') + '</div></div>';
+                const key = recordKey(r);
+                return '<div class="hj-rec-item"><div class="hj-rec-main"><span style="color:#64748b;">' + escHtml(ts) + '</span><b>5h ' + escHtml(recordSpentLabel(r)) + '</b><span style="color:#223670;">周剩 ' + escHtml(r.remWeekly) + '</span>' +
+                  (key ? '<button class="hj-mbtn ghost" data-del-rec="' + escHtml(key) + '" title="删除误记记录（校正账本）" style="padding:2px 7px;font-size:10.5px;">删/校正</button>' : '') + '</div><div class="hj-rec-sub">' +
+                  (r.model ? escHtml(r.model) + ' · ' : '') + escHtml(tokenLine) + (cost != null ? ' · 估算 ' + escHtml(formatMoney(cost, d)) : '') + (modelMix ? '<br/>模型：' + escHtml(modelMix) : '') + '</div></div>';
               }).join('')
               : '<div style="color:#94a3b8;text-align:center;padding:12px 0;">暂无本轮记录（对话完成后自动记账）</div>';
+          const archiveHtml = () => {
+            if (archiveLoading) return '<div style="font-size:11.5px;color:#64748b;text-align:center;padding:8px;">正在查询归档…</div>';
+            if (archiveError) return '<div class="hj-warn">' + escHtml(archiveError) + '</div>';
+            if (!archiveResult) return '<div style="font-size:11.5px;color:#94a3b8;text-align:center;padding:8px;">尚未查询。点击上方按钮从 records-archive.jsonl 读取。</div>';
+            const rows = Array.isArray(archiveResult.records) ? archiveResult.records : [];
+            const head = '<div style="font-size:11px;color:#64748b;">归档共 ' + escHtml(archiveResult.total == null ? '—' : archiveResult.total) + ' 条，当前筛选匹配 ' + escHtml(archiveResult.matched == null ? rows.length : archiveResult.matched) + ' 条，显示 ' + rows.length + ' 条</div>';
+            if (!rows.length) return head + '<div style="color:#94a3b8;text-align:center;padding:10px 0;">归档中没有匹配记录</div>';
+            return head + rows.map((r) => {
+              const t = new Date(r.ts);
+              const ts = String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0') + ' ' + String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
+              const cost = estimateCost(r, d);
+              return '<div class="hj-rec-item"><div class="hj-rec-main"><span style="color:#64748b;">' + escHtml(ts) + '</span><b>5h ' + escHtml(recordSpentLabel(r)) + '</b><span style="color:#223670;">周剩 ' + escHtml(r.remWeekly) + '</span></div><div class="hj-rec-sub">' + (r.model ? escHtml(r.model) + ' · ' : '') + escHtml(recordTokenLine(r)) + (cost != null ? ' · 估算 ' + escHtml(formatMoney(cost, d)) : '') + (r.turnKey ? '<br/>键：' + escHtml(r.turnKey) : '') + '</div></div>';
+            }).join('');
+          };
           const warnings = Array.isArray(q.warnings) && q.warnings.length
             ? '<div class="hj-warn">' + q.warnings.map(escHtml).join('<br>') + '</div>' : '';
           bd.innerHTML = \`
+            \${undoRecord ? '<div class="hj-card" style="border-color:#f59e0b;"><div class="hj-mrow"><span style="font-size:11.5px;color:#92400e;flex:1;">已删除一条记录，可撤销恢复。</span><button class="hj-mbtn" id="ml-undo-del">撤销删除</button></div></div>' : ''}
             <div class="hj-stat-grid">
               <div class="hj-stat-box"><div class="hj-stat-k">周额度剩余</div><div class="hj-stat-v">\${escHtml(q.remainingPct || '--%')}</div></div>
               <div class="hj-stat-box"><div class="hj-stat-k">今日已用</div><div class="hj-stat-v">\${escHtml(q.usedTodayPct || '--%')}</div></div>
@@ -3065,6 +3228,11 @@ export function buildInjectScript({
               <div class="hj-rec-list" id="ml-list">\${recsHtml}</div>
               <div style="font-size:10.5px;color:#94a3b8;">超出 2000 条或 90 天的记录写入 records-archive.jsonl 归档；支持按时间/模型/文本筛选。</div>
             </div>
+            <div class="hj-card">
+              <div class="hj-card-t"><span>归档账本（records-archive.jsonl）</span><span style="font-weight:500;color:#64748b;">归档 \${escHtml(hostDiag.archiveCount == null ? '—' : hostDiag.archiveCount)} 条</span></div>
+              <div class="hj-mrow"><button class="hj-mbtn" id="ml-archive-query" \${archiveLoading ? 'disabled' : ''}>\${archiveLoading ? '查询中…' : '查询归档（当前筛选）'}</button><span style="font-size:10.5px;color:#64748b;">归档只读；按上方时间/模型/搜索筛选，显示最新 60 条</span></div>
+              <div id="ml-archive">\${archiveHtml()}</div>
+            </div>
           \`;
           bd.querySelector('#ml-al').onchange = (e) => { d.alertOn = e.target.checked; };
           bd.querySelector('#ml-w').onchange = (e) => { d.alertWeeklyLow = clampNumber(e.target.value, 0, 100, 20); };
@@ -3072,11 +3240,66 @@ export function buildInjectScript({
           bd.querySelector('#ml-cost-on').onchange = (e) => { d.costEstimateOn = e.target.checked; redraw(); };
           const bindPrice = (id, key, isText) => { bd.querySelector(id).onchange = (e) => { d[key] = isText ? (e.target.value || 'CNY') : Math.max(0, Number(e.target.value) || 0); redraw(); }; };
           bindPrice('#ml-pi', 'priceInput', false); bindPrice('#ml-pc', 'priceCache', false); bindPrice('#ml-po', 'priceOutput', false); bindPrice('#ml-cur', 'priceCurrency', true);
-          bd.querySelector('#ml-range').onchange = (e) => { filterRange = e.target.value; redraw(); };
-          bd.querySelector('#ml-model').onchange = (e) => { filterModel = e.target.value; redraw(); };
-          bd.querySelector('#ml-search').onchange = (e) => { filterText = e.target.value.trim(); redraw(); };
+          const clearArchiveResult = () => { archiveResult = null; archiveError = ''; archiveLoading = false; };
+          bd.querySelector('#ml-range').onchange = (e) => { filterRange = e.target.value; clearArchiveResult(); redraw(); };
+          bd.querySelector('#ml-model').onchange = (e) => { filterModel = e.target.value; clearArchiveResult(); redraw(); };
+          bd.querySelector('#ml-search').onchange = (e) => { filterText = e.target.value.trim(); clearArchiveResult(); redraw(); };
+          bd.querySelectorAll('[data-del-rec]').forEach((btn) => {
+            btn.onclick = () => {
+              const key = btn.dataset.delRec;
+              const idx = recordsState.findIndex((r) => recordKey(r) === key);
+              if (idx < 0) return;
+              undoRecord = recordsState.splice(idx, 1)[0];
+              queueOp('records.delete', { recordKey: key });
+              redraw();
+            };
+          });
+          const undoBtn = bd.querySelector('#ml-undo-del');
+          if (undoBtn) undoBtn.onclick = () => {
+            if (!undoRecord) return;
+            const rec = undoRecord;
+            undoRecord = null;
+            addRecord(rec);
+            redraw();
+          };
+          const updateArchiveDom = () => {
+            const el = bd.querySelector('#ml-archive');
+            if (el) el.innerHTML = archiveHtml();
+            const btn = bd.querySelector('#ml-archive-query');
+            if (btn) {
+              btn.disabled = archiveLoading;
+              btn.textContent = archiveLoading ? '查询中…' : '查询归档（当前筛选）';
+            }
+          };
+          ledgerArchiveListener = (result) => {
+            if (result && result.error) {
+              archiveResult = null;
+              archiveError = String(result.error);
+            } else {
+              archiveResult = result || null;
+              archiveError = '';
+            }
+            archiveLoading = false;
+            updateArchiveDom();
+          };
+          const archiveBtn = bd.querySelector('#ml-archive-query');
+          if (archiveBtn) archiveBtn.onclick = () => {
+            if (archiveLoading) return;
+            archiveLoading = true;
+            archiveResult = null;
+            archiveError = '';
+            queueOp('records.archive.query', {
+              cutoff: cutoff > 0 ? cutoff : 0,
+              model: filterModel,
+              text: filterText,
+              limit: 60,
+              offset: 0
+            });
+            redraw();
+          };
           bd.querySelector('#ml-clr').onclick = () => {
             clearRecords();
+            undoRecord = null;
             alertedWeekly = false;
             alertedToday = false;
             redraw();
@@ -3142,12 +3365,25 @@ export function buildInjectScript({
             if (live) live.innerHTML = diagnosticsLiveHtml(currentHostQuota || {});
             const storeEl = document.getElementById('diag-store');
             if (storeEl) {
+              const recentErrors = Array.isArray(hostDiag.recentErrors) ? hostDiag.recentErrors : [];
+              const recentHtml = recentErrors.length
+                ? recentErrors.map((item) => {
+                    const at = item && item.at ? new Date(item.at).toLocaleTimeString() : '--:--:--';
+                    const count = item && item.count > 1 ? ' ×' + item.count : '';
+                    return escHtml(maskEmails(at + ' [' + (item?.scope || 'error') + '] ' + (item?.message || ''))) + escHtml(count);
+                  }).join('<br/>')
+                : '无';
+              const lastTickText = hostDiag.lastTickAt
+                ? (new Date(hostDiag.lastTickAt).toLocaleTimeString() + ' · ' + (hostDiag.lastTickMs == null ? '—' : hostDiag.lastTickMs + 'ms'))
+                : '尚未采集';
               storeEl.innerHTML = '版本：v' + escHtml(APP.version) + ' · 协议：' + escHtml(APP.protocol) + '<br/>' +
                 '存储：sidecar 单写者增量文件 · rev ' + escHtml(hostDiag.rev == null ? storeRev : hostDiag.rev) + '<br/>' +
                 '记录：' + escHtml(hostDiag.recordCount == null ? recordsState.length : hostDiag.recordCount) + ' 条（活动保留 2000/90 天，超出归档） · 资源：' + escHtml(hostDiag.resourceCount == null ? resourcesIndex.length : hostDiag.resourceCount) + ' 个<br/>' +
-                '自维护观测：' + escHtml(hostDiag.observationCount == null ? '—' : hostDiag.observationCount) + ' 条<br/>' +
+                '归档账本：' + escHtml(hostDiag.archiveCount == null ? '—' : hostDiag.archiveCount) + ' 条 · 自维护观测：' + escHtml(hostDiag.observationCount == null ? '—' : hostDiag.observationCount) + ' 条<br/>' +
                 '当前会话：' + escHtml(shortSession(activeSessionId)) + ' · 会话跟踪：' + meters.size + '<br/>' +
-                '待确认写队列：' + outbox.length + ' 项 · 最后错误：' + escHtml(lastHostError || '无');
+                '轮询：最近 ' + escHtml(lastTickText) + ' · 次数 ' + escHtml(hostDiag.pollCount == null ? '—' : hostDiag.pollCount) + ' · tracker ' + escHtml(hostDiag.trackerStates == null ? '—' : hostDiag.trackerStates) + ' · 活跃回合 ' + escHtml(hostDiag.activeTurn ? '是' : '否') + '<br/>' +
+                '待确认写队列：' + outbox.length + ' 项 · 页面最后错误：' + escHtml(lastHostError || '无') + '<br/>' +
+                '<span style="font-weight:700;color:#334155;">sidecar 最近错误：</span><br/>' + recentHtml;
             }
             const refreshState = document.getElementById('md-refresh-state');
             if (refreshState) refreshState.textContent = quotaRefreshOpId ? '正在刷新…' : '点击角色也会刷新';
@@ -3366,6 +3602,7 @@ export function buildInjectScript({
         } else if (refreshResult && quotaRefreshOpId) {
           finishQuotaRefresh(false);
         }
+        if (reply.archive && ledgerArchiveListener) ledgerArchiveListener(reply.archive);
         if (diagnosticsLiveRefresh) diagnosticsLiveRefresh();
         return true;
       } catch (error) {

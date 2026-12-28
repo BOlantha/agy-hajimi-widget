@@ -51,7 +51,7 @@ hajimi-widget/
 - 从 `DevToolsActivePort` 取 CDP 端口；只注入 **受信 origin** 的 Antigravity 应用页。allowlist 由 `ANTIGRAVITY_LS_ADDRESS` 推导并写入 `allowed-origins.json`，空 allowlist 拒绝注入。
 - 还要求 `type:page`、HTTP(S)、标题含 `Antigravity` 或路径 `/c/<会话 ID>`；排除 `data:`、`devtools:`、`plugin:`、iframe 和其它端口。
 - 注入脚本携带 `protocol=3` 握手；协议不一致时 teardown 后替换。`__hajimi_widget_update__(hostPayload)` 返回 outbox；`__hajimiWidgetBridge__.onHostReply(reply)` 回传权威 store、操作结果、资源与 `quota` 刷新结果。
-- 每 800ms tick 每个页面一次 `Runtime.evaluate`；只有存在页面操作/资源请求时再发一次 `onHostReply`。
+- 活跃/近期事件时每 800ms、空闲时 1800ms tick 每个页面一次 `Runtime.evaluate`；只有存在页面操作/资源请求时再发一次 `onHostReply`。
 - 根节点被宿主移除会自动重建；已有同协议实例返回 `ALREADY_INJECTED`；`--once` 先处理 outbox 再强制热注入。
 - 所有 CDP 请求有超时、错误按类别节流 30s；loop 不可重入；资源与脚本按需构造/传输。
 
@@ -61,10 +61,11 @@ hajimi-widget/
 
 | 文件 | 用途 |
 |---|---|
-| `settings.json` | 全部设置（`sanitizeSettings` 白名单/范围校验） |
-| `records.jsonl` | 活动账本，追加写；`opId` 与 `turnKey` 幂等；最多 2000 条 + 200 条松弛 |
-| `records-archive.jsonl` | 超过 2000 条 / 超过 90 天时归档的旧记录（JSONL，追加，不删除） |
-| `resources.json` + `resources/<id>.bin` | 角色/GIF、音频片段、气泡图库元数据与二进制；最多 64 个，单文件 ≤8MB |
+| `settings.json` + `settings.json.bak` | 全部设置（`sanitizeSettings` 白名单/范围校验）；每次写入前把有效旧文件轮转到 `.bak`，主文件损坏/缺失时自动恢复 |
+| `records.jsonl` | 活动账本，追加写；`opId` 与 `turnKey` 幂等；最多 2000 条 + 200 条松弛；支持单条 `records.delete` 校正 |
+| `records-archive.jsonl` | 超过 2000 条 / 超过 90 天时归档的旧记录（JSONL，追加，不删除）；启动加载 `turnKey` 防重复入账，账本可按筛选查询 |
+| `resources.json` + `resources.json.bak` | 角色/GIF、音频片段、气泡图库元数据索引；索引损坏自动恢复 |
+| `resources/<id>.bin` + `.bin.bak` | 资源二进制；更新已有资源时保留上一版二进制，主文件缺失时可恢复 |
 | `quota-observations.jsonl` | 自维护观测账本，最多 20000 条；有变化 ≥10s 一条，无变化 10 分钟心跳 |
 | `store-meta.json` | 单写者修订号 `rev` |
 | `allowed-origins.json` | 回环 origin allowlist |
@@ -81,10 +82,11 @@ hajimi-widget/
 
 ### 2.3 资源按需注入
 
-- 注入脚本不含任何立绘/音频 base64（当前约 178KB，测试限制 <240KB）。
+- 注入脚本不含任何立绘/音频 base64（当前约 196KB，测试限制 <240KB）。
 - 页面按 key 请求：`mascot`、`press:<duck|d1|customGroupId>:<0|1>`、`done:<cost|exp|a>`、`role:<id>`、`gif:<id>`、`clip:<id>`、`bubble:<id>`。
 - 打开声音设置时预取试听音；打开资源/音频/气泡管理时按需加载；资源只存在页面内存缓存，刷新后按需重载。
-- 音频片段为 `kind:'audio'`（MP3/WAV/OGG/WebM/M4A 上传，解码/裁剪后保存为 PCM WAV）；气泡图库为 `kind:'bubble'`（PNG/JPEG/WebP/GIF）。
+- 音频片段为 `kind:'audio'`（MP3/WAV/OGG/WebM/M4A 上传，解码/裁剪后保存为 PCM WAV）；气泡图库与角色为 PNG/JPEG/WebP/GIF。
+- 非 GIF 图片在浏览器端用 canvas 重编码：最长边限制 1024px、JPEG/WebP 质量 0.9，同时去掉 EXIF 等元数据；GIF 保留原始字节与动画，不做重编码。
 
 ### 2.4 额度：多账号 / 窗口 / 新鲜度 / 观测账本
 
@@ -94,7 +96,7 @@ hajimi-widget/
 - **3P 周额度**：计算/合并 `3p-weekly` 窗口；主气泡增加 `3P 周剩余 xx%` 行（有数据时显示），诊断与账本同时显示 `3P周` 数值和来源/年龄。
 - 自维护观测：变更（周/5h/3P ≥0.05 个百分点）且距上次 ≥10s 写一条；无变化每 10 分钟心跳一条；最多 20000 条（空闲约 138 天）。记录 `thirdPartyFraction`。
 - 新鲜度：`freshness.checkedAt/weeklyAgeMs/weeklyStale/fiveHourAgeMs/fiveHourStale/thirdPartyAgeMs`；`fiveHourSource=live/cache/none`；`liveError` 记录实时检查失败原因并进入 `warnings`。
-- 自适应轮询：有活跃回合每 2s，空闲 15s；start/done 立即刷新；transcript 仍 800ms 增量轮询。
+- 自适应轮询：额度在活跃回合每 2s、空闲 15s 刷新；start/done 立即刷新；主循环在有活跃回合/事件后 15 秒内保持 800ms，空闲降为 1800ms（非 `fs.watch`）。
 
 ### 2.5 回合账本、token、等待与子代理
 
@@ -106,11 +108,12 @@ hajimi-widget/
   - 终态为 `tool_calls` 缺省/空的 `PLANNER_RESPONSE`，等待 1.5s 静默后产生 `done`；候选后出现工具结果/系统事件则取消；
   - 新回合用新的稳定事件键，移除旧 8s 冷却。
 - 每会话独立 turn-meter：收到 start 以当前 5h 剩余锚定；回合内观察到 reset/≥0.5 点回升标记跨窗；结束返回消耗/未观测/已重置；`turnAutoCloseSec=0` 摘要常驻。
-- **通知路由与幂等**：sidecar 按 `sessionScope` 与 `events.done.subagent` 只选一个通知目标；子代理只有 `subagentNotify` 开启才路由；`done.notify=false` 的页面仍入账/记 meter，但不响音、不替换摘要。入账由 `turnKey` 去重。同源 localStorage 仅保留同事件首次提示键。
+- **通知路由与幂等**：sidecar 按 `sessionScope` 与 `events.done.subagent` 只选一个通知目标；子代理只有 `subagentNotify` 开启才路由；`done.notify=false` 的页面仍入账/记 meter，但不响音、不替换摘要。入账由 `turnKey` 去重，归档文件中的 `turnKey` 也会在启动时建立索引，防止旧事件重新写回活动账本。同源 localStorage 仅保留同事件首次提示键。
 - **等待提示**：
   - 提问：`PLANNER_RESPONSE.tool_calls` 含 `ask_question` → `kind:'question'`；同会话后续任何事件解除；启动遇到未回答 EOF 可恢复；id 稳定去重。
   - 授权：没有真实审批 transcript 样本，采用 **双条件守卫**：`PLANNER_RESPONSE` 含非 `ask_question` 工具调用后静默 ≥2.5s 生成 `kind:'approval', heuristic:true` 候选；页面还必须检测到可见的、非本挂件/弹窗的 `dialog/alertdialog/aria-modal/approval/permission/confirm` 容器中同时出现允许类与拒绝类按钮，才显示/响授权音。工具结果/下一事件立即清除候选。无控件时绝不误报。
   - `waitSound` 与 `approvalSound` 独立开关/音效/音量；默认都关，只冒泡。`waitCharClose` 控制点角色是否收起等待气泡（默认 false，只点气泡或椭圆收起）；气泡问题解决后自动消失。
+  - 提示文案可自定义：气泡标题、本轮消耗/未观测/已重置标题、额度与摘要副标题、周/今日预警文案（支持 `{weekly}{today}{fivehour}{spent}{threshold}{quota}`）；每轮消耗/等待/授权音量支持“跟随全局音量”或单独覆盖。
 
 ### 2.6 UI：音频、气泡编辑器、账本、吸附与诊断
 
@@ -118,7 +121,7 @@ hajimi-widget/
   - 导入 MP3/WAV/OGG/WebM/M4A（≤8MB/60s），Web Audio 解码为 PCM；起止滑块试听片段，保存为裁剪 WAV（过大时自动降为单声道，仍过大则提示缩短）；
   - 片段可试听、改名/重新裁剪、删除；
   - 自定义音效组：任意数量组，名称 + 按压槽 + 松开槽，槽位可选片段或留空（静音）；按压/松开组可在音效设置选择。
-  - 音效设置含按压组、按压音量、每轮消耗音/音量、等待/授权各自开关/音效/音量、等待角色收起开关。
+  - 音效设置含按压组、按压音量、每轮消耗音/音量、等待/授权各自开关/音效/音量、等待角色收起开关、每项音量“跟随全局”开关，以及可编辑的气泡/摘要/预警文案模板。
 - **模块化气泡编辑器**（`#hj-s-bubble-editor`）：
   - 点击序列：默认“额度卡片 → 随机语录卡片”，最多 12 项；点角色/椭圆推进，最后一项再点收起；`clickQueueOn=false` 时点角色始终回到第 1 项；
   - 自定义卡片：最多 6 行 × 6 模块，每行可拖拽重排/增删，模块可拖拽重排/增删；每模块支持类型、字号 8–40、粗/斜/下划线、文字纯色/14 套跑马灯渐变（indigo/macaron/candy/rouge/bamboo/aurora/deepsea/sunset/forest/champagne/lavender/mint/lava/galaxy）、底色/底色渐变；
@@ -127,6 +130,8 @@ hajimi-widget/
   - 恢复默认、上移/下移/删除卡片与行/模块、即时保存/返回不保存编辑。
 - **长期账本**（`#hj-s-ledger`）：
   - 活动账本 2000 条/90 天，超出写 `records-archive.jsonl`；面板显示活动条数与当前筛选显示条数；
+  - 归档账本卡：按当前时间/模型/文本筛选通过 `records.archive.query` 只读查询 `records-archive.jsonl`（最新 60 条/次），显示归档总数与匹配数；
+  - 活动记录可单条“删/校正”，删除后本模态框内可“撤销删除”（撤销会重新 `records.add`）；归档记录只读不可单条删除；
   - 每轮明细含时间、5h 消耗/未观测、周剩余、模型、token 明细分模型、可选估算；
   - 当前筛选下按模型聚合 token 总量与占比（输入/缓存/输出/总 token/轮数）；
   - 筛选：今天/本月/近7天/近30天/累计、模型下拉、会话/模型/文本搜索；
@@ -134,7 +139,7 @@ hajimi-widget/
   - 7 天周观测图、预警阈值、清空。
 - **吸附**：`px` 绝对像素或 `ratio` 屏幕比例（左/右/上/下比例%），设置面板显示四边可见预览区域；拖动中与松手时均按当前模式吸附。
 - **移动端触摸**：非鼠标指针长按约 650ms 唤出菜单，移动阈值 4px 取消长按，舞台 `touch-action:none`，`setPointerCapture` 容错。
-- **诊断**（`#hj-s-diag`）：账号下拉与实时区打码邮箱（如 `he***@gmail.com`）；显示周/3P/5h、来源、模型、新鲜度、`liveError`/warnings、运行与存储诊断；打开期间每次 host tick/回复自动刷新；`↻ 手动刷新额度` 按钮与点角色都会排队 `quota.refresh`，刷新中转圈、失败在 5h 标签显示 `!` 约 6s，再点重试。
+- **诊断**（`#hj-s-diag`）：账号下拉与实时区打码邮箱（如 `he***@gmail.com`）；显示周/3P/5h、来源、模型、新鲜度、`liveError`/warnings、运行与存储诊断；新增归档条数、最近 tick 时间/耗时/次数、tracker/活跃回合状态、sidecar 最近 12 条错误（错误文本中的邮箱同样打码）；打开期间每次 host tick/回复自动刷新；`↻ 手动刷新额度` 按钮与点角色都会排队 `quota.refresh`，刷新中转圈、失败在 5h 标签显示 `!` 约 6s，再点重试。
 - **设置草稿**：音效/吸附/语录/记账预警/诊断均草稿保存/取消/Esc/恢复默认；资源管理与音频/气泡编辑器为即时保存。
 - **无障碍**：弹窗 `role=dialog aria-modal=true`、焦点移入/循环、Esc 关闭还原焦点；角色/气泡 Enter/Space；`prefers-reduced-motion` 禁用动画。
 
@@ -150,12 +155,15 @@ hajimi-widget/
 
 ## 3. 数据与文件契约摘要
 
-- 设置 schema 默认值在 [settings.mjs](sidecars/widget/settings.mjs)：新增 `approvalSound/approvalSoundKey/approvalVolume/waitCharClose/subagentNotify/snapMode/snap*Ratio/customSoundGroups/bubbleSequence/costEstimateOn/priceInput/priceCache/priceOutput/priceCurrency` 等。
+- 设置 schema 默认值在 [settings.mjs](sidecars/widget/settings.mjs)：新增 `approvalSound/approvalSoundKey/approvalVolume/waitCharClose/subagentNotify/snapMode/snap*Ratio/customSoundGroups/bubbleSequence/costEstimateOn/priceInput/priceCache/priceOutput/priceCurrency`，以及 `doneVolumeFollow/waitVolumeFollow/approvalVolumeFollow`、`bubbleTitle/turnSpentTitle/turnUnknownTitle/turnResetTitle/quotaSubTemplate/turnSubTemplate/alertWeeklyText/alertTodayText`。
 - 气泡序列：`[{id,type:'quota'}]` 或 `{id,type:'card',name,rows:[{items:[{id,type,text,size,bold,italic,underline,color,rgb,bg,bgRgb,randomText:[{text,weight}],randomImage:[{imageId,weight}],imageId}]}]}`；卡片 ≤12、行/项 ≤6、随机项 ≤40。
 - store 读模型：`{rev,settings,records(≤2000),resources[]}` + 资源 data URI；诊断数据包含 `recordCount/resourceCount/observationCount`。
 - 协议 `WIDGET_PROTOCOL=3`；调试快照 `__hajimi_widget_snapshot__()` 返回 `{rev,settings,records:count,resources:count,outbox:count,error}`。
 - `events.done` 新字段：`modelUsage`, `subagent`, `notify`（由 sidecar 按目标设置）；`waits` 新增 `kind:'approval',heuristic:true,tools`。
-- `reply` 新字段：`quota?`（手动刷新结果）。
+- 新操作：`records.delete {recordKey}`（按 turnKey/opId 单条校正）、`records.archive.query {cutoff,model,text,limit,offset}`（只读查询归档）。
+- `reply` 新字段：`quota?`（手动刷新结果）、`archive?`（归档查询结果/错误）。
+- `diag` 新字段：`archiveCount`, `lastTickAt`, `lastTickMs`, `pollCount`, `trackerStates`, `activeTurn`, `recentErrors[]`。
+- 备份：`settings.json.bak`、`resources.json.bak`、`resources/<id>.bin.bak`；`.bak` 轮转只复制可解析的有效 JSON/上一版二进制。
 
 ---
 
@@ -165,12 +173,14 @@ hajimi-widget/
 node --test tests/*.test.mjs
 ```
 
-当前结果（2026-12-28）：**63/63 通过**（61 条纯逻辑 + 2 条无头 Edge 端到端）。
+当前结果（2026-12-28 补充轮）：**68/68 通过**（66 条纯逻辑 + 2 条无头 Edge 端到端）。
 
 - 纯逻辑覆盖：周/5h/3P 额度与观测合并、观测有变化/10 分钟心跳节流、5h 同值桶合并、实时错误、自适应间隔；存储增量/迁移/幂等/`turnKey` 多窗口去重/2000+200 压缩/90 天保留/归档/音频与气泡资源；设置清洗/音效组/气泡序列边界；transcript 总量+按模型 token、提问等待/解除/EOF、工具静默授权候选、子代理 opt-in；turn-meter 基线/跨窗/TTL；origin allowlist。
 - 新 Edge 端到端（`integration-features.test.mjs`）覆盖：音频导入→Web Audio 解码→滑块裁剪→保存 WAV→试听 DOM→自定义音效组→音效设置选中；授权候选无控件不显示/有 Allow+Deny 显示/点角色默认不收/开启 waitCharClose 收起；点角色手动刷新 outbox→reply 更新额度/3P/5h，失败标签 `!`；比例吸附预览与持久化；触摸长按菜单；气泡图库上传、卡片编辑器（文本/占位符/随机文本权重/图片/样式/底色）、拖拽整行重排、保存、点击序列显示与随机稳定、恢复默认；账本费用估算/模型聚合/模型/日期/文本筛选与持久化；诊断脱敏、自动刷新、刷新按钮、3P/liveError、子代理设置与通知；UI 删除音频。
 - 既有 Edge 端到端（`integration.test.mjs`）继续覆盖：协议3、无资源注入、按需立绘、DOM 自愈、XSS、草稿取消/保存、Esc/aria、TTL=0、token 入账、scope=current/all、等待气泡、localStorage.clear()+reload 恢复、动画参数与数字滚动防遥测重入。
-- **实机 Antigravity（2026-12-28 09:48 重启后）**：主页面 `http://127.0.0.1:11176/c/c5cc09df-...`，`v0.1.0 / protocol=3`，bridge/协议正常，`rev=23`、records=11、resources=0、outbox=0、error 空、`signalError=null`。主气泡周额度 `13.4%`、`3P 周剩余 0.0%`；诊断面板账号显示 `he***@gmail.com`（完整邮箱不出现），`3P周：0.0%`、实时错误 `无有效 5h 实时窗口`；气泡编辑器默认 2 项、音频管理/账本（显示 11/11 条、按模型聚合与费用区）均正常打开关闭，无状态改动。sidecar 宿主 09:48:51 启动后约 3 秒被 language_server 的 sidecar_manager 以 `removed from directory, stopping...` 停止（同时停止全部插件 sidecar），随后 `node sidecars/widget/main.mjs --once` 成功注入，并以独立 `node sidecars/widget/main.mjs` 进程（PID 16716，09:50:44 起）保持更新；网络/OAuth 恢复后正常重启 Antigravity 即可回到宿主托管。
+- 补充轮新增覆盖：`main.test.mjs` 的空闲/活跃 tick 延迟与最近错误环形去重/邮箱打码；设置模板/音量跟随默认与清洗；StateStore 的 `.bak` 恢复（settings/resources 索引/二进制）、归档查询/筛选/分页、归档 `turnKey` 防回写、单条 `records.delete` 与批量 meta 写入。
+- 补充轮 Edge E2E：自定义提示/预警文案与占位符、音量跟随全局 UI/持久化、归档账本查询、记录删/撤销、诊断最近错误脱敏与轮询/归档诊断、非 GIF 图片 2048×1024→1024×512 降采样并重编码。
+- **实机 Antigravity（2026-12-28 09:48 重启后；09:58 补充轮热注入）**：主页面 `http://127.0.0.1:11176/c/c5cc09df-...`，`v0.1.0 / protocol=3`，bridge/协议正常，`rev=23`、records=11、resources=0、outbox=0、error 空、`signalError=null`。主气泡周额度 `13.4%`、`3P 周剩余 0.0%`；诊断面板账号显示 `he***@gmail.com`（完整邮箱不出现），`3P周：0.0%`、实时错误 `无有效 5h 实时窗口`；气泡编辑器默认 2 项、音频管理/账本（显示 11/11 条、按模型聚合与费用区）均正常打开关闭，无状态改动。sidecar 宿主 09:48:51 启动后约 3 秒被 language_server 的 sidecar_manager 以 `removed from directory, stopping...` 停止（同时停止全部插件 sidecar），随后 `node sidecars/widget/main.mjs --once` 成功注入，并以独立 `node sidecars/widget/main.mjs` 进程保持更新；补充轮重新强制注入并重启独立 sidecar（PID 7340，09:57:59 起），实机只读核对新增的诊断归档/轮询/最近错误、音效模板/跟随开关、账本归档卡均存在，设置 rev 保持 23 未改动。
 - 实机本次重启叠加网络/OAuth 连接失败（language_server 日志：`oauth2.googleapis.com` 连接超时），因此实时 5h 显示 `--%`，不是解析回归；网络恢复后应重新核对 5h/实时刷新。
 
 ---
@@ -180,9 +190,10 @@ node --test tests/*.test.mjs
 1. **审批等待**：仍无真实授权弹窗 transcript 样本；当前是“工具调用静默 + 页面可见允许/拒绝控件”双条件启发式，不是官方事件字段。可能漏掉非标准 UI 文案的授权弹窗；如果其它非审批对话框恰好同时含允许/拒绝按钮，存在极小误报可能。默认不响音、只冒泡。获得真实样本后应替换/补强。
 2. **子代理提示**：以“无 `USER_INPUT`”识别子代理是启发式；开启后只跟踪开启后发生的工具/最终回复事件，无法关联父会话窗口，通知路由到首个 eligible 页面；默认关闭。子代理完成的使用量/基线仍按页面 meter 估算。
 3. **token/费用口径**：按 `PLANNER_RESPONSE` 各步骤字段求和、按当时 `model` 归属；字段是否已将 cached input 独立、output 是否含 thinking 仍以生成端为准。费用估算只用用户自填单价，不内置 Antigravity 价格、不支持峰谷计价。
-4. **长期账本**：活动账本 2000 条/90 天，超出自动写 `records-archive.jsonl`；当前 UI 只浏览活动账本，历史归档文件不自动载入/查询，需要时可作为 JSONL 导出/手动分析。未实现充值/赠金/余额校正分类（5h 观测口径下暂无对应可靠事件）。
+4. **长期账本**：活动账本 2000 条/90 天，超出自动写 `records-archive.jsonl`；UI 已可按时间/模型/文本只读查询归档，但归档记录不可单条校正/删除，也没有 JSONL 导出按钮或充值/赠金/余额校正分类（5h 观测口径下暂无对应可靠事件）。活动记录可单条校正/撤销，但撤销仅在账本模态框打开期间可用。
 5. **多窗口通知**：通知目标选择已收敛到 sidecar（同一 `done` 只选一个窗口提示），入账按 `turnKey` 去重；同源 localStorage 仍用于同一目标内防重复提示；极端同事件重放/清 localStorage 后通知幂等性依赖 transcript 不再重放。
-6. **资源**：图片仅做 8MB/格式校验，未做解码尺寸限制、重编码或 EXIF 剥离；音频导入上限 8MB/60s，超长裁剪可能仅保留单声道或提示缩短。
-7. **轮询/存储**：transcript 仍 800ms 扫描，CDP 每 tick 发 update；record 压缩测试 2200 条约 2–3s（每次 add 都 bump meta），若长期高频记录可再合并 meta 写入/批量落盘。已归档记录不参与 `turnKey` 查重（活动 2000 条内可防多窗口重复）。
-8. **配置恢复**：`settings.json`/`resources.json` 仍是原子写而非 `.bak` 轮转（旧 `storage.json/.bak` 仅作迁移回滚）；超出本轮范围。
+6. **资源**：非 GIF 图片已做 1024px 重编码/元数据剥离，GIF 为保留动画不重编码（大 GIF 仍可能占用较大内存）；未生成独立缩略图资源。音频导入上限 8MB/60s，超长裁剪可能仅保留单声道或提示缩短。
+7. **轮询/存储**：主循环空闲 1800ms、活跃/事件后 15 秒内 800ms，未改为 `fs.watch`；transcript 仍每 tick 扫描目录，CDP 每 tick 发 update；批量 `applyOps` 已合并 meta 写入，但独立 `addRecord` 仍每次 bump；已归档记录的 `turnKey` 已加载进去重集合。
+8. **配置恢复**：`settings.json`/`resources.json` 与资源二进制已有 `.bak` 恢复；`records.jsonl` 仍靠归档+原子写，`store-meta.json` 仍单独写；旧 `storage.json/.bak` 仅作迁移回滚。
 9. **实机 sidecar 托管**：本次网络/OAuth 失败环境下 Antigravity 的 sidecar_manager 会在启动约 3 秒后停止全部插件 sidecar；当前由独立 Node sidecar 从仓库运行（不是插件代码问题，`--once` 与 host tick 均正常）。若恢复网络后宿主仍停止 sidecar，需要反重力侧检查 `sidecar_manager.go` 的 `removed from directory` 逻辑。
+10. **提示文案**：支持纯文本占位符，不渲染 HTML/Markdown；支持 `{weekly}{today}{fivehour}{spent}{threshold}{quota}`，未知占位符原样保留。

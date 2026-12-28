@@ -51,6 +51,14 @@ export function atomicWriteFile(filePath, data, options = {}) {
   }
 }
 
+function readJsonFile(filePath) {
+  try {
+    return { ok: true, value: JSON.parse(fs.readFileSync(filePath, 'utf8')) };
+  } catch {
+    return { ok: false };
+  }
+}
+
 function sanitizeNumber(value, fallback, min = -Infinity, max = Infinity) {
   const n = Number(value);
   if (!Number.isFinite(n)) return fallback;
@@ -136,6 +144,10 @@ function resourceFileName(id) {
   return id + '.bin';
 }
 
+function resourceBackupFileName(id) {
+  return id + '.bin.bak';
+}
+
 function cloneJson(value) {
   return JSON.parse(JSON.stringify(value));
 }
@@ -179,9 +191,11 @@ export class StateStore {
   constructor(options = {}) {
     this.dataDir = path.resolve(options.dataDir || defaultDataDir());
     this.settingsPath = path.join(this.dataDir, 'settings.json');
+    this.settingsBackupPath = path.join(this.dataDir, 'settings.json.bak');
     this.recordsPath = path.join(this.dataDir, 'records.jsonl');
     this.recordsArchivePath = path.join(this.dataDir, 'records-archive.jsonl');
     this.resourcesIndexPath = path.join(this.dataDir, 'resources.json');
+    this.resourcesIndexBackupPath = path.join(this.dataDir, 'resources.json.bak');
     this.resourcesDir = path.join(this.dataDir, 'resources');
     this.metaPath = path.join(this.dataDir, 'store-meta.json');
     this.observationsPath = path.join(this.dataDir, 'quota-observations.jsonl');
@@ -192,6 +206,10 @@ export class StateStore {
     this.records = [];
     this.resources = [];
     this.observations = [];
+    this.archivedTurnKeys = new Set();
+    this.archiveCount = 0;
+    this._batchDepth = 0;
+    this._batchDirty = false;
     this.migratedLegacy = false;
     this._load();
   }
@@ -204,28 +222,49 @@ export class StateStore {
     }
   }
 
+  _readJsonWithBackup(mainPath, backupPath) {
+    const main = readJsonFile(mainPath);
+    if (main.ok) return { value: main.value, recovered: false };
+    const backup = readJsonFile(backupPath);
+    if (!backup.ok) return null;
+    try {
+      atomicWriteFile(mainPath, fs.readFileSync(backupPath), { mode: 0o600 });
+    } catch {}
+    return { value: backup.value, recovered: true };
+  }
+
+  _writeWithBackup(filePath, backupPath, data, options = {}) {
+    try {
+      if (this._exists(filePath)) {
+        const previous = fs.readFileSync(filePath);
+        let validJson = true;
+        try { JSON.parse(previous.toString('utf8')); } catch { validJson = false; }
+        if (validJson) atomicWriteFile(backupPath, previous, { mode: 0o600 });
+      }
+    } catch {}
+    atomicWriteFile(filePath, data, options);
+  }
+
   _load() {
     fs.mkdirSync(this.dataDir, { recursive: true });
     fs.mkdirSync(this.resourcesDir, { recursive: true });
-    let meta = null;
-    try {
-      meta = JSON.parse(fs.readFileSync(this.metaPath, 'utf8'));
-    } catch {}
+    const metaRead = readJsonFile(this.metaPath);
+    const meta = metaRead.ok ? metaRead.value : null;
 
     const newLayoutExists =
       this._exists(this.settingsPath) ||
       this._exists(this.recordsPath) ||
       this._exists(this.resourcesIndexPath) ||
+      this._exists(this.settingsBackupPath) ||
+      this._exists(this.resourcesIndexBackupPath) ||
       Boolean(meta);
 
     if (!newLayoutExists && this._exists(this.legacyPath)) {
       this._migrateLegacy();
     } else {
-      if (this._exists(this.settingsPath)) {
-        try {
-          const raw = JSON.parse(fs.readFileSync(this.settingsPath, 'utf8'));
-          this.settings = sanitizeSettings(raw);
-        } catch {}
+      if (this._exists(this.settingsPath) || this._exists(this.settingsBackupPath)) {
+        const settingsRead = this._readJsonWithBackup(this.settingsPath, this.settingsBackupPath);
+        if (settingsRead) this.settings = sanitizeSettings(settingsRead.value);
       }
       this.records = [];
       if (this._exists(this.recordsPath)) {
@@ -245,13 +284,19 @@ export class StateStore {
         } catch {}
       }
       this.resources = [];
-      if (this._exists(this.resourcesIndexPath)) {
-        try {
-          const raw = JSON.parse(fs.readFileSync(this.resourcesIndexPath, 'utf8'));
+      if (this._exists(this.resourcesIndexPath) || this._exists(this.resourcesIndexBackupPath)) {
+        const resourcesRead = this._readJsonWithBackup(this.resourcesIndexPath, this.resourcesIndexBackupPath);
+        const raw = resourcesRead?.value;
+        if (raw) {
+          try {
           const items = Array.isArray(raw?.items) ? raw.items : [];
           for (const item of items) {
             if (!item || !RESOURCE_ID.test(String(item.id || ''))) continue;
             const file = path.join(this.resourcesDir, resourceFileName(item.id));
+            const backup = path.join(this.resourcesDir, resourceBackupFileName(item.id));
+            if (!this._exists(file) && this._exists(backup)) {
+              try { atomicWriteFile(file, fs.readFileSync(backup), { mode: 0o600 }); } catch {}
+            }
             if (!this._exists(file)) continue;
             this.resources.push({
               id: item.id,
@@ -262,9 +307,25 @@ export class StateStore {
               createdAt: sanitizeNumber(item.createdAt, 0, 0),
             });
           }
-        } catch {}
+          } catch {}
+        }
       }
       this.rev = sanitizeNumber(meta?.rev, 0, 0);
+    }
+
+    this.archivedTurnKeys.clear();
+    this.archiveCount = 0;
+    if (this._exists(this.recordsArchivePath)) {
+      try {
+        const lines = fs.readFileSync(this.recordsArchivePath, 'utf8').split(/\r?\n/).filter(Boolean);
+        this.archiveCount = lines.length;
+        for (const line of lines) {
+          try {
+            const rec = sanitizeRecord(JSON.parse(line));
+            if (rec?.turnKey) this.archivedTurnKeys.add(rec.turnKey);
+          } catch {}
+        }
+      } catch {}
     }
 
     this.observations = [];
@@ -347,8 +408,9 @@ export class StateStore {
   }
 
   _writeSettings() {
-    atomicWriteFile(
+    this._writeWithBackup(
       this.settingsPath,
+      this.settingsBackupPath,
       JSON.stringify(this.settings, null, 2),
       { encoding: 'utf8', mode: 0o600 }
     );
@@ -365,8 +427,9 @@ export class StateStore {
   }
 
   _writeResourcesIndex() {
-    atomicWriteFile(
+    this._writeWithBackup(
       this.resourcesIndexPath,
+      this.resourcesIndexBackupPath,
       JSON.stringify({ version: 1, items: this.resources }, null, 2),
       { encoding: 'utf8', mode: 0o600 }
     );
@@ -382,6 +445,10 @@ export class StateStore {
 
   _bump() {
     this.rev += 1;
+    if (this._batchDepth > 0) {
+      this._batchDirty = true;
+      return;
+    }
     this._writeMeta();
   }
 
@@ -397,13 +464,22 @@ export class StateStore {
   _archiveRecords(list) {
     if (!Array.isArray(list) || !list.length) return;
     const body = list.slice().reverse().map((r) => JSON.stringify(r)).join('\n') + '\n';
+    let appended = false;
     try {
       fs.appendFileSync(this.recordsArchivePath, body, { encoding: 'utf8', mode: 0o600 });
+      appended = true;
     } catch {
       try {
         fs.mkdirSync(path.dirname(this.recordsArchivePath), { recursive: true });
         fs.appendFileSync(this.recordsArchivePath, body, { encoding: 'utf8', mode: 0o600 });
+        appended = true;
       } catch {}
+    }
+    if (appended) {
+      this.archiveCount += list.length;
+      for (const rec of list) {
+        if (rec && rec.turnKey) this.archivedTurnKeys.add(rec.turnKey);
+      }
     }
   }
 
@@ -417,6 +493,7 @@ export class StateStore {
     if (rec.turnKey) {
       const existing = this.records.find((r) => r.turnKey === rec.turnKey);
       if (existing) return existing;
+      if (this.archivedTurnKeys.has(rec.turnKey)) return rec;
     }
     this.records.unshift(rec);
     const cutoff = this.now() - RECORD_RETENTION_MS;
@@ -451,6 +528,47 @@ export class StateStore {
     this._bump();
   }
 
+  deleteRecord(recordKey) {
+    const key = String(recordKey || '');
+    if (!key) return { ok: false, error: 'missing record key' };
+    const idx = this.records.findIndex((r) => r.turnKey === key || r.opId === key);
+    if (idx < 0) return { ok: true, missing: true };
+    const removed = this.records.splice(idx, 1)[0];
+    this._writeRecords();
+    this._bump();
+    return { ok: true, removed };
+  }
+
+  queryArchive(op = {}) {
+    const cutoff = Number.isFinite(Number(op.cutoff)) ? Number(op.cutoff) : 0;
+    const model = typeof op.model === 'string' && op.model && op.model !== 'all' ? op.model : '';
+    const text = typeof op.text === 'string' ? op.text.trim().toLowerCase() : '';
+    const limit = Math.max(1, Math.min(200, Math.round(Number(op.limit) || 60)));
+    const offset = Math.max(0, Math.min(100000, Math.round(Number(op.offset) || 0)));
+    let lines = [];
+    try {
+      lines = fs.readFileSync(this.recordsArchivePath, 'utf8').split(/\r?\n/).filter(Boolean);
+    } catch {}
+    let total = 0;
+    let matched = 0;
+    const records = [];
+    for (let i = lines.length - 1; i >= 0; i -= 1) {
+      let rec;
+      try { rec = sanitizeRecord(JSON.parse(lines[i])); } catch {}
+      if (!rec) continue;
+      total += 1;
+      if (cutoff > 0 && rec.ts < cutoff) continue;
+      if (model && rec.model !== model) continue;
+      if (text) {
+        const hay = [rec.model, rec.sessionId, rec.spent5h, rec.remWeekly, rec.rem5h, JSON.stringify(rec.tokens || {}), JSON.stringify(rec.modelUsage || {})].join(' ').toLowerCase();
+        if (!hay.includes(text)) continue;
+      }
+      matched += 1;
+      if (matched > offset && records.length < limit) records.push(rec);
+    }
+    return { records, total, matched, offset, limit, archiveCount: this.archiveCount || lines.length };
+  }
+
   addResource(raw) {
     const id = String(raw?.id || '');
     if (!RESOURCE_ID.test(id)) return { ok: false, error: 'invalid resource id' };
@@ -465,8 +583,18 @@ export class StateStore {
       return { ok: false, error: 'too many resources' };
     }
     try {
+      const mainPath = path.join(this.resourcesDir, resourceFileName(id));
+      if (existing && this._exists(mainPath)) {
+        try {
+          atomicWriteFile(
+            path.join(this.resourcesDir, resourceBackupFileName(id)),
+            fs.readFileSync(mainPath),
+            { mode: 0o600 }
+          );
+        } catch {}
+      }
       atomicWriteFile(
-        path.join(this.resourcesDir, resourceFileName(id)),
+        mainPath,
         parsed.bytes,
         { mode: 0o600 }
       );
@@ -495,6 +623,9 @@ export class StateStore {
     try {
       fs.unlinkSync(path.join(this.resourcesDir, resourceFileName(id)));
     } catch {}
+    try {
+      fs.unlinkSync(path.join(this.resourcesDir, resourceBackupFileName(id)));
+    } catch {}
     this._writeResourcesIndex();
     this._bump();
     return { ok: true };
@@ -510,9 +641,15 @@ export class StateStore {
       );
       if (bytes.length > MAX_UPLOAD_BYTES) return null;
       return 'data:' + meta.mime + ';base64,' + bytes.toString('base64');
-    } catch {
-      return null;
-    }
+    } catch {}
+    try {
+      const bytes = fs.readFileSync(
+        path.join(this.resourcesDir, resourceBackupFileName(id))
+      );
+      if (bytes.length > MAX_UPLOAD_BYTES) return null;
+      return 'data:' + meta.mime + ';base64,' + bytes.toString('base64');
+    } catch {}
+    return null;
   }
 
   applySettingsPatch(changes) {
@@ -529,40 +666,55 @@ export class StateStore {
   applyOps(ops) {
     const results = [];
     if (!Array.isArray(ops)) return results;
-    for (const op of ops) {
-      if (!op || typeof op !== 'object') continue;
-      const id = String(op.id || '');
-      try {
-        switch (op.type) {
-          case 'settings.patch':
-            this.applySettingsPatch(op.changes || {});
-            results.push({ id, ok: true });
-            break;
-          case 'records.add':
-            if (!this.addRecord(op.record)) throw new Error('invalid record');
-            results.push({ id, ok: true });
-            break;
-          case 'records.clear':
-            this.clearRecords();
-            results.push({ id, ok: true });
-            break;
-          case 'resources.add': {
-            const res = this.addResource(op.resource || {});
-            if (!res.ok) throw new Error(res.error || 'resource add failed');
-            results.push({ id, ok: true });
-            break;
+    this._batchDepth += 1;
+    try {
+      for (const op of ops) {
+        if (!op || typeof op !== 'object') continue;
+        const id = String(op.id || '');
+        try {
+          switch (op.type) {
+            case 'settings.patch':
+              this.applySettingsPatch(op.changes || {});
+              results.push({ id, ok: true });
+              break;
+            case 'records.add':
+              if (!this.addRecord(op.record)) throw new Error('invalid record');
+              results.push({ id, ok: true });
+              break;
+            case 'records.clear':
+              this.clearRecords();
+              results.push({ id, ok: true });
+              break;
+            case 'records.delete': {
+              const res = this.deleteRecord(String(op.recordKey || op.turnKey || op.key || ''));
+              if (!res.ok) throw new Error(res.error || 'record delete failed');
+              results.push({ id, ok: true });
+              break;
+            }
+            case 'resources.add': {
+              const res = this.addResource(op.resource || {});
+              if (!res.ok) throw new Error(res.error || 'resource add failed');
+              results.push({ id, ok: true });
+              break;
+            }
+            case 'resources.delete': {
+              const res = this.deleteResource(String(op.id2 || op.resourceId || ''));
+              if (!res.ok) throw new Error(res.error || 'resource delete failed');
+              results.push({ id, ok: true });
+              break;
+            }
+            default:
+              results.push({ id, ok: false, error: 'unknown operation' });
           }
-          case 'resources.delete': {
-            const res = this.deleteResource(String(op.id2 || op.resourceId || ''));
-            if (!res.ok) throw new Error(res.error || 'resource delete failed');
-            results.push({ id, ok: true });
-            break;
-          }
-          default:
-            results.push({ id, ok: false, error: 'unknown operation' });
+        } catch (error) {
+          results.push({ id, ok: false, error: String(error?.message || error) });
         }
-      } catch (error) {
-        results.push({ id, ok: false, error: String(error?.message || error) });
+      }
+    } finally {
+      this._batchDepth = Math.max(0, this._batchDepth - 1);
+      if (this._batchDepth === 0 && this._batchDirty) {
+        this._batchDirty = false;
+        this._writeMeta();
       }
     }
     return results;
@@ -606,6 +758,7 @@ export class StateStore {
       settingsFile: path.basename(this.settingsPath),
       recordsFile: path.basename(this.recordsPath),
       recordCount: this.records.length,
+      archiveCount: this.archiveCount,
       resourceCount: this.resources.length,
       observationCount: this.observations.length,
     };

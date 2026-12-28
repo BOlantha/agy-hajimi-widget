@@ -111,3 +111,28 @@ test('module sequence is bounded, sanitized and never renders arbitrary HTML typ
   assert.equal(sanitizeBubbleSequence('bad').length, 2);
   assert.equal(new Set(RGB_SCHEMES).size, RGB_SCHEMES.length);
 });
+
+test('prompt templates and volume-follow flags sanitize with safe defaults', () => {
+  const s = sanitizeSettings({
+    doneVolumeFollow: true,
+    waitVolumeFollow: 1,
+    approvalVolumeFollow: 'yes',
+    bubbleTitle: ' 额度 {quota} ',
+    turnSpentTitle: '',
+    turnUnknownTitle: 'x'.repeat(300),
+    quotaSubTemplate: '今日 {today} / 周 {weekly}',
+    turnSubTemplate: 123,
+    alertWeeklyText: '周额度告急 {weekly}（阈值 {threshold}）',
+    alertTodayText: '',
+  });
+  assert.equal(s.doneVolumeFollow, true);
+  assert.equal(s.waitVolumeFollow, true);
+  assert.equal(s.approvalVolumeFollow, true);
+  assert.equal(s.bubbleTitle, '额度 {quota}');
+  assert.equal(s.turnSpentTitle, DEFAULT_SETTINGS.turnSpentTitle);
+  assert.equal(s.turnUnknownTitle.length, 80);
+  assert.equal(s.quotaSubTemplate, '今日 {today} / 周 {weekly}');
+  assert.equal(s.turnSubTemplate, DEFAULT_SETTINGS.turnSubTemplate);
+  assert.equal(s.alertWeeklyText, '周额度告急 {weekly}（阈值 {threshold}）');
+  assert.equal(s.alertTodayText, DEFAULT_SETTINGS.alertTodayText);
+});

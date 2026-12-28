@@ -9,6 +9,7 @@ import test from 'node:test';
 import {
   buildInjectScript,
   evalOnTarget,
+  reportError,
   syncOnce,
 } from '../sidecars/widget/main.mjs';
 import { StateStore } from '../sidecars/widget/state-store.mjs';
@@ -162,8 +163,17 @@ test('audio manager, bubble editor, manual refresh, guarded approval, snap/mobil
     });
   await waitFor(async () => (await evalPage('document.readyState')) === 'complete', 'page ready');
 
-  const store = new StateStore({ dataDir });
   const now = Date.now();
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(dataDir, 'records-archive.jsonl'),
+    [
+      { ts: now - 30 * 86400_000, turnKey: 'archive-a', model: 'model-a', spent5h: '-2.00%', spendKnown: true, remWeekly: '50.0%', rem5h: '60.0%', tokens: { input: 500_000, cache: 0, output: 0, total: 500_000 } },
+      { ts: now - 31 * 86400_000, turnKey: 'archive-b', model: 'model-b', spent5h: '-3.00%', spendKnown: true, remWeekly: '48.0%', rem5h: '62.0%', tokens: { input: 10_000, cache: 0, output: 0, total: 10_000 } },
+    ].map((r) => JSON.stringify(r)).join('\n') + '\n',
+    'utf8'
+  );
+  const store = new StateStore({ dataDir });
   store.applyOps([
     {
       id: 'seed-r1', type: 'records.add', record: {
@@ -233,6 +243,35 @@ test('audio manager, bubble editor, manual refresh, guarded approval, snap/mobil
       return true;
     })()`);
   };
+  const uploadCanvasImage = async (buttonSelector, name, mime, width, height) => {
+    await evalPage(`(() => {
+      window.__pickedInput = null;
+      window.__origInputClick = HTMLInputElement.prototype.click;
+      HTMLInputElement.prototype.click = function () { window.__pickedInput = this; };
+      document.querySelector(${JSON.stringify(buttonSelector)}).click();
+      return true;
+    })()`);
+    await evalPage(`(async () => {
+      const inp = window.__pickedInput;
+      HTMLInputElement.prototype.click = window.__origInputClick;
+      delete window.__origInputClick;
+      if (!inp) return false;
+      const canvas = document.createElement('canvas');
+      canvas.width = ${width};
+      canvas.height = ${height};
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#e11d48';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#2563eb';
+      ctx.fillRect(canvas.width / 4, canvas.height / 4, canvas.width / 2, canvas.height / 2);
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, ${JSON.stringify(mime)}, 0.92));
+      const dt = new DataTransfer();
+      dt.items.add(new File([blob], ${JSON.stringify(name)}, { type: ${JSON.stringify(mime)} }));
+      inp.files = dt.files;
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    })()`);
+  };
 
   // --- Audio import, decode, crop/save, preview DOM, custom group, sound selection ---
   const wav = makeWav();
@@ -284,11 +323,32 @@ test('audio manager, bubble editor, manual refresh, guarded approval, snap/mobil
   assert.match(packOptions, new RegExp(groupId));
   await evalPage(`(() => {
     const sel = document.querySelector('#m-pack'); sel.value = ${JSON.stringify(groupId)}; sel.dispatchEvent(new Event('change', { bubbles: true }));
+    const bubbleTitle = document.querySelector('#m-tpl-bubble'); bubbleTitle.value = '我的额度 {quota}'; bubbleTitle.dispatchEvent(new Event('input', { bubbles: true }));
+    const quotaSub = document.querySelector('#m-tpl-quota-sub'); quotaSub.value = '周 {weekly} · 今日 {today}'; quotaSub.dispatchEvent(new Event('input', { bubbles: true }));
+    const spentTitle = document.querySelector('#m-tpl-spent'); spentTitle.value = '本轮 {spent}'; spentTitle.dispatchEvent(new Event('input', { bubbles: true }));
+    const turnSub = document.querySelector('#m-tpl-turn-sub'); turnSub.value = '摘要周剩 {weekly}'; turnSub.dispatchEvent(new Event('input', { bubbles: true }));
+    const weeklyText = document.querySelector('#m-tpl-weekly'); weeklyText.value = '周告急 {weekly}（阈值 {threshold}）'; weeklyText.dispatchEvent(new Event('input', { bubbles: true }));
+    const todayText = document.querySelector('#m-tpl-today'); todayText.value = '今日超支 {today}'; todayText.dispatchEvent(new Event('input', { bubbles: true }));
+    const follow = document.querySelector('#m-dfollow'); follow.checked = true; follow.dispatchEvent(new Event('change', { bubbles: true }));
+    window.__followUi = JSON.stringify({ disabled: document.querySelector('#m-dvol').disabled, value: document.querySelector('#m-dvol').value, title: document.querySelector('#m-tpl-bubble').value });
     document.querySelector('#hj-draft-save').click();
     return true;
   })()`);
+  const followUi = JSON.parse(await evalPage(`window.__followUi`));
+  assert.equal(followUi.disabled, true);
+  assert.equal(followUi.value, '75');
+  assert.equal(followUi.title, '我的额度 {quota}');
   await sync();
   assert.equal(store.settings.pressPack, groupId);
+  assert.equal(store.settings.doneVolumeFollow, true);
+  assert.equal(store.settings.bubbleTitle, '我的额度 {quota}');
+  assert.equal(store.settings.quotaSubTemplate, '周 {weekly} · 今日 {today}');
+  assert.equal(store.settings.turnSpentTitle, '本轮 {spent}');
+  assert.equal(store.settings.turnSubTemplate, '摘要周剩 {weekly}');
+  assert.equal(store.settings.alertWeeklyText, '周告急 {weekly}（阈值 {threshold}）');
+  assert.equal(store.settings.alertTodayText, '今日超支 {today}');
+  assert.equal(await evalPage(`document.querySelector('#hj-title').textContent`), '我的额度 65.0%');
+  assert.equal(await evalPage(`document.querySelector('#hj-sub').textContent`), '周 65.0% · 今日 12.3%');
 
   // --- Guarded approval wait: heuristic alone never displays; visible Allow/Deny unlocks it ---
   await sync({ waits: [{ id: 'heuristic-without-controls', sessionId: SESSION_ID, kind: 'approval', heuristic: true, prompt: '工具调用等待确认' }] });
@@ -464,7 +524,7 @@ test('audio manager, bubble editor, manual refresh, guarded approval, snap/mobil
   await evalPage(`document.querySelector('#hj-modal-close').click(); true`);
   // Closed -> quota (index 0); oval click -> default quote card (index 1); oval click -> custom card (index 2).
   await evalPage(`document.querySelector('#hj-oval').click(); true`);
-  assert.equal(await evalPage(`document.querySelector('#hj-title').textContent`), 'Gemini 周额度');
+  assert.equal(await evalPage(`document.querySelector('#hj-title').textContent`), '我的额度 55.0%');
   await evalPage(`document.querySelector('#hj-oval').click(); true`);
   assert.equal(await evalPage(`document.querySelector('#hj-bubble-custom').style.display`), 'flex');
   assert.equal(await evalPage(`document.querySelector('#hj-bubble-template').style.display`), 'flex');
@@ -504,6 +564,13 @@ test('audio manager, bubble editor, manual refresh, guarded approval, snap/mobil
   const ledgerInitial = await evalPage(`document.querySelector('#hj-modal-bd').textContent`);
   assert.match(ledgerInitial, /按模型 token 聚合/);
   assert.match(ledgerInitial, /未启用/);
+  assert.match(ledgerInitial, /归档 2 条/);
+  await evalPage(`document.querySelector('#ml-archive-query').click(); true`);
+  await sync();
+  const archiveText = await evalPage(`document.querySelector('#ml-archive').textContent`);
+  assert.match(archiveText, /归档共 2 条，当前筛选匹配 2 条，显示 2 条/);
+  assert.match(archiveText, /archive-a/);
+  assert.match(archiveText, /archive-b/);
   await evalPage(`(() => { const c = document.querySelector('#ml-cost-on'); c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
   for (const [sel, value] of [['#ml-pi', '2'], ['#ml-pc', '0.5'], ['#ml-po', '4'], ['#ml-cur', 'USD']]) {
     await evalPage(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
@@ -519,6 +586,18 @@ test('audio manager, bubble editor, manual refresh, guarded approval, snap/mobil
   assert.match(await evalPage(`document.querySelector('#hj-modal-bd').textContent`), /显示 0 \/ 活动账本 2 条/);
   await evalPage(`(() => { const el = document.querySelector('#ml-search'); el.value = ''; el.dispatchEvent(new Event('change', { bubbles: true })); const m = document.querySelector('#ml-model'); m.value = 'all'; m.dispatchEvent(new Event('change', { bubbles: true })); const r = document.querySelector('#ml-range'); r.value = 'today'; r.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
   assert.match(await evalPage(`document.querySelector('#hj-modal-bd').textContent`), /显示 1 \/ 活动账本 2 条/);
+  // Correction: delete a mis-recorded active row, undo it, then delete it permanently.
+  await evalPage(`document.querySelector('[data-del-rec]').click(); true`);
+  assert.match(await evalPage(`document.querySelector('#hj-modal-bd').textContent`), /已删除一条记录，可撤销恢复/);
+  assert.equal(store.records.length, 2, 'optimistic delete is not persisted before sync');
+  await evalPage(`document.querySelector('#ml-undo-del').click(); true`);
+  await sync();
+  assert.equal(store.records.length, 2);
+  assert.ok(store.records.some((r) => r.turnKey === 'seed-r1'));
+  await evalPage(`document.querySelector('[data-del-rec]').click(); true`);
+  await sync();
+  assert.equal(store.records.length, 1);
+  assert.equal(store.records.some((r) => r.turnKey === 'seed-r1'), false);
   await evalPage(`document.querySelector('#hj-draft-save').click(); true`);
   await sync();
   assert.equal(store.settings.costEstimateOn, true);
@@ -528,10 +607,18 @@ test('audio manager, bubble editor, manual refresh, guarded approval, snap/mobil
   assert.equal(store.settings.priceCurrency, 'USD');
 
   // --- Diagnostics live refresh, masked accounts, 3p/live error, subagent setting & notification ---
+  reportError('e2e-scope', new Error('simulated sidecar failure for private@example.com'));
+  await sync();
   await evalPage(`document.querySelector('#hj-s-diag').click(); true`);
   const diagOpen = await evalPage(`document.querySelector('#hj-modal-bd').textContent`);
   assert.match(diagOpen, /de\*\*\*@example\.com/);
   assert.equal(diagOpen.includes('demo@example.com'), false, 'diagnostics must mask the account email');
+  const diagStoreOpen = await evalPage(`document.querySelector('#diag-store').textContent`);
+  assert.match(diagStoreOpen, /归档账本：2 条/);
+  assert.match(diagStoreOpen, /轮询：/);
+  assert.match(diagStoreOpen, /sidecar 最近错误/);
+  assert.match(diagStoreOpen, /\[e2e-scope\] simulated sidecar failure for pr\*\*\*@example\.com/);
+  assert.equal(diagStoreOpen.includes('private@example.com'), false, 'recent error emails must be masked');
   const diagLiveBefore = await evalPage(`document.querySelector('#diag-live').textContent`);
   assert.match(diagLiveBefore, /3P周：33\.0%/);
   assert.match(diagLiveBefore, /LS HTTP 401/);
@@ -562,7 +649,8 @@ test('audio manager, bubble editor, manual refresh, guarded approval, snap/mobil
   quotaNow = quota(72.5, 95.5, { liveError: '', warnings: [], thirdParty: diagUpdate.thirdParty });
   await sync({ events: { started: [], done: { sessionId: 'sub-session-1', key: 'sub-done-1', at: Date.now(), subagent: true, tokenUsage: { input: 10, output: 2, total: 12 }, tokenSteps: 1, model: 'sub-model' } } });
   assert.equal(store.records[0].sessionId, 'sub-session-1');
-  assert.equal(await evalPage(`document.querySelector('#hj-title').textContent`), '本次 5h 额度花费');
+  assert.equal(await evalPage(`document.querySelector('#hj-title').textContent`), '本轮 -0.50%');
+  assert.equal(await evalPage(`document.querySelector('#hj-sub').textContent`), '摘要周剩 72.5%');
 
   // Delete the audio clip through the UI; the sidecar resource must disappear after sync.
   await roleClick();
@@ -572,4 +660,26 @@ test('audio manager, bubble editor, manual refresh, guarded approval, snap/mobil
   await evalPage(`document.querySelector('[data-del-audio]').click(); true`);
   await sync();
   assert.equal(store.resources.some((r) => r.kind === 'audio'), false);
+
+  // Non-GIF images are re-encoded to remove metadata and capped at 1024px on the longest edge.
+  await evalPage(`document.querySelector('#hj-modal-close').click(); document.querySelector('#hj-s-res-panel').click(); true`);
+  await uploadCanvasImage('#mr-add-role', 'large.png', 'image/png', 2048, 1024);
+  await waitFor(async () => Number(await evalPage(`window.__hajimi_widget_snapshot__().resources`)) >= 1, 'optimized role resource added locally');
+  await sync();
+  await sync();
+  const role = store.resources.find((r) => r.kind === 'role');
+  assert.ok(role, 'optimized role image persisted');
+  assert.equal(role.mime, 'image/png');
+  const roleUri = store.readResourceDataUri(role.id);
+  const roleBytes = Buffer.from(roleUri.split(',')[1], 'base64');
+  assert.equal(roleBytes.subarray(1, 4).toString(), 'PNG');
+  assert.equal(roleBytes.readUInt32BE(16), 1024);
+  assert.equal(roleBytes.readUInt32BE(20), 512);
+
+  // Custom alert templates trigger with live threshold values and stay text-only.
+  await evalPage(`document.querySelector('#hj-modal-close').click(); true`);
+  quotaNow = quota(10, 80, { usedTodayRaw: 40, usedTodayPct: '40.0%', liveError: '', warnings: [] });
+  await sync();
+  assert.equal(await evalPage(`document.querySelector('#hj-bubble-quote').textContent`), '周告急 10.0%（阈值 20%）；今日超支 40.0%');
+  assert.equal(await evalPage(`document.querySelector('#hj-bubble-quote')?.children.length || 0`), 0, 'alert text is not HTML');
 });

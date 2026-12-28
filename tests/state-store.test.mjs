@@ -212,3 +212,74 @@ test('audio and bubble image resources validate kind, delete and reload; observa
   assert.equal(reloaded.resources[0].kind, 'bubble');
   assert.equal(reloaded.observations[0].thirdPartyFraction, 0.3);
 });
+
+test('settings/resources rotate .bak and recover corrupt JSON and missing binaries', (t) => {
+  const dir = tempDir(t);
+  const now = Date.now();
+  const store = new StateStore({ dataDir: dir, now: () => now });
+  store.applySettingsPatch({ width: 220 });
+  store.applySettingsPatch({ width: 230 });
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json.bak'), 'utf8')).width, 220);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')).width, 230);
+  fs.writeFileSync(path.join(dir, 'settings.json'), '{broken', 'utf8');
+  const recovered = new StateStore({ dataDir: dir, now: () => now });
+  assert.equal(recovered.settings.width, 220);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'settings.json'), 'utf8')).width, 220, 'main file is repaired from backup');
+
+  store.addResource({ id: 'r_bak', name: 'v1', kind: 'role', dataUri: TINY_PNG });
+  store.addResource({ id: 'r_bak', name: 'v2', kind: 'role', dataUri: TINY_PNG });
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'resources.json.bak'), 'utf8')).items[0].name, 'v1');
+  assert.equal(fs.existsSync(path.join(dir, 'resources', 'r_bak.bin.bak')), true);
+  fs.writeFileSync(path.join(dir, 'resources.json'), '{broken', 'utf8');
+  fs.unlinkSync(path.join(dir, 'resources', 'r_bak.bin'));
+  const recoveredResources = new StateStore({ dataDir: dir, now: () => now });
+  assert.equal(recoveredResources.resources.length, 1);
+  assert.equal(recoveredResources.resources[0].name, 'v1');
+  assert.equal(recoveredResources.resources[0].id, 'r_bak');
+  assert.equal(fs.existsSync(path.join(dir, 'resources', 'r_bak.bin')), true, 'missing binary is restored from .bak');
+  assert.equal(recoveredResources.readResourceDataUri('r_bak'), TINY_PNG);
+});
+
+test('archive query, archived turnKey dedupe and single-record correction with batch meta', (t) => {
+  const dir = tempDir(t);
+  const now = Date.now();
+  fs.mkdirSync(dir, { recursive: true });
+  const archive = [
+    { ts: now - 10_000, turnKey: 'arch-old', model: 'm', tokens: { input: 10, output: 2, total: 12 } },
+    { ts: now - 5_000, turnKey: 'arch-new', model: 'other', tokens: { input: 20, output: 4, total: 24 } },
+  ];
+  fs.writeFileSync(path.join(dir, 'records-archive.jsonl'), archive.map((r) => JSON.stringify(r)).join('\n') + '\n', 'utf8');
+  const store = new StateStore({ dataDir: dir, now: () => now });
+  assert.equal(store.archiveCount, 2);
+  const duplicate = store.addRecord({ ts: now, turnKey: 'arch-new', tokens: { total: 1 } });
+  assert.equal(duplicate.turnKey, 'arch-new');
+  assert.equal(store.records.length, 0, 'archived turnKey must not be re-added as a new active record');
+  assert.equal(store.rev, 0);
+
+  const page = store.queryArchive({ limit: 1, offset: 0 });
+  assert.equal(page.total, 2);
+  assert.equal(page.matched, 2);
+  assert.equal(page.archiveCount, 2);
+  assert.equal(page.records.length, 1);
+  assert.equal(page.records[0].turnKey, 'arch-new');
+  assert.deepEqual(store.queryArchive({ model: 'm' }).records.map((r) => r.turnKey), ['arch-old']);
+  assert.deepEqual(store.queryArchive({ text: '20' }).records.map((r) => r.turnKey), ['arch-new']);
+  assert.deepEqual(store.queryArchive({ cutoff: now - 7_000 }).records.map((r) => r.turnKey), ['arch-new']);
+  assert.equal(store.queryArchive({ limit: 1, offset: 1 }).records[0].turnKey, 'arch-old');
+
+  const results = store.applyOps([
+    { id: 's1', type: 'settings.patch', changes: { width: 220 } },
+    { id: 'r1', type: 'records.add', record: { ts: now, turnKey: 'active-del', tokens: { input: 3, output: 1, total: 4 } } },
+    { id: 's2', type: 'settings.patch', changes: { width: 230 } },
+  ]);
+  assert.deepEqual(results.map((r) => r.ok), [true, true, true]);
+  assert.equal(store.rev, 3, 'three operations bump rev three times');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'store-meta.json'), 'utf8')).rev, 3, 'meta is written once after the batch');
+  assert.equal(store.records.length, 1);
+
+  assert.deepEqual(store.applyOps([{ id: 'del', type: 'records.delete', recordKey: 'active-del' }]), [{ id: 'del', ok: true }]);
+  assert.equal(store.records.length, 0);
+  assert.equal(store.rev, 4);
+  store.addRecord({ ts: now, turnKey: 'active-del', tokens: { total: 1 } });
+  assert.equal(store.records.length, 1, 'an active record that was corrected can be re-added/undone');
+});

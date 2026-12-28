@@ -44,6 +44,7 @@ export const DEFAULT_SETTINGS = {
   width: 196,
   volume: 75,
   doneVolume: 75,
+  doneVolumeFollow: false,
   pressPack: 'duck',
   doneSoundKey: 'cost',
   duckSound: true,
@@ -77,9 +78,11 @@ export const DEFAULT_SETTINGS = {
   waitBubbleOn: true,
   waitSoundKey: 'a',
   waitVolume: 75,
+  waitVolumeFollow: false,
   approvalSound: false,
   approvalSoundKey: 'a',
   approvalVolume: 75,
+  approvalVolumeFollow: false,
   waitCharClose: false,
   subagentNotify: false,
   snapMode: 'px',
@@ -94,6 +97,14 @@ export const DEFAULT_SETTINGS = {
   priceCache: 0,
   priceOutput: 0,
   priceCurrency: 'CNY',
+  bubbleTitle: 'Gemini 周额度',
+  turnSpentTitle: '本次 5h 额度花费',
+  turnUnknownTitle: '本轮已完成 · 5h 剩余',
+  turnResetTitle: '5h 已重置 · 当前剩余',
+  quotaSubTemplate: '今日已用 {today}',
+  turnSubTemplate: '周剩余 {weekly}',
+  alertWeeklyText: '⚠️ 周额度预警：当前仅剩 {weekly}',
+  alertTodayText: '💸 今日预算提醒：今日已用 {today}',
 };
 
 export const SETTINGS_KEYS = Object.keys(DEFAULT_SETTINGS);
@@ -223,6 +234,14 @@ export function sanitizeSettings(raw, fallback = DEFAULT_SETTINGS) {
   merged.priceCache = clampNumber(merged.priceCache, 0, 1e9, 0);
   merged.priceOutput = clampNumber(merged.priceOutput, 0, 1e9, 0);
   merged.priceCurrency = cleanString(merged.priceCurrency, 12, 'CNY');
+  merged.bubbleTitle = cleanString(merged.bubbleTitle, 80, 'Gemini 周额度');
+  merged.turnSpentTitle = cleanString(merged.turnSpentTitle, 80, '本次 5h 额度花费');
+  merged.turnUnknownTitle = cleanString(merged.turnUnknownTitle, 80, '本轮已完成 · 5h 剩余');
+  merged.turnResetTitle = cleanString(merged.turnResetTitle, 80, '5h 已重置 · 当前剩余');
+  merged.quotaSubTemplate = cleanString(merged.quotaSubTemplate, 120, '今日已用 {today}');
+  merged.turnSubTemplate = cleanString(merged.turnSubTemplate, 120, '周剩余 {weekly}');
+  merged.alertWeeklyText = cleanString(merged.alertWeeklyText, 180, '⚠️ 周额度预警：当前仅剩 {weekly}');
+  merged.alertTodayText = cleanString(merged.alertTodayText, 180, '💸 今日预算提醒：今日已用 {today}');
   merged.customSoundGroups = sanitizeSoundGroups(merged.customSoundGroups);
   merged.snapMode = merged.snapMode === 'ratio' ? 'ratio' : 'px';
 
@@ -264,6 +283,9 @@ export function sanitizeSettings(raw, fallback = DEFAULT_SETTINGS) {
     'waitCharClose',
     'subagentNotify',
     'costEstimateOn',
+    'doneVolumeFollow',
+    'waitVolumeFollow',
+    'approvalVolumeFollow',
   ]) {
     merged[key] = Boolean(merged[key]);
   }

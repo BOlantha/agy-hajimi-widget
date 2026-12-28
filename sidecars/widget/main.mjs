@@ -20,6 +20,7 @@ const rootDir = path.resolve(__dirname, '../..');
 const assetsDir = path.resolve(__dirname, '../../assets');
 const onceMode = process.argv.includes('--once');
 const TICK_MS = 800;
+const IDLE_TICK_MS = 1800;
 const OBSERVATION_HEARTBEAT_MS = 10 * 60 * 1000;
 const CDP_TIMEOUT_MS = 8000;
 
@@ -268,13 +269,60 @@ export function selectInjectedTargets(targets, allowedOrigins = []) {
 }
 
 const lastLoggedAt = new Map();
-function reportError(scope, error) {
+const recentErrors = [];
+
+function maskErrorText(text) {
+  return String(text || '').replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, (match) => {
+    const at = match.indexOf('@');
+    return at > 1 ? match.slice(0, 2) + '***' + match.slice(at) : '***' + match.slice(at);
+  });
+}
+
+export function reportError(scope, error) {
   const now = Date.now();
+  const message = maskErrorText(String(error?.message || error || 'unknown error')).slice(0, 260);
+  const last = recentErrors[recentErrors.length - 1];
+  if (last && last.scope === scope && last.message === message && now - last.at < 30_000) {
+    last.at = now;
+    last.count = (last.count || 1) + 1;
+  } else {
+    recentErrors.push({ at: now, scope: String(scope || ''), message, count: 1 });
+    if (recentErrors.length > 30) recentErrors.shift();
+  }
   if (now - (lastLoggedAt.get(scope) || 0) < 30_000) return;
   lastLoggedAt.set(scope, now);
   console.error(
-    `[hajimi-widget] ${scope}: ${String(error?.message || error || 'unknown error')}`
+    `[hajimi-widget] ${scope}: ${message}`
   );
+}
+
+export function getRuntimeDiagnostics() {
+  let trackerStates = 0;
+  let activeTurn = false;
+  try {
+    trackerStates = runtime?.tracker?.states?.size || 0;
+    activeTurn = Boolean(runtime?.tracker?.hasActiveTurn?.());
+  } catch {}
+  return {
+    lastTickAt: runtime?.lastTickAt || 0,
+    lastTickMs: runtime?.lastTickMs || 0,
+    lastPollAt: runtime?.lastPollAt || 0,
+    lastEventAt: runtime?.lastEventAt || 0,
+    pollCount: runtime?.pollCount || 0,
+    trackerStates,
+    activeTurn,
+    recentErrors: recentErrors.slice(-12).map((item) => ({ ...item })),
+  };
+}
+
+export function nextTickDelay(rt, nowMs = Date.now()) {
+  if (!rt) return IDLE_TICK_MS;
+  let active = false;
+  try {
+    active = Boolean(rt.tracker?.hasActiveTurn?.());
+  } catch {}
+  if (active || nowMs - (rt.lastEventAt || 0) < 15_000) return TICK_MS;
+  return IDLE_TICK_MS;
 }
 
 let runtime = null;
@@ -297,6 +345,11 @@ function getRuntime() {
     quotaAt: 0,
     lastObservation: null,
     lastObservationAt: 0,
+    lastTickAt: 0,
+    lastTickMs: 0,
+    lastPollAt: 0,
+    lastEventAt: 0,
+    pollCount: 0,
   };
   return runtime;
 }
@@ -405,11 +458,19 @@ export async function syncOnce(options = {}) {
     }
     const activeSessionId = sessionIdFromUrl(target.url);
     const storeDiag = store.getDiagnostics();
+    const runtimeDiag = getRuntimeDiagnostics();
     const diag = {
       rev: storeDiag.rev,
       recordCount: storeDiag.recordCount,
+      archiveCount: storeDiag.archiveCount,
       resourceCount: storeDiag.resourceCount,
       observationCount: storeDiag.observationCount,
+      lastTickAt: runtimeDiag.lastTickAt,
+      lastTickMs: runtimeDiag.lastTickMs,
+      pollCount: runtimeDiag.pollCount,
+      trackerStates: runtimeDiag.trackerStates,
+      activeTurn: runtimeDiag.activeTurn,
+      recentErrors: runtimeDiag.recentErrors,
     };
     const targetEvents = events.done
       ? { started: events.started, done: { ...events.done, notify: target.id === notifyTargetId } }
@@ -430,6 +491,7 @@ export async function syncOnce(options = {}) {
 
     let alive = false;
     let refreshedQuota = null;
+    let archiveReply = null;
     try {
       const updateResult = await evalOnTarget(
         target.webSocketDebuggerUrl,
@@ -443,6 +505,7 @@ export async function syncOnce(options = {}) {
         if (pageResult && Array.isArray(pageResult.ops)) {
           const results = [];
           const requestedKeys = [];
+          const pendingStoreOps = [];
           for (const op of pageResult.ops) {
             if (!op || typeof op.id !== 'string' || !op.id) continue;
             if (op.type === 'assets.request') {
@@ -475,17 +538,33 @@ export async function syncOnce(options = {}) {
               }
               continue;
             }
+            if (op.type === 'records.archive.query') {
+              try {
+                archiveReply = store.queryArchive(op);
+                results.push({ id: op.id, ok: true });
+              } catch (error) {
+                archiveReply = { error: String(error?.message || error) };
+                results.push({ id: op.id, ok: false, error: String(error?.message || error) });
+              }
+              continue;
+            }
             if (ts.processed.has(op.id)) {
               results.push(ts.processed.get(op.id));
               continue;
             }
-            const result = store.applyOps([op])[0] || {
-              id: op.id,
-              ok: false,
-              error: 'empty operation result',
-            };
-            rememberProcessed(ts.processed, result);
-            results.push(result);
+            pendingStoreOps.push(op);
+          }
+          if (pendingStoreOps.length) {
+            const batchResults = store.applyOps(pendingStoreOps);
+            for (let i = 0; i < batchResults.length; i += 1) {
+              const result = batchResults[i] || {
+                id: pendingStoreOps[i]?.id || '',
+                ok: false,
+                error: 'empty operation result',
+              };
+              rememberProcessed(ts.processed, result);
+              results.push(result);
+            }
           }
           if (results.length) {
             const assetReply = readRequestedAssets([...new Set(requestedKeys)], store);
@@ -495,6 +574,7 @@ export async function syncOnce(options = {}) {
               assets: assetReply.assets,
               missingAssets: assetReply.missing,
               quota: refreshedQuota || undefined,
+              archive: archiveReply || undefined,
             };
             try {
               await evalOnTarget(
@@ -538,30 +618,40 @@ export async function syncOnce(options = {}) {
 
 export async function pollOnce(options = {}) {
   const rt = getRuntime();
+  const startedAt = Date.now();
+  rt.lastTickAt = startedAt;
+  rt.lastPollAt = startedAt;
+  rt.pollCount = (rt.pollCount || 0) + 1;
   const nowMs = Number.isFinite(options.nowMs) ? options.nowMs : Date.now();
   rt.tracker.includeSubagents = rt.store.settings.subagentNotify === true;
-  const tick = rt.tracker.poll(nowMs);
-  const started = Array.isArray(tick?.started) ? tick.started : [];
-  const done = tick?.done || null;
-  const hasActiveTurn = rt.tracker.hasActiveTurn();
-  const wallNow = Date.now();
-  const due = wallNow - rt.quotaAt >= quotaRefreshInterval(hasActiveTurn);
-  if (started.length || done || !rt.quotaCache || due) {
-    rt.quotaCache = await getQuotaInfo({
-      nowMs: wallNow,
-      observations: rt.store.observations,
-      preferredAccount: rt.store.settings.quotaAccount,
-      preferredModel: rt.store.settings.quotaModel,
+  try {
+    const tick = rt.tracker.poll(nowMs);
+    const started = Array.isArray(tick?.started) ? tick.started : [];
+    const done = tick?.done || null;
+    const waits = rt.tracker.getWaits();
+    const hasActiveTurn = rt.tracker.hasActiveTurn();
+    if (started.length || done || waits.length) rt.lastEventAt = Date.now();
+    const wallNow = Date.now();
+    const due = wallNow - rt.quotaAt >= quotaRefreshInterval(hasActiveTurn);
+    if (started.length || done || !rt.quotaCache || due) {
+      rt.quotaCache = await getQuotaInfo({
+        nowMs: wallNow,
+        observations: rt.store.observations,
+        preferredAccount: rt.store.settings.quotaAccount,
+        preferredModel: rt.store.settings.quotaModel,
+      });
+      rt.quotaAt = Date.now();
+      maybeRecordObservation(rt, rt.quotaCache, rt.quotaAt);
+    }
+    return await syncOnce({
+      quota: rt.quotaCache,
+      events: { started, done },
+      waits,
+      store: rt.store,
     });
-    rt.quotaAt = Date.now();
-    maybeRecordObservation(rt, rt.quotaCache, rt.quotaAt);
+  } finally {
+    rt.lastTickMs = Date.now() - startedAt;
   }
-  return syncOnce({
-    quota: rt.quotaCache,
-    events: { started, done },
-    waits: rt.tracker.getWaits(),
-    store: rt.store,
-  });
 }
 
 export async function runOnce(options = {}) {
@@ -616,6 +706,11 @@ function start() {
     return;
   }
   let inFlight = false;
+  let timer = null;
+  const schedule = () => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(tick, nextTickDelay(getRuntime()));
+  };
   const tick = async () => {
     if (inFlight) return;
     inFlight = true;
@@ -625,10 +720,10 @@ function start() {
       reportError('loop', error);
     } finally {
       inFlight = false;
+      schedule();
     }
   };
   tick();
-  setInterval(tick, TICK_MS);
 }
 
 if (isMainModule()) start();
