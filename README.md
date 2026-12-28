@@ -8,7 +8,7 @@
 实时 Gemini 周额度 · 5h 倒计时 · 第三方周额度 · 回合记账 · Q 弹按压音效 · 可定制漫画气泡
 
 [![GitHub Repo](https://img.shields.io/badge/GitHub-BOlantha%2Fagy--hajimi--widget-223670?style=flat-square&logo=github)](https://github.com/BOlantha/agy-hajimi-widget)
-[![Version](https://img.shields.io/badge/version-0.1.1-5a70c4?style=flat-square)](#)
+[![Version](https://img.shields.io/badge/version-0.1.2-5a70c4?style=flat-square)](#)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/Antigravity-Desktop%20Plugin-34c759?style=flat-square)](#)
 [![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?style=flat-square&logo=node.js&logoColor=white)](#)
