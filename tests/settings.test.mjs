@@ -40,15 +40,35 @@ test('bubble frames sanitize colors, stroke width and per-step frame ids', () =>
     { id: 'frame_classic', name: '经典', type: 'classic', fill: '#fff', stroke: '#203170', lineW: 18 },
     { id: 'frame_bad', name: '恶意', type: 'evil', fill: 'url(x)', stroke: 'javascript:1', lineW: 999 },
     { id: 'frame_custom', name: '自定义圆角', type: 'roundrect', fill: '#eef2ff', stroke: '#4f6ef7', lineW: -3 },
+    {
+      id: 'frame_custom2', name: '自定义路径', type: 'custom', path: 'M 10 10 L 90 10 L 90 90 Z',
+      fillAlpha: 2, lineAlpha: -1, dash: '18 10', cap: 'flat', join: 'miter',
+      safe: { x: -5, y: 660, w: 2000, h: 10 },
+      slots: { big: { dx: 9999, dy: 0, scale: 0 }, small1: { on: false, dx: 5, dy: 6, scale: 2 }, small2: { on: true } },
+    },
+    { id: 'frame_badpath', type: 'custom', path: '<script>alert(1)</script>', dash: '18;url(x)' },
   ];
   const frames = sanitizeBubbleFrames(rawFrames);
-  assert.equal(frames.length, 3);
+  assert.equal(frames.length, 5);
   assert.equal(frames[1].type, 'classic');
   assert.equal(frames[1].fill, '#FFFFFF');
   assert.equal(frames[1].stroke, '#203170');
   assert.equal(frames[1].lineW, 60);
   assert.equal(frames[2].type, 'roundrect');
   assert.equal(frames[2].lineW, 0);
+  assert.equal(frames[3].type, 'custom');
+  assert.equal(frames[3].path, 'M 10 10 L 90 10 L 90 90 Z');
+  assert.equal(frames[3].fillAlpha, 1);
+  assert.equal(frames[3].lineAlpha, 0);
+  assert.equal(frames[3].dash, '18 10');
+  assert.equal(frames[3].cap, 'round');
+  assert.equal(frames[3].join, 'miter');
+  assert.deepEqual(frames[3].safe, { x: 0, y: 660, w: 1026, h: 40 });
+  assert.equal(frames[3].slots.big.dx, 1026);
+  assert.equal(frames[3].slots.big.scale, 0.2);
+  assert.deepEqual(frames[3].slots.small1, { dx: 5, dy: 6, scale: 2, on: false });
+  assert.equal(frames[4].path, '');
+  assert.equal(frames[4].dash, '');
   assert.deepEqual(sanitizeBubbleFrames([]).map((f) => f.id), ['frame_classic', 'frame_roundrect', 'frame_zigzag']);
   const seq = sanitizeBubbleSequence([
     { id: 's0', type: 'quota', frameId: 'frame_roundrect' },

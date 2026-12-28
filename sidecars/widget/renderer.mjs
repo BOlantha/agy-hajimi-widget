@@ -137,10 +137,10 @@ export function buildInjectScript({
       #\${ROOT_ID} .hj-shapewrap svg image { pointer-events: none !important; }
       #\${ROOT_ID} .hj-oval > .hj-bubble-layer {
         position: absolute;
-        left: 44.25%;
-        top: 36%;
-        width: 66%;
-        height: 64%;
+        left: var(--hj-safe-x, 44.25%);
+        top: var(--hj-safe-y, 36%);
+        width: var(--hj-safe-w, 66%);
+        height: var(--hj-safe-h, 64%);
         transform: translate(-50%, -50%);
         display: flex;
         flex-direction: column;
@@ -1013,7 +1013,7 @@ export function buildInjectScript({
       return d + ' Z';
     }
     const FRAME_D = { classic: FRAME_CLASSIC_D, roundrect: FRAME_ROUNDRECT_D, zigzag: buildZigzagPath() };
-    const FRAME_TYPE_LABEL = { classic: '经典', roundrect: '圆角', zigzag: '锯齿' };
+    const FRAME_TYPE_LABEL = { classic: '经典', roundrect: '圆角', zigzag: '锯齿', custom: '自定义' };
     function bubbleFramesList() {
       const list = Array.isArray(state.bubbleFrames) ? state.bubbleFrames.filter((f) => f && typeof f === 'object' && f.id) : [];
       if (list.length) return list;
@@ -1030,36 +1030,149 @@ export function buildInjectScript({
         frames.map((f) => '<option value="' + escHtml(f.id) + '"' + (f.id === current ? ' selected' : '') + '>' + escHtml(f.name || FRAME_TYPE_LABEL[f.type] || f.type) + '</option>').join('');
     }
     let activeFrameId = '';
+    function frameSafeOf(f) {
+      const s = f && f.safe && typeof f.safe === 'object' ? f.safe : {};
+      const w = Math.max(40, Math.min(1026, clampNumber(s.w, 40, 1026, 677)));
+      const h = Math.max(40, Math.min(700, clampNumber(s.h, 40, 700, 448)));
+      return {
+        x: clampNumber(s.x, 0, 1026 - w, 115.5),
+        y: clampNumber(s.y, 0, 700 - h, 28),
+        w, h,
+      };
+    }
+    function framePathOf(f) {
+      if (f && f.type === 'custom' && typeof f.path === 'string' && f.path.trim()) return f.path.trim();
+      return FRAME_D[f && f.type] || FRAME_CLASSIC_D;
+    }
+    function frameSlotOf(f, kind) {
+      const raw = f && f.slots && f.slots[kind] && typeof f.slots[kind] === 'object' ? f.slots[kind] : {};
+      return {
+        dx: clampNumber(raw.dx, -1026, 1026, 0),
+        dy: clampNumber(raw.dy, -700, 700, 0),
+        scale: clampNumber(raw.scale, 0.2, 4, 1),
+        on: kind === 'big' ? true : (raw.on === false ? false : true),
+      };
+    }
+    function frameSlotTransform(kind, slot) {
+      const base = kind === 'big' ? [454, 247] : (kind === 'small1' ? [352, 561] : [442, 646]);
+      const dx = slot.dx, dy = slot.dy, sc = slot.scale;
+      if (!dx && !dy && sc === 1) return '';
+      return 'translate(' + dx + ' ' + dy + ') translate(' + base[0] + ' ' + base[1] + ') scale(' + sc + ') translate(' + (-base[0]) + ' ' + (-base[1]) + ')';
+    }
+    function measureFrameSafe(f) {
+      try {
+        if (typeof Path2D !== 'function') return null;
+        const W = 256, H = Math.round(256 * 700 / 1026);
+        const canvas = document.createElement('canvas');
+        canvas.width = W; canvas.height = H;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (!ctx) return null;
+        ctx.setTransform(W / 1026, 0, 0, H / 700, 0, 0);
+        const path = new Path2D(framePathOf(f));
+        ctx.fillStyle = '#000';
+        ctx.fill(path);
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = (Number(f.lineW) || 0) + 14;
+        ctx.lineJoin = 'round';
+        ctx.stroke(path);
+        const img = ctx.getImageData(0, 0, W, H).data;
+        const heights = new Int32Array(W);
+        let best = { area: 0, x: 0, y: 0, w: 0, h: 0 };
+        for (let y = 0; y < H; y++) {
+          for (let x = 0; x < W; x++) {
+            const idx = (y * W + x) * 4;
+            const inside = img[idx + 3] > 16 && img[idx] < 128;
+            heights[x] = inside ? heights[x] + 1 : 0;
+          }
+          const stack = [];
+          for (let x = 0; x <= W; x++) {
+            const cur = x < W ? heights[x] : 0;
+            while (stack.length && heights[stack[stack.length - 1]] >= cur) {
+              const h = heights[stack.pop()];
+              const left = stack.length ? stack[stack.length - 1] + 1 : 0;
+              const area = h * (x - left);
+              if (area > best.area) best = { area, x: left, y: y - h + 1, w: x - left, h };
+            }
+            stack.push(x);
+          }
+        }
+        if (best.area < 40) return null;
+        const sx = 1026 / W, sy = 700 / H;
+        const w = Math.max(40, Math.min(1026, (best.w - 2) * sx));
+        const h = Math.max(40, Math.min(700, (best.h - 2) * sy));
+        const x = Math.max(0, Math.min(1026 - w, (best.x + 1) * sx));
+        const y = Math.max(0, Math.min(700 - h, (best.y + 1) * sy));
+        return { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
+      } catch { return null; }
+    }
     function applyFrame(frameId) {
       const f = frameById(frameId || state.bubbleFrameId);
       const svg = ovalEl.querySelector('.hj-shapewrap svg');
       if (!svg) return;
-      const d = FRAME_D[f.type] || FRAME_CLASSIC_D;
+      const d = framePathOf(f);
       const lineW = String(Math.max(0, Math.min(60, Number(f.lineW) || 0)));
+      const fill = f.fill || '#FFFFFF';
+      const stroke = f.stroke || '#203170';
+      const fillAlpha = String(clampNumber(f.fillAlpha, 0, 1, 1));
+      const lineAlpha = String(clampNumber(f.lineAlpha, 0, 1, 1));
+      const cap = ['butt', 'square', 'round'].includes(f.cap) ? f.cap : 'round';
+      const join = ['miter', 'bevel', 'round'].includes(f.join) ? f.join : 'round';
+      const dash = typeof f.dash === 'string' ? f.dash.trim() : '';
       const shape = svg.querySelector('.hj-bshape');
       if (shape) {
         shape.setAttribute('d', d);
-        shape.setAttribute('fill', f.fill || '#FFFFFF');
-        shape.setAttribute('stroke', f.stroke || '#203170');
+        shape.setAttribute('fill', fill);
+        shape.setAttribute('stroke', stroke);
         shape.setAttribute('stroke-width', lineW);
+        shape.setAttribute('fill-opacity', fillAlpha);
+        shape.setAttribute('stroke-opacity', lineAlpha);
+        shape.setAttribute('stroke-linecap', cap);
+        shape.setAttribute('stroke-linejoin', join);
+        if (dash) shape.setAttribute('stroke-dasharray', dash); else shape.removeAttribute('stroke-dasharray');
+        const bigT = frameSlotTransform('big', frameSlotOf(f, 'big'));
+        if (bigT) shape.setAttribute('transform', bigT); else shape.removeAttribute('transform');
       }
-      svg.querySelectorAll('.hj-b1,.hj-b2').forEach((el) => {
-        el.setAttribute('fill', f.fill || '#FFFFFF');
-        el.setAttribute('stroke', f.stroke || '#203170');
+      [['.hj-b1', 'small1'], ['.hj-b2', 'small2']].forEach(([sel, kind]) => {
+        const el = svg.querySelector(sel);
+        if (!el) return;
+        const slot = frameSlotOf(f, kind);
+        el.style.display = slot.on ? '' : 'none';
+        el.setAttribute('fill', fill);
+        el.setAttribute('stroke', stroke);
         el.setAttribute('stroke-width', lineW);
+        el.setAttribute('fill-opacity', fillAlpha);
+        el.setAttribute('stroke-opacity', lineAlpha);
+        if (dash) el.setAttribute('stroke-dasharray', dash); else el.removeAttribute('stroke-dasharray');
+        const t = frameSlotTransform(kind, slot);
+        if (t) el.setAttribute('transform', t); else el.removeAttribute('transform');
       });
+      const safe = frameSafeOf(f);
+      ovalEl.style.setProperty('--hj-safe-x', ((safe.x + safe.w / 2) / 1026 * 100).toFixed(3) + '%');
+      ovalEl.style.setProperty('--hj-safe-y', ((safe.y + safe.h / 2) / 700 * 100).toFixed(3) + '%');
+      ovalEl.style.setProperty('--hj-safe-w', (safe.w / 1026 * 100).toFixed(3) + '%');
+      ovalEl.style.setProperty('--hj-safe-h', (safe.h / 700 * 100).toFixed(3) + '%');
       activeFrameId = f.id;
       ovalEl.dataset.frame = f.id;
     }
     function framePreviewSvg(f, width, height) {
-      const d = FRAME_D[f.type] || FRAME_CLASSIC_D;
+      const d = framePathOf(f);
       const lineW = String(Math.max(0, Math.min(60, Number(f.lineW) || 0)));
       const fill = escHtml(f.fill || '#FFFFFF');
       const stroke = escHtml(f.stroke || '#203170');
+      const fa = escHtml(String(clampNumber(f.fillAlpha, 0, 1, 1)));
+      const la = escHtml(String(clampNumber(f.lineAlpha, 0, 1, 1)));
+      const cap = ['butt', 'square', 'round'].includes(f.cap) ? f.cap : 'round';
+      const join = ['miter', 'bevel', 'round'].includes(f.join) ? f.join : 'round';
+      const dash = typeof f.dash === 'string' && /^[0-9][0-9.,\s]*$/.test(f.dash.trim()) ? f.dash.trim() : '';
+      const dashAttr = dash ? ' stroke-dasharray="' + escHtml(dash) + '"' : '';
+      const bigT = frameSlotTransform('big', frameSlotOf(f, 'big'));
+      const s1 = frameSlotOf(f, 'small1'), s2 = frameSlotOf(f, 'small2');
+      const t1 = frameSlotTransform('small1', s1), t2 = frameSlotTransform('small2', s2);
       return '<svg viewBox="0 0 1026 700" width="' + width + '" height="' + height + '" style="flex:0 0 auto;display:block;" xmlns="http://www.w3.org/2000/svg">' +
-        '<path d="' + d + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + lineW + '" stroke-linejoin="round" stroke-linecap="round"/>' +
-        '<ellipse cx="352" cy="561" rx="37.5" ry="26" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + lineW + '"/>' +
-        '<ellipse cx="442" cy="646" rx="24.5" ry="18" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + lineW + '"/></svg>';
+        '<path d="' + escHtml(d) + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + lineW + '" fill-opacity="' + fa + '" stroke-opacity="' + la + '" stroke-linejoin="' + join + '" stroke-linecap="' + cap + '"' + dashAttr + (bigT ? ' transform="' + escHtml(bigT) + '"' : '') + '/>' +
+        (s1.on ? '<ellipse cx="352" cy="561" rx="37.5" ry="26" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + lineW + '" fill-opacity="' + fa + '" stroke-opacity="' + la + '"' + dashAttr + (t1 ? ' transform="' + escHtml(t1) + '"' : '') + '/>' : '') +
+        (s2.on ? '<ellipse cx="442" cy="646" rx="24.5" ry="18" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + lineW + '" fill-opacity="' + fa + '" stroke-opacity="' + la + '"' + dashAttr + (t2 ? ' transform="' + escHtml(t2) + '"' : '') + '/>' : '') +
+        '</svg>';
     }
     function readLocal(key) {
       try { return localStorage.getItem(key); } catch { return null; }
@@ -3643,7 +3756,8 @@ export function buildInjectScript({
               label = 'A/B 加权选择：' + options.map((opt) => (opt.type === 'quota' ? '额度' : '卡片:' + (opt.name || '未命名')) + '(' + (opt.weight || 1) + ')').join(' / ');
               editButtons = options.map((opt, oi) => (opt.type === 'card' ? '<button class="hj-mbtn" data-seq-option-edit="' + i + ':' + oi + '">编辑 ' + String.fromCharCode(65 + oi) + '</button>' : '') +
                 '<button class="hj-mbtn ghost" data-choice-toggle="' + i + ':' + oi + '">' + (opt.type === 'quota' ? '改卡片' : '改额度') + '</button>' +
-                '<input class="hj-num" type="number" min="1" max="100" value="' + (opt.weight || 1) + '" data-choice-w="' + i + ':' + oi + '" title="A/B 权重" style="width:46px;"/>').join('');
+                '<input class="hj-num" type="number" min="1" max="100" value="' + (opt.weight || 1) + '" data-choice-w="' + i + ':' + oi + '" title="A/B 权重" style="width:46px;"/>' +
+                '<select class="hj-sel" data-opt-frame="' + i + ':' + oi + '" title="该选项气泡框" style="max-width:84px;">' + frameSelectOptions(opt.frameId || '', true) + '</select>').join('');
             }
             return '<div class="hj-seq-item"><b style="width:22px;">' + (i + 1) + '</b><span style="flex:1;">' + escHtml(label) + '</span>' +
               editButtons +
@@ -3667,18 +3781,46 @@ export function buildInjectScript({
           const lib = Array.isArray(state.moduleLibrary) ? state.moduleLibrary : [];
           const libRows = lib.length ? lib.map((m, i) => '<div class="hj-row-item"><span style="flex:1;">' + escHtml(m.moduleName || '常用模块') + ' · ' + escHtml(m.type) + '</span><button class="hj-mbtn danger" data-lib-del="' + i + '">删</button></div>').join('') : '<div style="font-size:11.5px;color:#94a3b8;text-align:center;padding:6px;">暂无模块库条目；编辑卡片时点模块上的“存库”加入。</div>';
           const frames = bubbleFramesList();
-          const framesHtml = '<div class="hj-card"><div class="hj-card-t"><span>气泡框库（' + frames.length + '）</span><span><select class="hj-sel" id="be-new-frame-type" style="width:84px;"><option value="classic">经典</option><option value="roundrect">圆角</option><option value="zigzag">锯齿</option></select> <button class="hj-mbtn" id="be-add-frame">+ 新建框</button></span></div>' +
+          const frameAdvanced = (f) => {
+            const id = escHtml(f.id);
+            const safe = frameSafeOf(f);
+            const slots = { big: frameSlotOf(f, 'big'), small1: frameSlotOf(f, 'small1'), small2: frameSlotOf(f, 'small2') };
+            const fnum = (attr, label, val, min, max, step) => '<label style="font-size:10.5px;color:#64748b;display:inline-flex;align-items:center;gap:3px;">' + label + '<input class="hj-num" type="number" ' + attr + '="' + id + '" value="' + escHtml(String(val)) + '" min="' + min + '" max="' + max + '" step="' + (step || 1) + '" style="width:54px;"/></label>';
+            const cap = ['round', 'butt', 'square'].includes(f.cap) ? f.cap : 'round';
+            const join = ['round', 'miter', 'bevel'].includes(f.join) ? f.join : 'round';
+            return '<details style="width:100%;margin-top:2px;"><summary style="cursor:pointer;font-size:10.5px;color:#64748b;">高级：样式 / 槽位 / 安全区</summary>' +
+              '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;">' +
+                fnum('data-frame-fa', '底色α', clampNumber(f.fillAlpha, 0, 1, 1), 0, 1, 0.05) +
+                fnum('data-frame-la', '描边α', clampNumber(f.lineAlpha, 0, 1, 1), 0, 1, 0.05) +
+                '<label style="font-size:10.5px;color:#64748b;display:inline-flex;align-items:center;gap:3px;">虚线<input class="hj-num" data-frame-dash="' + id + '" value="' + escHtml(f.dash || '') + '" placeholder="如 18 10，留空=实线" style="width:64px;"/></label>' +
+                '<select class="hj-sel" data-frame-cap="' + id + '" style="width:70px;" title="端点">' + ['round', 'butt', 'square'].map((v) => '<option value="' + v + '"' + (v === cap ? ' selected' : '') + '>' + v + '</option>').join('') + '</select>' +
+                '<select class="hj-sel" data-frame-join="' + id + '" style="width:70px;" title="连接">' + ['round', 'miter', 'bevel'].map((v) => '<option value="' + v + '"' + (v === join ? ' selected' : '') + '>' + v + '</option>').join('') + '</select>' +
+              '</div>' +
+              '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;">' +
+                fnum('data-frame-big-dx', '大泡X', slots.big.dx, -1026, 1026, 1) + fnum('data-frame-big-dy', '大泡Y', slots.big.dy, -700, 700, 1) + fnum('data-frame-big-sc', '大泡缩放', slots.big.scale, 0.2, 4, 0.05) +
+                fnum('data-frame-s1-dx', '小1X', slots.small1.dx, -1026, 1026, 1) + fnum('data-frame-s1-dy', '小1Y', slots.small1.dy, -700, 700, 1) + fnum('data-frame-s1-sc', '小1缩放', slots.small1.scale, 0.2, 4, 0.05) +
+                '<label style="font-size:10.5px;color:#64748b;display:inline-flex;align-items:center;gap:3px;"><input class="hj-chk" type="checkbox" data-frame-s1-on="' + id + '"' + (slots.small1.on ? ' checked' : '') + '/>小1显示</label>' +
+                fnum('data-frame-s2-dx', '小2X', slots.small2.dx, -1026, 1026, 1) + fnum('data-frame-s2-dy', '小2Y', slots.small2.dy, -700, 700, 1) + fnum('data-frame-s2-sc', '小2缩放', slots.small2.scale, 0.2, 4, 0.05) +
+                '<label style="font-size:10.5px;color:#64748b;display:inline-flex;align-items:center;gap:3px;"><input class="hj-chk" type="checkbox" data-frame-s2-on="' + id + '"' + (slots.small2.on ? ' checked' : '') + '/>小2显示</label>' +
+              '</div>' +
+              '<div style="margin-top:4px;"><textarea class="hj-textarea" data-frame-path="' + id + '" placeholder="自定义 SVG path（类型=自定义时生效），支持 M/L/H/V/C/S/Q/T/A/Z 指令" style="min-height:38px;font-size:10.5px;">' + escHtml(f.path || '') + '</textarea></div>' +
+              '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px;">' +
+                fnum('data-frame-safe-x', '安全区x', safe.x, 0, 1026, 1) + fnum('data-frame-safe-y', '安全区y', safe.y, 0, 700, 1) + fnum('data-frame-safe-w', '宽', safe.w, 40, 1026, 1) + fnum('data-frame-safe-h', '高', safe.h, 40, 700, 1) +
+                '<button class="hj-mbtn ghost" data-frame-autosafe="' + id + '" style="padding:2px 7px;">自动测量安全区</button>' +
+              '</div></details>';
+          };
+          const framesHtml = '<div class="hj-card"><div class="hj-card-t"><span>气泡框库（' + frames.length + '）</span><span><select class="hj-sel" id="be-new-frame-type" style="width:84px;"><option value="classic">经典</option><option value="roundrect">圆角</option><option value="zigzag">锯齿</option><option value="custom">自定义</option></select> <button class="hj-mbtn" id="be-add-frame">+ 新建框</button></span></div>' +
             '<div class="hj-mrow"><span class="hj-mlbl">默认气泡框</span><select class="hj-sel" id="be-default-frame">' + frames.map((f) => '<option value="' + escHtml(f.id) + '"' + (f.id === state.bubbleFrameId ? ' selected' : '') + '>' + escHtml(f.name || '气泡框') + ' · ' + escHtml(FRAME_TYPE_LABEL[f.type] || f.type) + '</option>').join('') + '</select></div>' +
             '<div style="display:flex;flex-direction:column;gap:6px;">' + frames.map((f) => '<div class="hj-row-item" style="flex-wrap:wrap;gap:6px;">' +
               framePreviewSvg(f, 72, 49) +
               '<input class="hj-num" data-frame-name="' + escHtml(f.id) + '" value="' + escHtml(f.name || '') + '" style="width:84px;" title="框名称"/>' +
-              '<select class="hj-sel" data-frame-type="' + escHtml(f.id) + '" style="width:74px;" title="框类型">' + ['classic', 'roundrect', 'zigzag'].map((t) => '<option value="' + t + '"' + (t === f.type ? ' selected' : '') + '>' + FRAME_TYPE_LABEL[t] + '</option>').join('') + '</select>' +
+              '<select class="hj-sel" data-frame-type="' + escHtml(f.id) + '" style="width:74px;" title="框类型">' + ['classic', 'roundrect', 'zigzag', 'custom'].map((t) => '<option value="' + t + '"' + (t === f.type ? ' selected' : '') + '>' + FRAME_TYPE_LABEL[t] + '</option>').join('') + '</select>' +
               '<label style="font-size:10.5px;color:#64748b;display:inline-flex;align-items:center;gap:3px;">底色<input type="color" data-frame-fill="' + escHtml(f.id) + '" value="' + escHtml(f.fill || '#FFFFFF') + '" style="width:24px;height:20px;padding:0;border:none;background:none;"/></label>' +
               '<label style="font-size:10.5px;color:#64748b;display:inline-flex;align-items:center;gap:3px;">描边<input type="color" data-frame-stroke="' + escHtml(f.id) + '" value="' + escHtml(f.stroke || '#203170') + '" style="width:24px;height:20px;padding:0;border:none;background:none;"/></label>' +
               '<label style="font-size:10.5px;color:#64748b;display:inline-flex;align-items:center;gap:3px;">粗细<input class="hj-num" type="number" min="0" max="60" data-frame-w="' + escHtml(f.id) + '" value="' + escHtml(String(f.lineW == null ? 18 : f.lineW)) + '" style="width:44px;"/></label>' +
               (f.id === state.bubbleFrameId ? '<span style="font-size:10.5px;color:#4f6ef7;font-weight:700;">默认</span>' : '<button class="hj-mbtn ghost" data-frame-use="' + escHtml(f.id) + '">设为默认</button>') +
-              (frames.length > 1 ? '<button class="hj-mbtn danger" data-frame-del="' + escHtml(f.id) + '">删</button>' : '') + '</div>').join('') + '</div>' +
-            '<div style="font-size:10.5px;color:#64748b;">每步点击序列可在行尾单独选框；自定义卡片/提醒卡编辑页也能指定框。修改即时生效；文字安全区沿用原版经典框。</div></div>';
+              (frames.length > 1 ? '<button class="hj-mbtn danger" data-frame-del="' + escHtml(f.id) + '">删</button>' : '') + frameAdvanced(f) + '</div>').join('') + '</div>' +
+            '<div style="font-size:10.5px;color:#64748b;">每步点击序列（含 A/B 每个选项）可单独选框；自定义卡片/提醒卡编辑页也能指定框。高级里可改自定义 SVG path、底色/描边透明度、虚线/端点/连接、槽位位移缩放开关、文字安全区（支持自动测量）。</div></div>';
           bd.innerHTML = '<div class="hj-card"><div class="hj-card-t"><span>点击序列</span><span><button class="hj-mbtn" id="be-add-card">+ 自定义卡片</button> <button class="hj-mbtn" id="be-add-choice">+ A/B 加权选择</button> <button class="hj-mbtn ghost" id="be-reset">恢复默认</button></span></div>' +
             seqRows +
             '<div style="font-size:11px;color:#64748b;">原版 dsh-whale-widget 交互：点角色时气泡关闭则从第 1 项弹出；正显示语录/卡片则回到第 1 项（额度卡）；已是第 1 项仅续时。点气泡在语录/自定义卡片之间切换（A/B 每轮按权重抽一个且不连续重复），最后一张再点收起。</div></div>' +
@@ -3716,10 +3858,16 @@ export function buildInjectScript({
           bd.querySelector('#be-default-frame').onchange = (e) => { state.bubbleFrameId = e.target.value; activeFrameId = ''; save(); applyFrame(state.bubbleFrameId); renderRoot(); };
           bd.querySelector('#be-add-frame').onclick = () => {
             const typeSel = bd.querySelector('#be-new-frame-type');
-            const type = ['classic', 'roundrect', 'zigzag'].includes(typeSel.value) ? typeSel.value : 'classic';
+            const type = ['classic', 'roundrect', 'zigzag', 'custom'].includes(typeSel.value) ? typeSel.value : 'classic';
             const list = bubbleFramesList().map((f) => Object.assign({}, f));
             if (list.length >= 12) { alert('气泡框最多 12 个'); return; }
-            list.push({ id: newId('frame_'), name: FRAME_TYPE_LABEL[type] + '框 ' + (list.length + 1), type, fill: '#FFFFFF', stroke: '#203170', lineW: 18 });
+            list.push({
+              id: newId('frame_'), name: FRAME_TYPE_LABEL[type] + '框 ' + (list.length + 1), type,
+              fill: '#FFFFFF', stroke: '#203170', lineW: 18, fillAlpha: 1, lineAlpha: 1, dash: '', cap: 'round', join: 'round',
+              path: type === 'custom' ? FRAME_CLASSIC_D : '',
+              safe: { x: 115.5, y: 28, w: 677, h: 448 },
+              slots: { big: { dx: 0, dy: 0, scale: 1 }, small1: { dx: 0, dy: 0, scale: 1, on: true }, small2: { dx: 0, dy: 0, scale: 1, on: true } },
+            });
             state.bubbleFrames = list; save(); renderRoot();
           };
           bd.querySelectorAll('[data-seq-frame]').forEach((sel) => {
@@ -3730,6 +3878,16 @@ export function buildInjectScript({
               const item = Object.assign({}, arr[i]);
               if (sel.value) item.frameId = sel.value; else delete item.frameId;
               arr[i] = item; state.bubbleSequence = arr; save();
+            };
+          });
+          bd.querySelectorAll('[data-opt-frame]').forEach((sel) => {
+            sel.onchange = () => {
+              const [si, oi] = sel.dataset.optFrame.split(':').map(Number);
+              const arr = bubbleSequence().slice();
+              const choice = cloneJson(arr[si]);
+              if (!choice || !Array.isArray(choice.options) || !choice.options[oi]) return;
+              if (sel.value) choice.options[oi].frameId = sel.value; else delete choice.options[oi].frameId;
+              arr[si] = choice; state.bubbleSequence = arr; save();
             };
           });
           bd.querySelectorAll('[data-frame-use]').forEach((btn) => {
@@ -3772,10 +3930,92 @@ export function buildInjectScript({
             applyFrame(activeFrameId || state.bubbleFrameId);
             if (rerender) renderRoot();
           };
-          bd.querySelectorAll('[data-frame-type]').forEach((sel) => { sel.onchange = () => patchFrame(sel.dataset.frameType, { type: ['classic', 'roundrect', 'zigzag'].includes(sel.value) ? sel.value : 'classic' }, true); });
+          const slotsOfFrame = (f) => {
+            if (!f.slots || typeof f.slots !== 'object') f.slots = {};
+            for (const k of ['big', 'small1', 'small2']) {
+              if (!f.slots[k] || typeof f.slots[k] !== 'object') f.slots[k] = { dx: 0, dy: 0, scale: 1, on: true };
+            }
+            return f.slots;
+          };
+          const mutateFrame = (id, fn, rerender) => {
+            const arr = bubbleFramesList().map((f) => cloneJson(f));
+            const f = arr.find((x) => x.id === id);
+            if (!f) return;
+            fn(f);
+            state.bubbleFrames = arr; save();
+            applyFrame(activeFrameId || state.bubbleFrameId);
+            if (rerender !== false) renderRoot();
+          };
+          bd.querySelectorAll('[data-frame-type]').forEach((sel) => {
+            sel.onchange = () => {
+              const id = sel.dataset.frameType;
+              const next = ['classic', 'roundrect', 'zigzag', 'custom'].includes(sel.value) ? sel.value : 'classic';
+              mutateFrame(id, (f) => { if (next === 'custom' && !f.path) f.path = FRAME_D[f.type] || FRAME_CLASSIC_D; f.type = next; });
+            };
+          });
           bd.querySelectorAll('[data-frame-fill]').forEach((inp) => { inp.onchange = () => patchFrame(inp.dataset.frameFill, { fill: /^#[0-9a-fA-F]{6}$/.test(inp.value) ? inp.value : '#FFFFFF' }, true); });
           bd.querySelectorAll('[data-frame-stroke]').forEach((inp) => { inp.onchange = () => patchFrame(inp.dataset.frameStroke, { stroke: /^#[0-9a-fA-F]{6}$/.test(inp.value) ? inp.value : '#203170' }, true); });
           bd.querySelectorAll('[data-frame-w]').forEach((inp) => { inp.onchange = () => patchFrame(inp.dataset.frameW, { lineW: clampNumber(inp.value, 0, 60, 18) }, true); });
+          const bindFrameNum = (attr, apply) => {
+            bd.querySelectorAll('[' + attr + ']').forEach((inp) => {
+              inp.onchange = () => mutateFrame(inp.getAttribute(attr), (f) => apply(f, inp.value));
+            });
+          };
+          bindFrameNum('data-frame-fa', (f, v) => { f.fillAlpha = clampNumber(v, 0, 1, 1); });
+          bindFrameNum('data-frame-la', (f, v) => { f.lineAlpha = clampNumber(v, 0, 1, 1); });
+          bindFrameNum('data-frame-big-dx', (f, v) => { slotsOfFrame(f).big.dx = clampNumber(v, -1026, 1026, 0); });
+          bindFrameNum('data-frame-big-dy', (f, v) => { slotsOfFrame(f).big.dy = clampNumber(v, -700, 700, 0); });
+          bindFrameNum('data-frame-big-sc', (f, v) => { slotsOfFrame(f).big.scale = clampNumber(v, 0.2, 4, 1); });
+          bindFrameNum('data-frame-s1-dx', (f, v) => { slotsOfFrame(f).small1.dx = clampNumber(v, -1026, 1026, 0); });
+          bindFrameNum('data-frame-s1-dy', (f, v) => { slotsOfFrame(f).small1.dy = clampNumber(v, -700, 700, 0); });
+          bindFrameNum('data-frame-s1-sc', (f, v) => { slotsOfFrame(f).small1.scale = clampNumber(v, 0.2, 4, 1); });
+          bindFrameNum('data-frame-s2-dx', (f, v) => { slotsOfFrame(f).small2.dx = clampNumber(v, -1026, 1026, 0); });
+          bindFrameNum('data-frame-s2-dy', (f, v) => { slotsOfFrame(f).small2.dy = clampNumber(v, -700, 700, 0); });
+          bindFrameNum('data-frame-s2-sc', (f, v) => { slotsOfFrame(f).small2.scale = clampNumber(v, 0.2, 4, 1); });
+          bd.querySelectorAll('[data-frame-s1-on]').forEach((inp) => { inp.onchange = () => mutateFrame(inp.dataset.frameS1On, (f) => { slotsOfFrame(f).small1.on = inp.checked; }); });
+          bd.querySelectorAll('[data-frame-s2-on]').forEach((inp) => { inp.onchange = () => mutateFrame(inp.dataset.frameS2On, (f) => { slotsOfFrame(f).small2.on = inp.checked; }); });
+          bd.querySelectorAll('[data-frame-dash]').forEach((inp) => {
+            inp.onchange = () => {
+              const raw = String(inp.value || '').trim().slice(0, 40);
+              if (raw && !/^[0-9][0-9.,\\s]*$/.test(raw)) { alert('虚线格式示例：18 10（空格/逗号分隔的数字）'); return; }
+              mutateFrame(inp.dataset.frameDash, (f) => { f.dash = raw; });
+            };
+          });
+          bd.querySelectorAll('[data-frame-cap]').forEach((sel) => { sel.onchange = () => mutateFrame(sel.dataset.frameCap, (f) => { f.cap = ['round', 'butt', 'square'].includes(sel.value) ? sel.value : 'round'; }); });
+          bd.querySelectorAll('[data-frame-join]').forEach((sel) => { sel.onchange = () => mutateFrame(sel.dataset.frameJoin, (f) => { f.join = ['round', 'miter', 'bevel'].includes(sel.value) ? sel.value : 'round'; }); });
+          bd.querySelectorAll('[data-frame-path]').forEach((ta) => {
+            ta.onchange = () => {
+              const raw = String(ta.value || '').trim().slice(0, 4000);
+              if (raw && !/^[MmLlHhVvCcSsQqTtAaZz0-9eE.,\\s+-]+$/.test(raw)) { alert('自定义 path 仅支持 SVG 路径指令（M/L/H/V/C/S/Q/T/A/Z）与数字'); return; }
+              mutateFrame(ta.dataset.framePath, (f) => { f.path = raw; if (raw) f.type = 'custom'; });
+            };
+          });
+          const bindSafe = (attr, field, min, max, fallback) => {
+            bd.querySelectorAll('[' + attr + ']').forEach((inp) => {
+              inp.onchange = () => mutateFrame(inp.getAttribute(attr), (f) => {
+                const safe = frameSafeOf(f);
+                safe[field] = clampNumber(inp.value, min, max, fallback == null ? safe[field] : fallback);
+                if (field === 'w') safe.x = Math.min(safe.x, 1026 - safe.w);
+                if (field === 'h') safe.y = Math.min(safe.y, 700 - safe.h);
+                if (field === 'x') safe.x = Math.min(safe.x, 1026 - safe.w);
+                if (field === 'y') safe.y = Math.min(safe.y, 700 - safe.h);
+                f.safe = safe;
+              });
+            });
+          };
+          bindSafe('data-frame-safe-x', 'x', 0, 1026);
+          bindSafe('data-frame-safe-y', 'y', 0, 700);
+          bindSafe('data-frame-safe-w', 'w', 40, 1026);
+          bindSafe('data-frame-safe-h', 'h', 40, 700);
+          bd.querySelectorAll('[data-frame-autosafe]').forEach((btn) => {
+            btn.onclick = () => {
+              const id = btn.dataset.frameAutosafe;
+              const f = frameById(id);
+              const safe = measureFrameSafe(f);
+              if (!safe) { alert('无法自动测量该框的安全区（形状路径无效或内部空间过小）'); return; }
+              mutateFrame(id, (x) => { x.safe = safe; });
+            };
+          });
           bd.querySelector('#be-add-img').onclick = () => pickImageFile((name, uri) => {
             addResource({ id: newId('bi_'), name, kind: 'bubble', uri });
             setTimeout(() => { if (editingCard) renderEditor(); else renderRoot(); }, 150);

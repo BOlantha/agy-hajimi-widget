@@ -349,6 +349,59 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   assert.equal(store.settings.bubbleSequence[0].frameId, '');
   assert.equal(store.settings.bubbleFrames.find((f) => f.id === 'frame_roundrect').lineW, 18);
 
+  // Custom SVG frame: path, alpha/dash, slot transforms, safe area auto-measure and rendering.
+  await evalPage(`document.querySelector('#hj-s-bubble-editor').click(); true`);
+  const customFrameId = await evalPage(`(() => {
+    const t = document.querySelector('#be-new-frame-type'); t.value = 'custom';
+    document.querySelector('#be-add-frame').click();
+    const sels = document.querySelectorAll('[data-frame-type]');
+    return sels[sels.length - 1].dataset.frameType;
+  })()`);
+  assert.match(customFrameId, /^frame_/);
+  await evalPage(`(() => { const ta = document.querySelector('[data-frame-path="${customFrameId}"]'); ta.value = 'M 100 20 H 900 V 480 H 100 Z'; ta.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await evalPage(`(() => { const el = document.querySelector('[data-frame-fa="${customFrameId}"]'); el.value = '0.5'; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await evalPage(`(() => { const el = document.querySelector('[data-frame-dash="${customFrameId}"]'); el.value = '18 10'; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await evalPage(`(() => { const el = document.querySelector('[data-frame-big-dx="${customFrameId}"]'); el.value = '25'; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await evalPage(`(() => { const el = document.querySelector('[data-frame-s1-on="${customFrameId}"]'); el.checked = false; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await evalPage(`document.querySelector('[data-frame-autosafe="${customFrameId}"]').click(); true`);
+  await sync();
+  const cf = store.settings.bubbleFrames.find((f) => f.id === customFrameId);
+  assert.equal(cf.type, 'custom');
+  assert.equal(cf.path, 'M 100 20 H 900 V 480 H 100 Z');
+  assert.equal(cf.fillAlpha, 0.5);
+  assert.equal(cf.dash, '18 10');
+  assert.equal(cf.slots.big.dx, 25);
+  assert.equal(cf.slots.small1.on, false);
+  assert.ok(cf.safe.w >= 40 && cf.safe.h >= 40 && cf.safe.x + cf.safe.w <= 1026 && cf.safe.y + cf.safe.h <= 700, 'auto-measured safe area stays inside the frame');
+  await evalPage(`(() => { const sel = document.querySelector('#be-default-frame'); sel.value = ${JSON.stringify(customFrameId)}; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await sync();
+  assert.equal(store.settings.bubbleFrameId, customFrameId);
+  await evalPage(`document.querySelector('#hj-modal-close').click(); document.querySelector('#hj-thought').classList.remove('open'); true`);
+  await roleClick();
+  await sleep(150);
+  const customView = JSON.parse(await evalPage(`JSON.stringify({
+    frame: document.querySelector('#hj-oval').dataset.frame,
+    d: document.querySelector('.hj-bshape').getAttribute('d'),
+    dash: document.querySelector('.hj-bshape').getAttribute('stroke-dasharray'),
+    fillOpacity: document.querySelector('.hj-bshape').getAttribute('fill-opacity'),
+    transform: document.querySelector('.hj-bshape').getAttribute('transform') || '',
+    s1Display: document.querySelector('.hj-b1').style.display,
+    safeW: document.querySelector('#hj-oval').style.getPropertyValue('--hj-safe-w')
+  })`));
+  assert.equal(customView.frame, customFrameId);
+  assert.equal(customView.d, 'M 100 20 H 900 V 480 H 100 Z');
+  assert.equal(customView.dash, '18 10');
+  assert.equal(customView.fillOpacity, '0.5');
+  assert.match(customView.transform, /^translate\(25 0\)/);
+  assert.equal(customView.s1Display, 'none');
+  assert.ok(customView.safeW.endsWith('%') && parseFloat(customView.safeW) > 40 && parseFloat(customView.safeW) < 95);
+  // restore classic default for the rest of the flow
+  await evalPage(`document.querySelector('#hj-s-bubble-editor').click(); true`);
+  await evalPage(`(() => { const sel = document.querySelector('#be-default-frame'); sel.value = 'frame_classic'; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await sync();
+  await evalPage(`document.querySelector('#hj-modal-close').click(); true`);
+  assert.equal(store.settings.bubbleFrameId, 'frame_classic');
+
   // Built-in bubble gallery assets are present and requestable on demand.
   await evalPage(`document.querySelector('#hj-s-bubble-editor').click(); true`);
   assert.match(await evalPage(`document.querySelector('#hj-modal-bd').textContent`), /petpet/);
@@ -404,12 +457,14 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   await evalPage(`document.querySelector('#be-back').click(); true`);
   await evalPage(`document.querySelector('[data-rem-edit="wait"]').click(); document.querySelector('#be-back').click(); true`);
   await evalPage(`document.querySelector('[data-rem-edit="turn"]').click(); document.querySelector('#be-back').click(); true`);
+  await evalPage(`(() => { const sel = document.querySelector('[data-opt-frame="2:1"]'); sel.value = ${JSON.stringify(customFrameId)}; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
   await evalPage(`document.querySelector('#hj-modal-close').click(); true`);
   await sync();
   const settings = store.settings;
   assert.equal(settings.bubbleSequence[2].type, 'choice');
   assert.equal(settings.bubbleSequence[2].options.length, 2);
   const optionB = settings.bubbleSequence[2].options[1];
+  assert.equal(optionB.frameId, customFrameId, 'A/B option frame selection persists');
   const linkMod = optionB.rows[0].items.find((m) => m.type === 'link');
   assert.ok(linkMod, 'link module persisted');
   assert.equal(linkMod.href, 'https://example.com/docs');

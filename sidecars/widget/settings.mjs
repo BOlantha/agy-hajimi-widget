@@ -38,7 +38,7 @@ export const DEFAULT_BUBBLE_SEQUENCE = [
   },
 ];
 
-export const BUBBLE_FRAME_TYPES = ['classic', 'roundrect', 'zigzag'];
+export const BUBBLE_FRAME_TYPES = ['classic', 'roundrect', 'zigzag', 'custom'];
 export const DEFAULT_BUBBLE_FRAMES = [
   { id: 'frame_classic', name: '经典', type: 'classic', fill: '#FFFFFF', stroke: '#203170', lineW: 18 },
   { id: 'frame_roundrect', name: '圆角', type: 'roundrect', fill: '#FFFFFF', stroke: '#203170', lineW: 18 },
@@ -282,6 +282,23 @@ export function sanitizeBubbleFrames(raw) {
     while (used.has(id)) id = 'frame_' + out.length + '_' + (used.size + 1);
     used.add(id);
     const fallbackName = (DEFAULT_BUBBLE_FRAMES.find((f) => f.type === type) || DEFAULT_BUBBLE_FRAMES[0]).name;
+    const rawPath = typeof item.path === 'string' ? item.path.trim().slice(0, 4000) : '';
+    const path = /^[MmLlHhVvCcSsQqTtAaZz0-9eE.,\s+-]+$/.test(rawPath) ? rawPath : '';
+    const rawDash = typeof item.dash === 'string' ? item.dash.trim().slice(0, 40) : '';
+    const dash = /^[0-9][0-9.,\s]*$/.test(rawDash) ? rawDash : '';
+    const rawSafe = item.safe && typeof item.safe === 'object' ? item.safe : {};
+    const safeW = clampNumber(rawSafe.w, 40, 1026, 677);
+    const safeH = clampNumber(rawSafe.h, 40, 700, 448);
+    const rawSlots = item.slots && typeof item.slots === 'object' ? item.slots : {};
+    const cleanSlot = (value, kind) => {
+      const sl = value && typeof value === 'object' ? value : {};
+      return {
+        dx: clampNumber(sl.dx, -1026, 1026, 0),
+        dy: clampNumber(sl.dy, -700, 700, 0),
+        scale: clampNumber(sl.scale, 0.2, 4, 1),
+        on: kind === 'big' ? true : (sl.on === undefined ? true : sl.on !== false),
+      };
+    };
     out.push({
       id,
       name: cleanString(item.name, 24, fallbackName),
@@ -289,6 +306,23 @@ export function sanitizeBubbleFrames(raw) {
       fill: cleanFrameColor(item.fill, '#FFFFFF'),
       stroke: cleanFrameColor(item.stroke, '#203170'),
       lineW: clampNumber(item.lineW, 0, 60, 18),
+      fillAlpha: clampNumber(item.fillAlpha, 0, 1, 1),
+      lineAlpha: clampNumber(item.lineAlpha, 0, 1, 1),
+      dash,
+      cap: ['butt', 'square', 'round'].includes(item.cap) ? item.cap : 'round',
+      join: ['miter', 'bevel', 'round'].includes(item.join) ? item.join : 'round',
+      path,
+      safe: {
+        x: clampNumber(rawSafe.x, 0, 1026 - safeW, 115.5),
+        y: clampNumber(rawSafe.y, 0, 700 - safeH, 28),
+        w: safeW,
+        h: safeH,
+      },
+      slots: {
+        big: cleanSlot(rawSlots.big, 'big'),
+        small1: cleanSlot(rawSlots.small1, 'small1'),
+        small2: cleanSlot(rawSlots.small2, 'small2'),
+      },
     });
   }
   return out.length ? out : cloneJson(DEFAULT_BUBBLE_FRAMES);
