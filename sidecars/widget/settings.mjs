@@ -360,6 +360,9 @@ function sanitizePaintPatch(raw) {
     const d = raw.dash.trim().slice(0, 40);
     if (d === '' || /^[0-9][0-9.,\s]*$/.test(d)) out.dash = d;
   }
+  if (typeof raw.bgOn === 'boolean') out.bgOn = raw.bgOn;
+  if (typeof raw.lineOn === 'boolean') out.lineOn = raw.lineOn;
+  if (typeof raw.dashOn === 'boolean') out.dashOn = raw.dashOn;
   if (['butt', 'square', 'round'].includes(raw.cap)) out.cap = raw.cap;
   if (['miter', 'bevel', 'round'].includes(raw.join)) out.join = raw.join;
   return Object.keys(out).length ? out : null;
@@ -379,14 +382,45 @@ export function sanitizeFrameOverride(raw) {
   return Object.keys(base).length ? base : null;
 }
 
+// 内置经典框（只读）：归一化时强制还原为这里的定义，任何篡改都无效（对齐原版 frameBuiltin）。
+function classicBubbleFrame() {
+  const mk = () => ({ dx: 0, dy: 0, scale: 1, on: true, kind: 'svg', imgId: '', imgScale: 1, imgOpacity: 1 });
+  return {
+    id: 'frame_classic',
+    name: '经典',
+    type: 'classic',
+    fill: '#FFFFFF',
+    stroke: '#203170',
+    lineW: 18,
+    fillAlpha: 1,
+    lineAlpha: 1,
+    dash: '',
+    cap: 'round',
+    join: 'round',
+    path: '',
+    safe: { x: 115.5, y: 28, w: 677, h: 448 },
+    slots: { big: mk(), small1: mk(), small2: mk() },
+  };
+}
+
 export function sanitizeBubbleFrames(raw) {
   const list = Array.isArray(raw) ? raw.slice(0, 12) : [];
+  if (!list.length) return cloneJson(DEFAULT_BUBBLE_FRAMES);
   const out = [];
   const used = new Set();
+  let seenClassic = false;
   for (const item of list) {
     if (!item || typeof item !== 'object') continue;
+    const rawId = cleanId(item.id, 'frame_' + out.length) || ('frame_' + out.length);
+    if (rawId === 'frame_classic') {
+      if (seenClassic) continue;
+      seenClassic = true;
+      used.add('frame_classic');
+      out.push(classicBubbleFrame());
+      continue;
+    }
     const type = BUBBLE_FRAME_TYPES.includes(item.type) ? item.type : 'classic';
-    let id = cleanId(item.id, 'frame_' + out.length) || ('frame_' + out.length);
+    let id = rawId;
     while (used.has(id)) id = 'frame_' + out.length + '_' + (used.size + 1);
     used.add(id);
     const fallbackName = (DEFAULT_BUBBLE_FRAMES.find((f) => f.type === type) || DEFAULT_BUBBLE_FRAMES[0]).name;
@@ -404,6 +438,7 @@ export function sanitizeBubbleFrames(raw) {
       const imgId = /^[a-zA-Z0-9_-]+$/.test(rawImgId) ? rawImgId : '';
       const svgPreset = SLOT_SVG_PRESETS.includes(sl.svgPreset) ? sl.svgPreset : '';
       const svgCode = sanitizeSvgCode(sl.svgCode);
+      const paint = sanitizePaintPatch(sl.paint);
       return {
         dx: clampNumber(sl.dx, -1026, 1026, 0),
         dy: clampNumber(sl.dy, -700, 700, 0),
@@ -415,6 +450,7 @@ export function sanitizeBubbleFrames(raw) {
         imgOpacity: clampNumber(sl.imgOpacity, 0, 1, 1),
         ...(svgPreset ? { svgPreset } : {}),
         ...(svgCode ? { svgCode } : {}),
+        ...(paint ? { paint } : {}),
       };
     };
     out.push({
@@ -442,6 +478,10 @@ export function sanitizeBubbleFrames(raw) {
         small2: cleanSlot(rawSlots.small2, 'small2'),
       },
     });
+  }
+  if (!seenClassic) {
+    if (out.length >= 12) out.pop();
+    out.push(classicBubbleFrame());
   }
   return out.length ? out : cloneJson(DEFAULT_BUBBLE_FRAMES);
 }

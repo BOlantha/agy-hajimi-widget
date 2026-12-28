@@ -317,6 +317,9 @@ test('slot svgCode strips malicious tags, event handlers, and external refs', as
   assert.equal(frames[0].slots.small1.svgCode, '<circle cx="432" cy="562" r="40"/>');
   assert.equal(frames[0].slots.small2.svgPreset, undefined);
   assert.equal(frames[0].slots.small2.svgCode, undefined);
+  assert.equal(frames[1].id, 'frame_classic', 'classic frame is appended when missing');
+  assert.equal(frames[1].type, 'classic');
+  assert.equal(frames[1].lineW, 18);
 
   const ov = sanitizeFrameOverride({
     fill: '#FFEEAA',
@@ -333,4 +336,39 @@ test('slot svgCode strips malicious tags, event handlers, and external refs', as
     slots: { small1: { fill: '#112233', lineW: 12 } },
   });
   assert.equal(sanitizeFrameOverride({ fill: 'bad' }), null);
+});
+
+test('classic frame is built-in read-only and slot paint sanitizes with bg/line toggles', () => {
+  const tampered = sanitizeBubbleFrames([
+    { id: 'frame_classic', name: '篡改', type: 'custom', fill: '#123456', stroke: '#654321', lineW: 60, path: 'M 0 0 L 10 10 Z', safe: { x: 0, y: 0, w: 50, h: 50 } },
+    {
+      id: 'f_paint', type: 'roundrect',
+      slots: {
+        big: { paint: { fill: '#ffeeaa', stroke: '#112233', lineW: 9, fillAlpha: 0.4, lineAlpha: 0.7, dash: '5 3', cap: 'butt', join: 'miter', bgOn: false, lineOn: false, dashOn: false, unknown: 1 } },
+        small1: { paint: { fill: 'url(x)', lineW: 999, bgOn: 'nope' } },
+        small2: { paint: {} },
+      },
+    },
+  ]);
+  const classic = tampered.find((f) => f.id === 'frame_classic');
+  assert.equal(classic.name, '经典');
+  assert.equal(classic.type, 'classic');
+  assert.equal(classic.fill, '#FFFFFF');
+  assert.equal(classic.stroke, '#203170');
+  assert.equal(classic.lineW, 18);
+  assert.equal(classic.path, '');
+  assert.deepEqual(classic.safe, { x: 115.5, y: 28, w: 677, h: 448 });
+  assert.equal(classic.slots.big.kind, 'svg');
+  assert.equal(classic.slots.big.paint, undefined);
+  const custom = tampered.find((f) => f.id === 'f_paint');
+  assert.deepEqual(custom.slots.big.paint, {
+    fill: '#ffeeaa', stroke: '#112233', lineW: 9, fillAlpha: 0.4, lineAlpha: 0.7, dash: '5 3',
+    bgOn: false, lineOn: false, dashOn: false, cap: 'butt', join: 'miter',
+  });
+  assert.equal(custom.slots.big.paint.unknown, undefined);
+  assert.deepEqual(custom.slots.small1.paint, { lineW: 60 });
+  assert.equal(custom.slots.small2.paint, undefined);
+  assert.equal(tampered.length, 2, 'tampered classic counts once and is never duplicated');
+  const noClassic = sanitizeBubbleFrames([{ id: 'f_only', type: 'roundrect' }]);
+  assert.deepEqual(noClassic.map((f) => f.id), ['f_only', 'frame_classic']);
 });

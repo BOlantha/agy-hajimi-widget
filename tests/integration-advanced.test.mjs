@@ -336,7 +336,7 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
     defaultOptions: document.querySelector('#be-default-frame').options.length,
     stepSelects: document.querySelectorAll('[data-seq-frame]').length
   })`));
-  assert.equal(frameUi.typeSelects, 3);
+  assert.equal(frameUi.typeSelects, 2, 'classic frame is read-only (only the two editable frames have type selects)');
   assert.equal(frameUi.defaultOptions, 3);
   assert.equal(frameUi.stepSelects, 2);
   await evalPage(`(() => {
@@ -378,6 +378,16 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
 
   // Custom SVG frame: path, alpha/dash, slot transforms, safe area auto-measure and rendering.
   await evalPage(`document.querySelector('#hj-s-bubble-editor').click(); true`);
+  // Classic frame is built-in read-only: no name/type/fill/stroke/delete controls, showing a read-only badge.
+  const classicRow = JSON.parse(await evalPage(`JSON.stringify({
+    builtinRow: Boolean(document.querySelector('[data-frame-builtin="frame_classic"]')),
+    editableControls: Boolean(document.querySelector('[data-frame-name="frame_classic"], [data-frame-del="frame_classic"], [data-frame-fill="frame_classic"], [data-frame-type="frame_classic"]')),
+    text: document.querySelector('[data-frame-builtin="frame_classic"]')?.textContent || ''
+  })`));
+  assert.equal(classicRow.builtinRow, true);
+  assert.equal(classicRow.editableControls, false);
+  assert.match(classicRow.text, /内置只读/);
+  assert.equal(await evalPage(`Boolean(document.querySelector('[data-seq-ov], [data-opt-ov], #be-card-override'))`), false, 'per-item override UI is removed (data model compatibility only)');
   const customFrameId = await evalPage(`(() => {
     const t = document.querySelector('#be-new-frame-type'); t.value = 'custom';
     document.querySelector('#be-add-frame').click();
@@ -392,6 +402,11 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   await evalPage(`(() => { const el = document.querySelector('[data-frame-s1-on="${customFrameId}"]'); el.checked = false; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
   await evalPage(`document.querySelector('[data-frame-autosafe="${customFrameId}"]').click(); true`);
   await sync();
+  // Per-slot default paint (aligns original frameSlotDefaults.paint): fill/stroke/lines and bgOn toggle.
+  await evalPage(`(() => { const el = document.querySelector('[data-frame-slot-pf="${customFrameId}"][data-slot="big"][data-pf="fill"]'); el.value = '#ffeedd'; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await evalPage(`(() => { const el = document.querySelector('[data-frame-slot-pf="${customFrameId}"][data-slot="big"][data-pf="stroke"]'); el.value = '#334455'; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await evalPage(`(() => { const el = document.querySelector('[data-frame-slot-on="${customFrameId}"][data-slot="small2"][data-pf="bgOn"]'); el.checked = false; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await sync();
   const cf = store.settings.bubbleFrames.find((f) => f.id === customFrameId);
   assert.equal(cf.type, 'custom');
   assert.equal(cf.path, 'M 100 20 H 900 V 480 H 100 Z');
@@ -399,6 +414,9 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   assert.equal(cf.dash, '18 10');
   assert.equal(cf.slots.big.dx, 25);
   assert.equal(cf.slots.small1.on, false);
+  assert.equal(cf.slots.big.paint.fill, '#ffeedd');
+  assert.equal(cf.slots.big.paint.stroke, '#334455');
+  assert.equal(cf.slots.small2.paint.bgOn, false);
   assert.ok(cf.safe.w >= 40 && cf.safe.h >= 40 && cf.safe.x + cf.safe.w <= 1026 && cf.safe.y + cf.safe.h <= 700, 'auto-measured safe area stays inside the frame');
   await evalPage(`(() => { const sel = document.querySelector('#be-default-frame'); sel.value = ${JSON.stringify(customFrameId)}; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
   await sync();
@@ -412,6 +430,9 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
     dash: document.querySelector('.hj-bshape').getAttribute('stroke-dasharray'),
     fillOpacity: document.querySelector('.hj-bshape').getAttribute('fill-opacity'),
     transform: document.querySelector('.hj-bshape').getAttribute('transform') || '',
+    bigFill: document.querySelector('.hj-bshape').getAttribute('fill'),
+    bigStroke: document.querySelector('.hj-bshape').getAttribute('stroke'),
+    s2Fill: document.querySelector('.hj-b2').getAttribute('fill'),
     s1Display: document.querySelector('.hj-b1').style.display,
     safeW: document.querySelector('#hj-oval').style.getPropertyValue('--hj-safe-w')
   })`));
@@ -419,6 +440,9 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   assert.equal(customView.d, 'M 100 20 H 900 V 480 H 100 Z');
   assert.equal(customView.dash, '18 10');
   assert.equal(customView.fillOpacity, '0.5');
+  assert.equal(customView.bigFill, '#ffeedd', 'slot paint overrides the frame fill');
+  assert.equal(customView.bigStroke, '#334455', 'slot paint overrides the frame stroke');
+  assert.equal(customView.s2Fill, 'none', 'slot bgOn=false renders fill none');
   assert.match(customView.transform, /^translate\(25 0\)/);
   assert.equal(customView.s1Display, 'none');
   assert.ok(customView.safeW.endsWith('%') && parseFloat(customView.safeW) > 40 && parseFloat(customView.safeW) < 95);
@@ -749,46 +773,52 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   assert.ok(settings.reminderCards.alert && settings.reminderCards.wait && settings.reminderCards.turn);
   assert.ok(settings.reminderCards.alert.rows.some((row) => row.items.some((m) => m.type === 'image' && m.imageId === uploadedImgId)));
 
-  // P4: per-item paint overrides (quota step + slot, A/B option, choice-level fallback, card editor).
-  await evalPage(`document.querySelector('#hj-s-bubble-editor').click(); true`);
-  await evalPage(`document.querySelector('[data-seq-ov="0"]').click(); true`);
-  assert.equal(await evalPage(`Boolean(document.querySelector('#be-ov-fields'))`), true, 'step override editor opens');
-  await evalPage(`(() => {
-    const top = document.querySelector('#be-ov-fields [data-ov="top"][data-ovf="fill"]'); top.value = '#ffeeaa'; top.dispatchEvent(new Event('change', { bubbles: true }));
-    const big = document.querySelector('#be-ov-fields [data-ov="big"][data-ovf="fill"]'); big.value = '#112233'; big.dispatchEvent(new Event('change', { bubbles: true }));
-    document.querySelector('#be-ov-back').click();
-    return true;
-  })()`);
-  await evalPage(`document.querySelector('[data-opt-ov="2:0"]').click(); true`);
-  await evalPage(`(() => { const el = document.querySelector('#be-ov-fields [data-ov="top"][data-ovf="fill"]'); el.value = '#aabbcc'; el.dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('#be-ov-back').click(); return true; })()`);
-  await evalPage(`document.querySelector('[data-seq-ov="2"]').click(); true`);
-  await evalPage(`(() => { const el = document.querySelector('#be-ov-fields [data-ov="top"][data-ovf="fill"]'); el.value = '#ddeeff'; el.dispatchEvent(new Event('change', { bubbles: true })); const dash = document.querySelector('#be-ov-fields [data-ov="top"][data-ovf="dash"]'); dash.value = '6 4'; dash.dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('#be-ov-back').click(); return true; })()`);
-  await evalPage(`document.querySelector('[data-seq-edit="1"]').click(); true`);
-  await evalPage(`(() => { const el = document.querySelector('#be-card-override [data-ov="top"][data-ovf="fill"]'); el.value = '#fedcba'; el.dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('#be-back').click(); return true; })()`);
-  await evalPage(`document.querySelector('#hj-modal-close').click(); true`);
+  // Per-item paint overrides remain a data-model/render feature (original v827 removed their UI):
+  // no editor controls, but manually persisted frameOverride still renders with original semantics.
+  assert.equal(await evalPage(`Boolean(document.querySelector('[data-seq-ov], [data-opt-ov], #be-card-override'))`), false);
+  store.settings.bubbleSequence[0].frameOverride = { fill: '#ffeeaa', slots: { big: { fill: '#112233' } } };
+  store.settings.bubbleSequence[1].frameOverride = { fill: '#fedcba' };
+  store.settings.bubbleSequence[2].frameId = 'frame_roundrect';
+  store.settings.bubbleSequence[2].frameOverride = { fill: '#ddeeff', dash: '6 4' };
+  store.settings.bubbleSequence[2].options[0].frameOverride = { fill: '#aabbcc' };
+  store.rev += 1;
   await sync();
-  assert.deepEqual(store.settings.bubbleSequence[0].frameOverride, { fill: '#ffeeaa', slots: { big: { fill: '#112233' } } });
-  assert.deepEqual(store.settings.bubbleSequence[2].options[0].frameOverride, { fill: '#aabbcc' });
-  assert.deepEqual(store.settings.bubbleSequence[2].frameOverride, { fill: '#ddeeff', dash: '6 4' });
-  assert.deepEqual(store.settings.bubbleSequence[1].frameOverride, { fill: '#fedcba' });
   // Clicking the mascot shows the quota step with its own override; slot override beats top-level.
   await roleClick();
   await sleep(250);
   const stepOverridePaint = JSON.parse(await evalPage(`JSON.stringify({ bigFill: document.querySelector('.hj-bshape').getAttribute('fill'), smallFill: document.querySelector('.hj-b1').getAttribute('fill') })`));
   assert.equal(stepOverridePaint.bigFill, '#112233');
   assert.equal(stepOverridePaint.smallFill, '#ffeeaa');
-  // Click once -> card step (card editor override).
+  // Click once -> card step (card-level frameOverride).
   await evalPage(`document.querySelector('#hj-oval').click(); true`);
   await sleep(260);
   assert.equal(await evalPage(`document.querySelector('.hj-bshape').getAttribute('fill')`), '#fedcba');
-  // Click again with option A forced -> choice dash + option A fill (#aabbcc wins over choice #ddeeff).
+  // Second click -> choice. Option A has no own frameId, so it inherits the step frameId and uses
+  // item.frameOverride || step.frameOverride (whole override wins; step dash is not merged).
   await evalPage(`window.__origRandom = Math.random; Math.random = () => 0; document.querySelector('#hj-oval').click(); true`);
   await sleep(260);
-  const choiceOptionPaint = JSON.parse(await evalPage(`JSON.stringify({ fill: document.querySelector('.hj-bshape').getAttribute('fill'), dash: document.querySelector('.hj-bshape').getAttribute('stroke-dasharray') || '', quota: document.querySelector('#hj-bubble-quota').style.display, template: document.querySelector('#hj-bubble-template').style.display })`));
+  const choiceOptionPaint = JSON.parse(await evalPage(`JSON.stringify({ fill: document.querySelector('.hj-bshape').getAttribute('fill'), dash: document.querySelector('.hj-bshape').getAttribute('stroke-dasharray') || '', quota: document.querySelector('#hj-bubble-quota').style.display, template: document.querySelector('#hj-bubble-template').style.display, frame: document.querySelector('#hj-oval').dataset.frame })`));
+  assert.equal(choiceOptionPaint.frame, 'frame_roundrect');
   assert.equal(choiceOptionPaint.quota, '');
   assert.equal(choiceOptionPaint.template, 'none', 'option A is the quota option');
-  assert.equal(choiceOptionPaint.fill, '#aabbcc');
-  assert.equal(choiceOptionPaint.dash, '6 4');
+  assert.equal(choiceOptionPaint.fill, '#aabbcc', 'option override replaces the step override rather than deep-merging');
+  assert.equal(choiceOptionPaint.dash, '', 'step dash must not leak through when the item frameOverride wins');
+  // Close, then remove option A's override and reopen the same option: the step override now applies.
+  await evalPage(`document.querySelector('#hj-oval').click(); true`);
+  await sleep(260);
+  delete store.settings.bubbleSequence[2].options[0].frameOverride;
+  store.rev += 1;
+  await sync();
+  await roleClick();
+  await sleep(200);
+  await evalPage(`document.querySelector('#hj-oval').click(); true`);
+  await sleep(220);
+  await evalPage(`document.querySelector('#hj-oval').click(); true`);
+  await sleep(220);
+  const stepFallbackPaint = JSON.parse(await evalPage(`JSON.stringify({ fill: document.querySelector('.hj-bshape').getAttribute('fill'), dash: document.querySelector('.hj-bshape').getAttribute('stroke-dasharray') || '', frame: document.querySelector('#hj-oval').dataset.frame })`));
+  assert.equal(stepFallbackPaint.frame, 'frame_roundrect');
+  assert.equal(stepFallbackPaint.fill, '#ddeeff', 'step override + step frameId apply when the option has neither');
+  assert.equal(stepFallbackPaint.dash, '6 4');
   await evalPage(`Math.random = window.__origRandom; delete window.__origRandom; true`);
 
   // Force the weighted choice to option B and verify link/font/quick edit.
@@ -811,7 +841,7 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   assert.equal(choiceView.href, 'https://example.com/docs');
   assert.match(choiceView.font, /Georgia/);
   assert.equal(choiceView.hasQuick, true);
-  assert.equal(await evalPage(`document.querySelector('.hj-bshape').getAttribute('fill')`), '#ddeeff', 'choice-level override applies to the card option without its own override');
+  assert.equal(await evalPage(`document.querySelector('.hj-bshape').getAttribute('fill')`), '#ffeedd', 'an option with its own frameId ignores the step override and uses its frame paint');
   // Quick edit is opened from the rendered text module via its pencil button.
   const quickOpen = await evalPage(`(() => {
     if (document.querySelector('#__hajimi_modal_mask__').classList.contains('open')) document.querySelector('#hj-modal-close').click();

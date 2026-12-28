@@ -1257,16 +1257,28 @@ export function buildInjectScript({
     function mergeSlotPaint(f, override, kind) {
       const ov = override && typeof override === 'object' ? override : null;
       const so = ov && ov.slots && ov.slots[kind] && typeof ov.slots[kind] === 'object' ? ov.slots[kind] : null;
-      const pick = (k, def) => (so && so[k] !== undefined && so[k] !== '') ? so[k] : ((ov && ov[k] !== undefined && ov[k] !== '') ? ov[k] : (f && f[k] !== undefined ? f[k] : def));
+      const sp = f && f.slots && f.slots[kind] && f.slots[kind].paint && typeof f.slots[kind].paint === 'object' ? f.slots[kind].paint : null;
+      // 对齐原版 mergeSlotPaint：框级默认 ← 槽位默认 paint ← 逐项顶层覆盖 ← 逐项槽位覆盖。
+      const pick = (k, def) => {
+        for (const src of [so, ov, sp, f]) {
+          if (src && src[k] !== undefined && src[k] !== '') return src[k];
+        }
+        return def;
+      };
+      const bgOn = pick('bgOn', true) !== false;
+      const lineOn = pick('lineOn', true) !== false;
+      const dashOn = pick('dashOn', true) !== false;
+      const rawDash = pick('dash', '');
+      const dash = dashOn && typeof rawDash === 'string' ? rawDash.trim() : '';
       return {
-        fill: String(pick('fill', '#FFFFFF') || '#FFFFFF'),
-        stroke: String(pick('stroke', '#203170') || '#203170'),
+        fill: bgOn ? String(pick('fill', '#FFFFFF') || '#FFFFFF') : 'none',
+        stroke: lineOn ? String(pick('stroke', '#203170') || '#203170') : 'none',
         lineW: String(Math.max(0, Math.min(60, Number(pick('lineW', 18)) || 0))),
         fillAlpha: String(clampNumber(pick('fillAlpha', 1), 0, 1, 1)),
         lineAlpha: String(clampNumber(pick('lineAlpha', 1), 0, 1, 1)),
         cap: ['butt', 'square', 'round'].includes(pick('cap', 'round')) ? pick('cap', 'round') : 'round',
         join: ['miter', 'bevel', 'round'].includes(pick('join', 'round')) ? pick('join', 'round') : 'round',
-        dash: typeof pick('dash', '') === 'string' ? pick('dash', '').trim() : '',
+        dash,
       };
     }
     // Geometry is authored once in the 1026x700 frame coordinates (centred on the big
@@ -1301,25 +1313,6 @@ export function buildInjectScript({
     }
     function slotPaintAttrs(p) {
       return ' fill="' + escHtml(p.fill) + '" stroke="' + escHtml(p.stroke) + '" stroke-width="' + escHtml(p.lineW) + '" fill-opacity="' + escHtml(p.fillAlpha) + '" stroke-opacity="' + escHtml(p.lineAlpha) + '" stroke-linecap="' + escHtml(p.cap) + '" stroke-linejoin="' + escHtml(p.join) + '"' + (p.dash ? ' stroke-dasharray="' + escHtml(p.dash) + '"' : '');
-    }
-    function mergeFrameOverrides(base, over) {
-      const out = {};
-      const mergePaint = (dst, src) => {
-        if (!src || typeof src !== 'object') return;
-        for (const k of ['fill', 'stroke', 'lineW', 'fillAlpha', 'lineAlpha', 'dash', 'cap', 'join']) {
-          if (src[k] !== undefined && src[k] !== '') dst[k] = src[k];
-        }
-      };
-      mergePaint(out, base);
-      mergePaint(out, over);
-      const slots = {};
-      for (const kind of ['big', 'small1', 'small2']) {
-        const a = base && base.slots && base.slots[kind];
-        const b = over && over.slots && over.slots[kind];
-        if (a || b) { slots[kind] = {}; mergePaint(slots[kind], a); mergePaint(slots[kind], b); }
-      }
-      if (Object.keys(slots).length) out.slots = slots;
-      return Object.keys(out).length ? out : null;
     }
     let activeFrameOverride = null;
     function applyFrame(frameId, frameOverride) {
@@ -2731,13 +2724,22 @@ export function buildInjectScript({
     }
     function showSequenceItem(item) {
       const target = item && item.type === 'choice' ? pickChoiceOption(item) : item;
-      const frameId = (target && target.frameId) || (item && item.frameId) || state.bubbleFrameId;
-      const ov = mergeFrameOverrides(item && item.frameOverride, target && target !== item ? target.frameOverride : null);
+      // 对齐原版 bubbleShowSeqNext 的 frameCtx 规则：
+      //   选中项有自己的 frameId ⇒ 只用选中项自己的 frameOverride（忽略步骤级）；
+      //   选中项没设 frameId 且步骤设了 ⇒ 用步骤 frameId + (选中项 override || 步骤 override)，整份替换不合并；
+      //   其它情况 ⇒ 用选中项自己的 frameId / frameOverride。
+      let frameId = target && target.frameId;
+      let frameOverride = target && target.frameOverride ? target.frameOverride : null;
+      if (item && target && item !== target && !target.frameId && item.frameId) {
+        frameId = item.frameId;
+        frameOverride = target.frameOverride || item.frameOverride || null;
+      }
+      frameId = frameId || state.bubbleFrameId;
       if (!target || target.type === 'quota') {
         bubbleSeqIndex = Math.max(0, bubbleSeqIndex);
-        setBubbleMode('quota', ov ? { frameOverride: ov } : null, null, false, frameId);
+        setBubbleMode('quota', frameOverride ? { frameOverride } : null, null, false, frameId);
       } else {
-        setBubbleMode('template', ov ? Object.assign({}, target, { frameOverride: ov }) : target, null, false, frameId);
+        setBubbleMode('template', frameOverride ? Object.assign({}, target, { frameOverride }) : target, null, false, frameId);
       }
       readTelemetry();
     }
@@ -4055,66 +4057,12 @@ export function buildInjectScript({
         }
       });
     }
-    // Per-item paint override (card / step / A/B option): blank fields fall back to the frame.
-    function overrideFieldsHtml(ov) {
-      const src = ov && typeof ov === 'object' ? ov : {};
-      const group = (key, label, paint) => {
-        const p = paint && typeof paint === 'object' ? paint : {};
-        const field = (name, placeholder, width) => '<input class="hj-num" data-ov="' + key + '" data-ovf="' + name + '" value="' + escHtml(p[name] == null ? '' : String(p[name])) + '" placeholder="' + placeholder + '" style="width:' + (width || 62) + 'px;" title="' + placeholder + '"/>';
-        const sel = (name, opts, placeholder) => '<select class="hj-sel" data-ov="' + key + '" data-ovf="' + name + '" style="width:66px;" title="' + placeholder + '"><option value="">沿用</option>' + opts.map((v) => '<option value="' + v + '"' + (p[name] === v ? ' selected' : '') + '>' + v + '</option>').join('') + '</select>';
-        return '<div style="font-size:10.5px;color:#64748b;margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;align-items:center;"><b style="color:#475569;min-width:52px;">' + label + '</b>' +
-          field('fill', '底色 #hex', 72) + field('stroke', '描边 #hex', 72) + field('lineW', '粗细', 42) + field('fillAlpha', '底色α 0-1', 56) + field('lineAlpha', '描边α 0-1', 56) + field('dash', '虚线 6 4', 62) +
-          sel('cap', ['round', 'butt', 'square'], '端点') + sel('join', ['round', 'miter', 'bevel'], '连接') + '</div>';
-      };
-      return '<div data-ov-root>' +
-        group('top', '整体覆盖', src) +
-        group('big', '大泡覆盖', src.slots && src.slots.big) +
-        group('small1', '小1覆盖', src.slots && src.slots.small1) +
-        group('small2', '小2覆盖', src.slots && src.slots.small2) +
-        '<div style="font-size:10.5px;color:#94a3b8;margin-top:3px;">留空=沿用气泡框/上层；颜色写 #RGB 或 #RRGGBB，透明度 0–1，虚线填数字（如 6 4）。</div></div>';
-    }
-    function readOverrideFields(scope) {
-      const out = {};
-      const slots = {};
-      let error = '';
-      scope.querySelectorAll('[data-ov]').forEach((el) => {
-        const group = el.dataset.ov;
-        const field = el.dataset.ovf;
-        const raw = String(el.value == null ? '' : el.value).trim();
-        const target = group === 'top' ? out : (slots[group] || (slots[group] = {}));
-        if (!raw) return;
-        if (field === 'fill' || field === 'stroke') {
-          if (!/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(raw)) { error = error || '颜色请写 #RGB 或 #RRGGBB'; return; }
-          target[field] = raw;
-        } else if (field === 'lineW') target.lineW = Math.round(clampNumber(raw, 0, 60, 18));
-        else if (field === 'fillAlpha' || field === 'lineAlpha') target[field] = clampNumber(raw, 0, 1, 1);
-        else if (field === 'dash') {
-          if (!/^[0-9][0-9.,\\s]*$/.test(raw)) { error = error || '虚线请填数字，如 6 4'; return; }
-          target.dash = raw;
-        } else if (field === 'cap' || field === 'join') target[field] = raw;
-      });
-      for (const k of Object.keys(slots)) if (!Object.keys(slots[k]).length) delete slots[k];
-      if (Object.keys(slots).length) out.slots = slots;
-      return { ov: Object.keys(out).length ? out : null, error };
-    }
-    function bindOverrideFields(scope, container, onChange) {
-      if (!scope) return;
-      scope.querySelectorAll('[data-ov]').forEach((el) => {
-        el.onchange = () => {
-          const res = readOverrideFields(scope);
-          if (res.error) { alert(res.error); return; }
-          if (res.ov) container.frameOverride = res.ov; else delete container.frameOverride;
-          if (onChange) onChange(res.ov);
-        };
-      });
-    }
     function openBubbleEditor() {
       openModal('气泡编辑器（点击序列 / 模块排版 / 图库）', (bd) => {
         let editingIndex = -1;
         let editingOption = null;
         let editingReminderKey = null;
         let editingCard = null;
-        let editingOverride = null;
         let dragged = null;
         const reminderLabels = { turn: '本轮消耗提示', alert: '额度预警提示', wait: '等待提示' };
         const defaultReminderCard = (key) => {
@@ -4138,33 +4086,6 @@ export function buildInjectScript({
         const rememberRootFocus = () => document.activeElement;
         const renderRoot = () => {
           if (!modalMask.classList.contains('open')) return;
-          if (editingOverride) {
-            const si = editingOverride.si;
-            const oi = editingOverride.oi;
-            const parent = bubbleSequence()[si];
-            const target = parent && oi != null ? (parent.options && parent.options[oi]) : parent;
-            const label = oi == null
-              ? ('第 ' + (si + 1) + ' 项：' + (parent && parent.type === 'quota' ? '额度步' : (parent && parent.name) || '卡片'))
-              : ('第 ' + (si + 1) + ' 项 A/B 选项 ' + String.fromCharCode(65 + oi) + '：' + (target && target.type === 'quota' ? '额度' : (target && target.name) || '卡片'));
-            bd.innerHTML = '<div class="hj-card"><div class="hj-card-t"><button class="hj-mbtn ghost" id="be-ov-back">← 返回并保存</button><button class="hj-mbtn ghost" id="be-ov-clear">清空覆盖</button></div>' +
-              '<div style="font-size:11px;color:#64748b;">' + escHtml(label) + ' · 仅覆盖这一项（不影响其他步骤）；字段留空沿用气泡框。</div>' +
-              '<div id="be-ov-fields">' + overrideFieldsHtml(editingOverride.draft.frameOverride || null) + '</div></div>';
-            bd.querySelector('#be-ov-clear').onclick = () => { editingOverride.draft.frameOverride = null; renderRoot(); };
-            bd.querySelector('#be-ov-back').onclick = () => {
-              const arr = bubbleSequence().slice();
-              if (!arr[si]) { editingOverride = null; renderRoot(); return; }
-              const item = cloneJson(arr[si]);
-              const tgt = oi == null ? item : (item && item.options && item.options[oi]);
-              if (tgt) {
-                if (editingOverride.draft.frameOverride) tgt.frameOverride = cloneJson(editingOverride.draft.frameOverride);
-                else delete tgt.frameOverride;
-              }
-              arr[si] = item;
-              state.bubbleSequence = arr; save(); bubbleSeqIndex = -1; editingOverride = null; renderRoot();
-            };
-            bindOverrideFields(bd.querySelector('#be-ov-fields'), editingOverride.draft);
-            return;
-          }
           const seq = bubbleSequence();
           const images = bubbleImageResources();
           const seqRows = seq.map((item, i) => {
@@ -4178,13 +4099,11 @@ export function buildInjectScript({
               editButtons = options.map((opt, oi) => (opt.type === 'card' ? '<button class="hj-mbtn" data-seq-option-edit="' + i + ':' + oi + '">编辑 ' + String.fromCharCode(65 + oi) + '</button>' : '') +
                 '<button class="hj-mbtn ghost" data-choice-toggle="' + i + ':' + oi + '">' + (opt.type === 'quota' ? '改卡片' : '改额度') + '</button>' +
                 '<input class="hj-num" type="number" min="1" max="100" value="' + (opt.weight || 1) + '" data-choice-w="' + i + ':' + oi + '" title="A/B 权重" style="width:46px;"/>' +
-                '<button class="hj-mbtn ghost" data-opt-ov="' + i + ':' + oi + '" title="该选项的 paint 覆盖">覆盖</button>' +
                 '<select class="hj-sel" data-opt-frame="' + i + ':' + oi + '" title="该选项气泡框" style="max-width:84px;">' + frameSelectOptions(opt.frameId || '', true) + '</select>').join('');
             }
             return '<div class="hj-seq-item"><b style="width:22px;">' + (i + 1) + '</b><span style="flex:1;">' + escHtml(label) + '</span>' +
               editButtons +
               '<select class="hj-sel" data-seq-frame="' + i + '" title="此项使用的气泡框" style="max-width:92px;">' + frameSelectOptions(item.frameId || '', true) + '</select>' +
-              '<button class="hj-mbtn ghost" data-seq-ov="' + i + '" title="此项的 paint 覆盖">覆盖</button>' +
               '<button class="hj-mbtn ghost" data-seq-up="' + i + '"' + (i === 0 ? ' disabled' : '') + '>↑</button>' +
               '<button class="hj-mbtn ghost" data-seq-down="' + i + '"' + (i === seq.length - 1 ? ' disabled' : '') + '>↓</button>' +
               (seq.length > 1 ? '<button class="hj-mbtn danger" data-seq-del="' + i + '">删</button>' : '') + '</div>';
@@ -4226,6 +4145,13 @@ export function buildInjectScript({
               '</div>';
             const cap = ['round', 'butt', 'square'].includes(f.cap) ? f.cap : 'round';
             const join = ['round', 'miter', 'bevel'].includes(f.join) ? f.join : 'round';
+            const slotPaintRow = (kind, label) => {
+              const p = f.slots && f.slots[kind] && f.slots[kind].paint && typeof f.slots[kind].paint === 'object' ? f.slots[kind].paint : {};
+              const fld = (name, ph, w) => '<input class="hj-num" data-frame-slot-pf="' + id + '" data-slot="' + kind + '" data-pf="' + name + '" value="' + escHtml(p[name] == null ? '' : String(p[name])) + '" placeholder="' + ph + '" style="width:' + (w || 62) + 'px;" title="' + ph + '"/>';
+              const sel = (name, opts) => '<select class="hj-sel" data-frame-slot-pf="' + id + '" data-slot="' + kind + '" data-pf="' + name + '" style="width:66px;"><option value="">沿用</option>' + opts.map((v) => '<option value="' + v + '"' + (p[name] === v ? ' selected' : '') + '>' + v + '</option>').join('') + '</select>';
+              const chk = (name, labelTxt) => '<label style="font-size:10.5px;color:#64748b;display:inline-flex;align-items:center;gap:3px;"><input class="hj-chk" type="checkbox" data-frame-slot-on="' + id + '" data-slot="' + kind + '" data-pf="' + name + '"' + (p[name] !== false ? ' checked' : '') + '/>' + labelTxt + '</label>';
+              return '<div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:3px;"><b style="font-size:10.5px;color:#475569;min-width:40px;">' + label + '</b>' + fld('fill', '底色 #hex', 72) + fld('stroke', '描边 #hex', 72) + fld('lineW', '粗细', 42) + fld('fillAlpha', '底色α 0-1', 56) + fld('lineAlpha', '描边α 0-1', 56) + fld('dash', '虚线 6 4', 62) + sel('cap', ['round', 'butt', 'square']) + sel('join', ['round', 'miter', 'bevel']) + chk('bgOn', '底色开') + chk('lineOn', '描边开') + '</div>';
+            };
             return '<details style="width:100%;margin-top:2px;"><summary style="cursor:pointer;font-size:10.5px;color:#64748b;">高级：样式 / 槽位 / 安全区</summary>' +
               '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;">' +
                 fnum('data-frame-fa', '底色α', clampNumber(f.fillAlpha, 0, 1, 1), 0, 1, 0.05) +
@@ -4242,6 +4168,7 @@ export function buildInjectScript({
                 '<label style="font-size:10.5px;color:#64748b;display:inline-flex;align-items:center;gap:3px;"><input class="hj-chk" type="checkbox" data-frame-s2-on="' + id + '"' + (slots.small2.on ? ' checked' : '') + '/>小2显示</label>' +
               '</div>' +
               slotImageRow('big', '大泡图', slots.big) + slotImageRow('small1', '小1图', slots.small1) + slotImageRow('small2', '小2图', slots.small2) +
+              '<details style="width:100%;margin-top:4px;"><summary style="cursor:pointer;font-size:10.5px;color:#64748b;">槽位默认 paint（可选，留空=沿用框级）</summary>' + slotPaintRow('big', '大泡') + slotPaintRow('small1', '小1') + slotPaintRow('small2', '小2') + '</details>' +
               '<div style="margin-top:4px;"><textarea class="hj-textarea" data-frame-path="' + id + '" placeholder="自定义 SVG path（类型=自定义时生效），支持 M/L/H/V/C/S/Q/T/A/Z 指令" style="min-height:38px;font-size:10.5px;">' + escHtml(f.path || '') + '</textarea></div>' +
               '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px;">' +
                 fnum('data-frame-safe-x', '安全区x', safe.x, 0, 1026, 1) + fnum('data-frame-safe-y', '安全区y', safe.y, 0, 700, 1) + fnum('data-frame-safe-w', '宽', safe.w, 40, 1026, 1) + fnum('data-frame-safe-h', '高', safe.h, 40, 700, 1) +
@@ -4250,16 +4177,25 @@ export function buildInjectScript({
           };
           const framesHtml = '<div class="hj-card"><div class="hj-card-t"><span>气泡框库（' + frames.length + '）</span><span><select class="hj-sel" id="be-new-frame-type" style="width:84px;"><option value="classic">经典</option><option value="roundrect">圆角</option><option value="zigzag">锯齿</option><option value="custom">自定义</option></select> <button class="hj-mbtn" id="be-add-frame">+ 新建框</button></span></div>' +
             '<div class="hj-mrow"><span class="hj-mlbl">默认气泡框</span><select class="hj-sel" id="be-default-frame">' + frames.map((f) => '<option value="' + escHtml(f.id) + '"' + (f.id === state.bubbleFrameId ? ' selected' : '') + '>' + escHtml(f.name || '气泡框') + ' · ' + escHtml(FRAME_TYPE_LABEL[f.type] || f.type) + '</option>').join('') + '</select></div>' +
-            '<div style="display:flex;flex-direction:column;gap:6px;">' + frames.map((f) => '<div class="hj-row-item" style="flex-wrap:wrap;gap:6px;">' +
-              framePreviewSvg(f, 72, 49) +
-              '<input class="hj-num" data-frame-name="' + escHtml(f.id) + '" value="' + escHtml(f.name || '') + '" style="width:84px;" title="框名称"/>' +
-              '<select class="hj-sel" data-frame-type="' + escHtml(f.id) + '" style="width:74px;" title="框类型">' + ['classic', 'roundrect', 'zigzag', 'custom'].map((t) => '<option value="' + t + '"' + (t === f.type ? ' selected' : '') + '>' + FRAME_TYPE_LABEL[t] + '</option>').join('') + '</select>' +
-              '<label style="font-size:10.5px;color:#64748b;display:inline-flex;align-items:center;gap:3px;">底色<input type="color" data-frame-fill="' + escHtml(f.id) + '" value="' + escHtml(f.fill || '#FFFFFF') + '" style="width:24px;height:20px;padding:0;border:none;background:none;"/></label>' +
-              '<label style="font-size:10.5px;color:#64748b;display:inline-flex;align-items:center;gap:3px;">描边<input type="color" data-frame-stroke="' + escHtml(f.id) + '" value="' + escHtml(f.stroke || '#203170') + '" style="width:24px;height:20px;padding:0;border:none;background:none;"/></label>' +
-              '<label style="font-size:10.5px;color:#64748b;display:inline-flex;align-items:center;gap:3px;">粗细<input class="hj-num" type="number" min="0" max="60" data-frame-w="' + escHtml(f.id) + '" value="' + escHtml(String(f.lineW == null ? 18 : f.lineW)) + '" style="width:44px;"/></label>' +
-              (f.id === state.bubbleFrameId ? '<span style="font-size:10.5px;color:#4f6ef7;font-weight:700;">默认</span>' : '<button class="hj-mbtn ghost" data-frame-use="' + escHtml(f.id) + '">设为默认</button>') +
-              (frames.length > 1 ? '<button class="hj-mbtn danger" data-frame-del="' + escHtml(f.id) + '">删</button>' : '') + frameAdvanced(f) + '</div>').join('') + '</div>' +
-            '<div style="font-size:10.5px;color:#64748b;">每步点击序列（含 A/B 每个选项）可单独选框；自定义卡片/提醒卡编辑页也能指定框。高级里可改自定义 SVG path、底色/描边透明度、虚线/端点/连接、槽位位移缩放开关、槽位改为图片（取自下方气泡图库，可单独设图缩放/透明度）、文字安全区（支持按形状或图片不透明范围自动测量）。</div></div>';
+            '<div style="display:flex;flex-direction:column;gap:6px;">' + frames.map((f) => {
+              if (f.id === 'frame_classic') {
+                return '<div class="hj-row-item" style="flex-wrap:wrap;gap:6px;" data-frame-builtin="frame_classic">' +
+                  framePreviewSvg(f, 72, 49) +
+                  '<span style="flex:1;font-weight:600;">经典（内置只读）</span>' +
+                  (f.id === state.bubbleFrameId ? '<span style="font-size:10.5px;color:#4f6ef7;font-weight:700;">默认</span>' : '<button class="hj-mbtn ghost" data-frame-use="frame_classic">设为默认</button>') +
+                  '</div>';
+              }
+              return '<div class="hj-row-item" style="flex-wrap:wrap;gap:6px;">' +
+                framePreviewSvg(f, 72, 49) +
+                '<input class="hj-num" data-frame-name="' + escHtml(f.id) + '" value="' + escHtml(f.name || '') + '" style="width:84px;" title="框名称"/>' +
+                '<select class="hj-sel" data-frame-type="' + escHtml(f.id) + '" style="width:74px;" title="框类型">' + ['classic', 'roundrect', 'zigzag', 'custom'].map((t) => '<option value="' + t + '"' + (t === f.type ? ' selected' : '') + '>' + FRAME_TYPE_LABEL[t] + '</option>').join('') + '</select>' +
+                '<label style="font-size:10.5px;color:#64748b;display:inline-flex;align-items:center;gap:3px;">底色<input type="color" data-frame-fill="' + escHtml(f.id) + '" value="' + escHtml(f.fill || '#FFFFFF') + '" style="width:24px;height:20px;padding:0;border:none;background:none;"/></label>' +
+                '<label style="font-size:10.5px;color:#64748b;display:inline-flex;align-items:center;gap:3px;">描边<input type="color" data-frame-stroke="' + escHtml(f.id) + '" value="' + escHtml(f.stroke || '#203170') + '" style="width:24px;height:20px;padding:0;border:none;background:none;"/></label>' +
+                '<label style="font-size:10.5px;color:#64748b;display:inline-flex;align-items:center;gap:3px;">粗细<input class="hj-num" type="number" min="0" max="60" data-frame-w="' + escHtml(f.id) + '" value="' + escHtml(String(f.lineW == null ? 18 : f.lineW)) + '" style="width:44px;"/></label>' +
+                (f.id === state.bubbleFrameId ? '<span style="font-size:10.5px;color:#4f6ef7;font-weight:700;">默认</span>' : '<button class="hj-mbtn ghost" data-frame-use="' + escHtml(f.id) + '">设为默认</button>') +
+                (frames.length > 1 ? '<button class="hj-mbtn danger" data-frame-del="' + escHtml(f.id) + '">删</button>' : '') + frameAdvanced(f) + '</div>';
+            }).join('') + '</div>' +
+            '<div style="font-size:10.5px;color:#64748b;">经典框为内置只读；其余框可新建/编辑/删。每步点击序列（含 A/B 每个选项）与卡片/提醒卡可指定框。高级里可改自定义 SVG path、底色/描边透明度、虚线/端点/连接、槽位默认 paint（底色/描边/开关）、槽位位移缩放/图片/预设或 SVG 代码、文字安全区（支持按形状或图片不透明范围自动测量）。</div></div>';
           bd.innerHTML = '<div class="hj-card"><div class="hj-card-t"><span>点击序列</span><span><button class="hj-mbtn" id="be-add-card">+ 自定义卡片</button> <button class="hj-mbtn" id="be-add-choice">+ A/B 加权选择</button> <button class="hj-mbtn ghost" id="be-reset">恢复默认</button></span></div>' +
             seqRows +
             '<div style="font-size:11px;color:#64748b;">原版 dsh-whale-widget 交互：点角色时气泡关闭则从第 1 项弹出；正显示语录/卡片则回到第 1 项（额度卡）；已是第 1 项仅续时。点气泡在语录/自定义卡片之间切换（A/B 每轮按权重抽一个且不连续重复），最后一张再点收起。</div></div>' +
@@ -4331,25 +4267,6 @@ export function buildInjectScript({
               if (!choice || !Array.isArray(choice.options) || !choice.options[oi]) return;
               if (sel.value) choice.options[oi].frameId = sel.value; else delete choice.options[oi].frameId;
               arr[si] = choice; state.bubbleSequence = arr; save();
-            };
-          });
-          bd.querySelectorAll('[data-seq-ov]').forEach((btn) => {
-            btn.onclick = () => {
-              const si = Number(btn.dataset.seqOv);
-              const item = bubbleSequence()[si];
-              if (!item) return;
-              editingOverride = { si, oi: null, draft: { frameOverride: cloneJson(item.frameOverride || null) } };
-              renderRoot();
-            };
-          });
-          bd.querySelectorAll('[data-opt-ov]').forEach((btn) => {
-            btn.onclick = () => {
-              const [si, oi] = btn.dataset.optOv.split(':').map(Number);
-              const choice = bubbleSequence()[si];
-              const opt = choice && choice.options && choice.options[oi];
-              if (!opt) return;
-              editingOverride = { si, oi, draft: { frameOverride: cloneJson(opt.frameOverride || null) } };
-              renderRoot();
             };
           });
           bd.querySelectorAll('[data-frame-use]').forEach((btn) => {
@@ -4466,6 +4383,32 @@ export function buildInjectScript({
                 if (cleaned) sl.svgCode = cleaned; else delete sl.svgCode;
               });
             };
+          });
+          const writeSlotPaint = (id, kind, pf, value) => mutateFrame(id, (f) => {
+            const sl = slotsOfFrame(f)[kind];
+            if (!sl) return;
+            if (!sl.paint || typeof sl.paint !== 'object') sl.paint = {};
+            if (value === undefined || value === '') delete sl.paint[pf]; else sl.paint[pf] = value;
+            if (!Object.keys(sl.paint).length) delete sl.paint;
+          });
+          bd.querySelectorAll('[data-frame-slot-pf]').forEach((el) => {
+            el.onchange = () => {
+              const id = el.dataset.frameSlotPf, kind = el.dataset.slot, pf = el.dataset.pf;
+              const raw = String(el.value == null ? '' : el.value).trim();
+              if (!raw) { writeSlotPaint(id, kind, pf, ''); return; }
+              if (pf === 'fill' || pf === 'stroke') {
+                if (!/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(raw)) { alert('颜色请写 #RGB 或 #RRGGBB'); return; }
+                writeSlotPaint(id, kind, pf, raw);
+              } else if (pf === 'lineW') writeSlotPaint(id, kind, pf, Math.round(clampNumber(raw, 0, 60, 18)));
+              else if (pf === 'fillAlpha' || pf === 'lineAlpha') writeSlotPaint(id, kind, pf, clampNumber(raw, 0, 1, 1));
+              else if (pf === 'dash') {
+                if (!/^[0-9][0-9.,\\s]*$/.test(raw)) { alert('虚线请填数字，如 6 4'); return; }
+                writeSlotPaint(id, kind, pf, raw);
+              } else if (pf === 'cap' || pf === 'join') writeSlotPaint(id, kind, pf, raw);
+            };
+          });
+          bd.querySelectorAll('[data-frame-slot-on]').forEach((cb) => {
+            cb.onchange = () => writeSlotPaint(cb.dataset.frameSlotOn, cb.dataset.slot, cb.dataset.pf, cb.checked);
           });
           bd.querySelectorAll('[data-frame-dash]').forEach((inp) => {
             inp.onchange = () => {
@@ -4593,7 +4536,6 @@ export function buildInjectScript({
           bd.innerHTML = '<div class="hj-card"><div class="hj-card-t"><button class="hj-mbtn ghost" id="be-back">← 返回并保存</button><button class="hj-mbtn ghost" id="be-cancel-edit">返回不保存</button></div>' +
             '<div class="hj-mrow"><span class="hj-mlbl">卡片名</span><input class="hj-textarea" id="be-card-name" style="min-height:0;padding:4px 7px;" value="' + escHtml(editingCard.name || '') + '"/></div>' +
             '<div class="hj-mrow"><span class="hj-mlbl">气泡框</span><select class="hj-sel" id="be-card-frame">' + frameSelectOptions(editingCard.frameId || '', true) + '</select><span style="font-size:10.5px;color:#64748b;">此卡片/提醒使用</span></div>' +
-            '<details class="hj-card" style="padding:8px;"><summary style="cursor:pointer;font-size:11px;color:#475569;">样式覆盖（仅此卡片/提醒，可选）</summary><div id="be-card-override" style="margin-top:4px;">' + overrideFieldsHtml(editingCard.frameOverride || null) + '</div></details>' +
             '<div style="font-size:10.5px;color:#64748b;">拖拽 ⠿ 可重排整行/模块；触摸端长按 ⠿ 0.4 秒后拖动；支持并入上行、拆行、模块库。每卡最多 6 行、每行 6 个模块。占位符 {quota} {fivehour} {today} {session} {tokens} {spent} {weekly} {prompt}。</div></div>' +
             '<div id="be-edit-body" style="display:flex;flex-direction:column;gap:8px;">' + rowsHtml + '</div>' +
             '<button class="hj-mbtn" id="be-add-row">+ 添加一行</button>' + libEditor;
@@ -4629,7 +4571,6 @@ export function buildInjectScript({
             if (cardFrameSel.value) editingCard.frameId = cardFrameSel.value;
             else delete editingCard.frameId;
           };
-          bindOverrideFields(bd.querySelector('#be-card-override'), editingCard);
           bd.querySelector('#be-back').onclick = () => finishEdit(true);
           bd.querySelector('#be-cancel-edit').onclick = () => finishEdit(false);
           bd.querySelector('#be-add-row').onclick = () => { if (editingCard.rows.length >= 6) return; editingCard.rows.push({ items: [] }); renderEditor(); };

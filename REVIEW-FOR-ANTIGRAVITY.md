@@ -248,8 +248,8 @@ tests/*.test.mjs + 新 settings/integration-features 测试
 - **P4 首版并非真正生效，本轮修完**：首版 `frameSlotOf()` 没有返回 `svgPreset`/`svgCode`，导致预设与槽位 SVG 代码在渲染端永远读不到；`frameOverride` 只在卡片 payload 上生效，quota 步/A-B quota 选项/choice 顶层覆盖丢失；`slotPresetPath` 小泡中心误用 432/562 与 560/650，且无编辑器入口、无渲染 E2E。
 - **修正后**：
   - `frameSlotOf` 透传并经自包含 `cleanSvgCode` 再净化 `svgPreset`/`svgCode`；预设支持 `classic/roundrect/zigzag/star/heart/diamond`；槽位几何统一在 1026×700 坐标（454/247）生成，小泡经 `translate(352 561)/translate(442 646) scale(rx/373, ry/232)` 映射进原版椭圆外接框；`applyFrame`/预览/自动安全区均使用；`slotPaintAttrs` 统一继承 fill/stroke/lineW/fillAlpha/lineAlpha/cap/join/dash。
-  - `mergeFrameOverrides` 合并 step/choice 层与选项层（选项字段优先）；`showSequenceItem`（含 quota 步/选项）与 `handleMascotClick`（额度步）传递覆盖；`applyStoreBundle` 气泡打开时保留 `activeFrameOverride`。
-  - 编辑器：框库高级区每槽位新增 SVG 预设下拉 + 槽位 SVG 代码输入（保存前净化，事件属性被剥离，非法提示）；点击序列每步与 A/B 每选项新增“覆盖”页面（顶层+大泡+小1+小2 paint 字段，留空沿用）；卡片/提醒卡编辑页新增“样式覆盖”折叠区。
+- ~~`mergeFrameOverrides` 合并 step/choice 层与选项层~~（已在 20:55 撤回为原版 frameCtx 语义，见下节）；`showSequenceItem`（含 quota 步/选项）与 `handleMascotClick`（额度步）传递覆盖；`applyStoreBundle` 气泡打开时保留 `activeFrameOverride`。
+- 编辑器：框库高级区每槽位新增 SVG 预设下拉 + 槽位 SVG 代码输入（保存前净化，事件属性被剥离，非法提示）。（步骤/选项/卡片 frameOverride 编辑入口已在 20:55 按原版 v827 撤掉，只保留数据兼容与渲染。）
 - **内置气泡图移除收尾**：保留工作区未提交改动（移除 `bubble:petpet`/`bubble:money1` 与空 `BUILTIN_BUBBLE_IMAGES`）；高级 E2E 改为画布上传 128×128 PNG 作为槽位图片与预警卡图片，features E2E 缩略图断言改为上传后 ≥1；README/本稿同步。
 - **5h 修复补充**：`c88c513` 基础上，auto 模式下只要存在重置时间未过的 `gemini-5h` 样本且实时只返回第三方桶，就保留该样本（不受 30 分钟新鲜度限制；仍要求重置未过期）；新增 `tests/quota.test.mjs` 回归用例。
 - **验证**：`node --test tests/*.test.mjs` → **78/78 通过**（75 纯逻辑 + 3 Edge E2E）；注入脚本约 345KB，测试上限调为 380KB。Antigravity 当前未运行、CDP 3060 不可达，本轮未实机重新注入；P4、上传图库、标题栏避让与 1.5s 长按均由无头 Edge E2E 覆盖。
@@ -259,3 +259,10 @@ tests/*.test.mjs + 新 settings/integration-features 测试
 - **改动**：`renderer.mjs` 增加 `.hj-oval.hj-textsafe` 样式与 `applyFrame()` 类切换（默认经典框 safe 保持 stock 时不加类，保留原固定 66%×64% + nowrap 外观）；文字层 `height:auto/overflow:visible`，额度、语录、模板、等待文案统一允许 normal 换行且不拆数字，info/status/tpl 行允许 flex-wrap；模板条目不再被固定 188/192px 限制在窄安全区内溢出。
 - **测试**：`tests/integration-advanced.test.mjs` 新增安全区换行 E2E（收窄 safe `{363,250,300,200}` 后标题多行、计时器换到 5h 标签下方、文字层高度自动超出安全区、卡片条目宽度不超安全区；恢复经典框后 `hj-textsafe` 移除且 `.hj-info-row` 为 nowrap）。
 - **验证**：`node --test tests/*.test.mjs` → **78/78 通过**；`node --check` 与注入脚本编译通过。Antigravity 仍未运行，本轮未实机注入。
+
+## 2026-12-28 20:55 框模型对齐（DSH）
+
+- **经典框只读**：`classicBubbleFrame()` 强制 `frame_classic` 归一化为内置定义（#FFFFFF/#203170/18、无 dash、safe 115.5/28/677/448、默认 slots），缺失时自动追加（空数组仍回默认三框，保持原有默认）；编辑器里经典行只有预览+“经典（内置只读）”+设默认/默认标记，无可编辑/删除/高级控件。
+- **槽位默认 paint**：`slots.*.paint` 支持 `fill/stroke/lineW/fillAlpha/lineAlpha/dash/cap/join/bgOn/lineOn/dashOn`；`mergeSlotPaint` 优先级：逐项槽位覆盖 > 逐项顶层覆盖 > 槽位 paint > 框级 paint；`bgOn:false`/`lineOn:false`/`dashOn:false` 生效；框库高级新增大泡/小1/小2 paint 输入区（预览与渲染共用）。
+- **覆盖语义与 UI**：按原版 v827 撤掉步骤/选项/卡片上的 frameOverride 编辑入口（保留 data model、清洗、持久化与渲染兼容）。`showSequenceItem` 对齐 `bubbleShowSeqNext`：选中项有 `frameId` → 仅用自身 `frameOverride`；选中项无 `frameId` 且步骤有 → 用步骤 `frameId` + `(item.frameOverride || step.frameOverride)` 整份替换不合并；其它 → 选中项自身；额度步用自身 frameId/frameOverride。
+- **验证**：全量 **79/79 通过**（76 纯逻辑 + 3 Edge E2E）；注入脚本编译约 344KB；Antigravity 仍未运行（CDP 3060 不可达），本轮未实机注入。
