@@ -7,7 +7,7 @@
 - [ ] **GitHub**：当前仓库没有 `remote`，本机也没有 `gh` CLI / 登录态；需要你创建（或用已有）GitHub 仓库并完成首次 push。
 - [ ] **身份字段**：`plugin.json` 里 `author.name` 目前为 `Hajimi Widget Contributors`，`homepage`/`repository` 留空（拿到 GitHub 地址后补上）。
 - [ ] **许可证**：已加 MIT `LICENSE`（保留 `dsh-whale-widget` 的 MIT 版权声明）；素材许可见下方「素材风险」。
-- [ ] **素材风险（建议公开前处理）**：`assets/dsniang.png`、`assets/rua.gif` 以及 7 个提示音来自 `dsh-whale-widget`；其 `PROVENANCE.md` 明确说明其 `assets/**` **不在 MIT 范围、不授予再许可**。[PROVENANCE.md](PROVENANCE.md) 已如实记录。公开上架前请二选一：替换/移除这些素材，或取得原作者许可。
+- [x] **素材决定（已确认沿用）**：`assets/dsniang.png`、`assets/rua.gif` 以及 7 个提示音继续沿用现有素材，不替换/不移除；来源与许可范围见 [PROVENANCE.md](PROVENANCE.md)（其 `assets/**` 不在 MIT 范围，如实记录 as-is 来源；若原作者提出权利主张再替换或移除）。
 - [ ] **官方市场合规风险**：本插件用插件 sidecar + 本地 CDP 注入 Antigravity App 页面。官方文档支持插件 sidecar；但 UI 注入是否能通过 Google 人工审核无法保证，最终以 Marketplace review 为准。
 
 ## 1. 本地打包（已就绪）
@@ -106,4 +106,4 @@ AGY Market 是 Antigravity 右侧 Sidebar 的社区插件市场（客户端：<h
 
 - 已完成：logo、`plugin.json` 完整元数据、`sidecar.json` 清理、`LICENSE`、`PROVENANCE.md`、`agy-market.json`、精简版 `README.md`（中文）+ `README.en.md`、老 README 移至 `docs/DEVELOPMENT.md`、打包脚本 `scripts/package-release.mjs`、本地发布包（见 `dist/`）。
 - 我不能代做：登录 GitHub/创建远程仓库/推送（无 `gh` 登录态、无 remote）、提交 Google 表单（需你的 Google 账号）、Fork PR 到 AGY Market 或 awesome list（需 GitHub 登录）、安装本地 `agy` CLI 验证；也不能替你决定素材再分发授权。
-- 等你给我：**GitHub 用户名 / 仓库名（或已有仓库 URL）、想展示的作者名、是否替换/移除 DSH 原版素材**。给我 GitHub 信息后，我可以把 `repository`/`homepage`、AGY Market YAML 与 README 安装命令里的链接全部填好并提交本地 commit；你只需登录 GitHub 推送 + 填 Google 表单/提 PR。
+- 等你给我：**GitHub 用户名 / 仓库名（或已有仓库 URL）、想展示的作者名**（素材已确认沿用现有文件）。给我 GitHub 信息后，我可以把 `repository`/`homepage`、AGY Market YAML 与 README 安装命令里的链接全部填好并提交本地 commit；你只需登录 GitHub 推送 + 填 Google 表单/提 PR。
