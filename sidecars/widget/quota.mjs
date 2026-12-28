@@ -110,9 +110,12 @@ export function augmentRecordsWithObservations(records, observations) {
       if (!thirdByAccount.has(account)) thirdByAccount.set(account, []);
       thirdByAccount.get(account).push({ atMs, fraction: third });
     }
+    const obsModel = String(obs.model || '').toLowerCase();
+    const isNonGeminiObs = Boolean(obsModel) && !obsModel.includes('gemini');
     const five = Number(obs.fiveHourFraction);
     const resetMs = Number(obs.fiveHourResetMs);
     if (
+      !isNonGeminiObs &&
       Number.isFinite(five) &&
       five >= 0 &&
       five <= 1 &&
