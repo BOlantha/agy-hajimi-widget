@@ -60,7 +60,7 @@ export function buildInjectScript({
         --hj-base: calc(var(--hj-img-w) / 0.5945);
         --hj-u: calc(var(--hj-base) / 1026);
         position: fixed;
-        right: 14px;
+        right: 0px;
         bottom: 0;
         width: var(--hj-base);
         height: var(--hj-base);
@@ -2231,9 +2231,9 @@ export function buildInjectScript({
       root.style.setProperty('--hj-img-w', w + 'px');
       root.style.setProperty('--hj-img-h', renderedH + 'px');
 
-      const maxRight = Math.max(0, window.innerWidth - base - 14);
+      const maxRight = Math.max(0, window.innerWidth - base);
       const maxBottom = Math.max(0, window.innerHeight - base - widgetTopMin());
-      state.right = clampNumber(state.right, 0, maxRight, Math.min(14, maxRight));
+      state.right = clampNumber(state.right, 0, maxRight, 0);
       state.bottom = clampNumber(state.bottom, 0, maxBottom, 0);
       const rightPad = state.avoidScrollbar ? Math.max(0, Number(state.scrollbarWidth) || 0) : 0;
       const effectiveRight = clampNumber(
@@ -2833,14 +2833,14 @@ export function buildInjectScript({
       if (!moved) return;
       const curW = Math.max(120, Math.min(260, Number(state.width) || 196));
       const curBase = Math.ceil(curW / 0.5945);
-      const maxRight = Math.max(0, window.innerWidth - curBase - 14);
+      const maxRight = Math.max(0, window.innerWidth - curBase);
       const maxBottom = Math.max(0, window.innerHeight - curBase - widgetTopMin());
       let nextRight = Math.max(0, Math.min(maxRight, startRight - dx));
       let nextBottom = Math.max(0, Math.min(maxBottom, startBottom - dy));
       if (state.snapOn) {
         const sd = getSnapDistances();
         const sR = sd.right, sL = sd.left, sB = sd.bottom, sT = sd.top;
-        if (sR > 0 && nextRight < sR) nextRight = 14;
+        if (sR > 0 && nextRight < sR) nextRight = 0;
         else if (sL > 0 && nextRight > maxRight - sL) nextRight = maxRight;
         if (sB > 0 && nextBottom < Math.min(sB, 42)) nextBottom = 0;
         else if (sT > 0 && nextBottom > maxBottom - sT) nextBottom = maxBottom;
@@ -2870,13 +2870,13 @@ export function buildInjectScript({
       if (moved) {
         const curW = Math.max(120, Math.min(260, Number(state.width) || 196));
         const curBase = Math.ceil(curW / 0.5945);
-        const maxRight = Math.max(0, window.innerWidth - curBase - 14);
+        const maxRight = Math.max(0, window.innerWidth - curBase);
         const maxBottom = Math.max(0, window.innerHeight - curBase - widgetTopMin());
         if (state.snapOn) {
           const sd = getSnapDistances();
           const sR = sd.right, sL = sd.left, sB = sd.bottom, sT = sd.top;
           if (sR > 0 || sL > 0) {
-            state.right = state.right > maxRight / 2 ? (sL > 0 ? maxRight : state.right) : (sR > 0 ? 14 : state.right);
+            state.right = state.right > maxRight / 2 ? (sL > 0 ? maxRight : state.right) : (sR > 0 ? 0 : state.right);
           }
           if (sB > 0 && state.bottom <= sB) state.bottom = 0;
           else if (sT > 0 && state.bottom >= maxBottom - sT) state.bottom = maxBottom;
@@ -5382,7 +5382,7 @@ export function buildInjectScript({
     sSbw.addEventListener('change', () => { state.scrollbarWidth = Math.max(0, Math.min(60, Number(sSbw.value) || 17)); applyPos(); save(); });
     sHideB.addEventListener('change', () => { state.hideBurger = sHideB.checked; applyPos(); save(); });
     root.querySelector('#hj-s-reset').addEventListener('click', () => {
-      state.right = 14; state.bottom = 0; applyPos(); save();
+      state.right = 0; state.bottom = 0; applyPos(); save();
     });
     root.querySelector('#hj-s-hide').addEventListener('click', () => {
       menuEl.classList.remove('open');
