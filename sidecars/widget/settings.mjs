@@ -285,17 +285,18 @@ function cleanFrameColor(value, fallback) {
   return /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(s) ? s : fallback;
 }
 
-export const SLOT_SVG_PRESETS = Object.freeze(['', 'classic', 'roundrect', 'star', 'heart', 'diamond']);
+export const SLOT_SVG_PRESETS = Object.freeze(['', 'classic', 'roundrect', 'zigzag', 'star', 'heart', 'diamond']);
 
-const SAFE_SVG_TAGS = new Set(['path', 'circle', 'ellipse', 'rect', 'polygon', 'polyline', 'line', 'g']);
-const SAFE_SVG_ATTRS = new Set([
-  'd', 'cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'width', 'height',
-  'points', 'x1', 'y1', 'x2', 'y2',
-  'fill', 'stroke', 'stroke-width', 'fill-opacity', 'stroke-opacity',
-  'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'opacity', 'transform',
-]);
-
+// Self-contained on purpose: renderer.mjs embeds this function source into the
+// page script via toString(), so it must not reference module-scope bindings.
 export function sanitizeSvgCode(raw) {
+  const SAFE_SVG_TAGS = new Set(['path', 'circle', 'ellipse', 'rect', 'polygon', 'polyline', 'line', 'g']);
+  const SAFE_SVG_ATTRS = new Set([
+    'd', 'cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'width', 'height',
+    'points', 'x1', 'y1', 'x2', 'y2',
+    'fill', 'stroke', 'stroke-width', 'fill-opacity', 'stroke-opacity',
+    'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'opacity', 'transform',
+  ]);
   if (typeof raw !== 'string') return '';
   let src = raw.trim().slice(0, 4000);
   if (!src) return '';

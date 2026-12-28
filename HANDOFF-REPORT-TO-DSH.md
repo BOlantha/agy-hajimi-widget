@@ -66,3 +66,12 @@
 
 ### 3.2 修复左右贴边残留 `14px` 留白
 - **改动**（`sidecars/widget/renderer.mjs`）：去掉左右磁吸、拖拽边界与「重置右下角」的 `14px` 固定留白，改为紧贴 **`0px`**（仅在开启「避让滚动条」时按滚动条宽度让开），热注入实机生效。
+
+---
+
+## 4. DSH 复查修正（2026-12-28 19:25）
+
+- **P4 首版有死代码**：`frameSlotOf()` 未返回 `svgPreset`/`svgCode`（渲染永远读不到）；`frameOverride` 对 quota 步/配额选项/choice 顶层丢失；`slotPresetPath` 小泡中心偏移；无编辑器入口与渲染 E2E。现已修完：字段透传+客户端净化、原版几何映射（小1 352/561、小2 442/646）、`slotPaintAttrs` 统一 cap/join/dash、`mergeFrameOverrides` 与 `showSequenceItem`/`handleMascotClick`/`applyStoreBundle` 传递、框库槽位预设/代码 UI、步骤/选项/卡片覆盖 UI、预览与自动安全区同步，并补 P4 E2E 断言。
+- **工作区未提交的“移除内置 petpet/money1”**：保留并收尾——测试改为上传用户图片（`uploadCanvasImage`）、断言同步更新，README/REVIEW 已改。
+- **5h 修复补充**：去掉 auto 模式保留 Gemini 样本的 30 分钟新鲜度门槛（只要重置时间未过就优先于第三方实时桶，Gemini 实时仍优先）；`tests/quota.test.mjs` 新增回归用例。
+- **测试**：全量 **78/78 通过**（75 纯逻辑 + 3 Edge E2E）；注入脚本大小断言调为 380KB。Antigravity 当前未运行（CDP 3060 不可达），本轮未实机注入，实机结果以 18:48 那次为准。

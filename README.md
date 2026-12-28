@@ -164,7 +164,7 @@ hajimi-widget/
 - **快捷编辑**：渲染中的文本/随机文本/超链接模块显示悬浮 `✎`（触摸端常显），点开快速编辑文本或 `权重|文本`；随机语录打开语录库；保存后立即重渲染当前气泡。
 - **模块化提醒**：设置 `reminderCards.{turn,alert,wait}` 可分别启用自定义卡片（完整模块排版，支持图片/随机图/随机语录等）。本轮消耗用 `{spent}`（兼容 `{cost}`）、`{weekly}{fivehour}{today}{session}{tokens}`；预警用 `{weekly}{today}{threshold}{weeklyThreshold}{todayThreshold}`；等待用 `{prompt}{kind}{session}`。未启用时回退原有额度卡/纯文本提醒。
 - **提醒自动关闭**：`alertAutoCloseSec`（默认 6 秒，0=不自动关闭）与 `waitAutoCloseSec`（默认 0=常驻）可配置；每轮摘要继续使用 `turnAutoCloseSec`。
-- **内置气泡图库**：打包 `bubble-petpet.gif` / `bubble-money1.gif`，默认图库直接可见可用（内置不可删）；用户图片仍可上传/删除。
+- **气泡图库**：内置 `petpet` / `money1` 已移除（`main.mjs` 不再登记 `bubble:petpet`/`bubble:money1`，`BUILTIN_BUBBLE_IMAGES` 为空）；图库默认空白，只显示用户上传的图片（PNG/GIF/WebP/JPEG，单张 ≤8MB、同类 ≤24 张），可删；槽位图片帧从用户图库取图。
 - **默认与音量语义对齐原版**：新安装默认任务结束音改为内置 `Minecraft·经验球`（`exp`）；每轮/等待/授权音量默认跟随全局，移动滑块即切为独立值，也可用“跟随全局”重新跟随。
 - **面板整理**：音效与提示设置的五个区块改为可折叠 `<details>` 摘要（按压 / 每轮消耗 / 提问 / 授权 / 提示与预警文案；显示当前音效/音量/自动关秒数/模板入口）；资源管理改为原版式“图片 / 音频”两个折叠入口（入口行右侧显示角色/气泡图/音效组/片段数量）：图片区含角色导入/切换/删除、气泡图上传/删除/打开编辑器；音频区内嵌片段试听/删除和音效组只读摘要，并可进入音频管理导入/裁剪/编辑；折叠时自动暂停内部试听。
 - **关于 / 自检**：菜单底部版本号改为可点击按钮，打开关于/自检面板：版本/协议、数据目录、rev、活动/归档记录/资源/观测数、轮询 tick/次数/活跃回合、额度与实时错误、最近 sidecar 错误；支持一键复制诊断信息；更新检查暂未接入，按钮明确提示“尚未发布到 GitHub，上 GitHub 后再接真实版本检查”，不会假联网。
@@ -213,7 +213,7 @@ hajimi-widget/
 node --test tests/*.test.mjs
 ```
 
-当前结果（2026-12-28 差距审计补全）：**74/74 通过**（71 条纯逻辑 + 3 条无头 Edge 端到端）。
+当前结果（2026-12-28 19:25 复查修正后）：**78/78 通过**（75 条纯逻辑 + 3 条无头 Edge 端到端）。
 
 - 纯逻辑覆盖：周/5h/3P 额度与观测合并、观测有变化/10 分钟心跳节流、5h 同值桶合并、实时错误、自适应间隔；存储增量/迁移/幂等/`turnKey` 多窗口去重/2000+200 压缩/90 天保留/归档/音频与气泡资源；设置清洗/音效组/气泡序列边界；transcript 总量+按模型 token、提问等待/解除/EOF、工具静默授权候选、子代理 opt-in；turn-meter 基线/跨窗/TTL；origin allowlist。
 - 新 Edge 端到端（`integration-features.test.mjs`）覆盖：音频导入→Web Audio 解码→滑块裁剪→保存 WAV→试听 DOM→自定义音效组→音效设置选中；授权候选无控件不显示/有 Allow+Deny 显示/点角色默认不收/开启 waitCharClose 收起；点角色手动刷新 outbox→reply 更新额度/3P/5h，失败标签 `!`；比例吸附预览与持久化；触摸长按菜单；气泡图库上传、卡片编辑器（文本/占位符/随机文本权重/图片/样式/底色）、拖拽整行重排、保存、点击序列显示与随机稳定、恢复默认；账本费用估算/模型聚合/模型/日期/文本筛选与持久化；诊断脱敏、自动刷新、刷新按钮、3P/liveError、子代理设置与通知；UI 删除音频。
@@ -232,9 +232,9 @@ node --test tests/*.test.mjs
 1. **审批等待**：仍无真实授权弹窗 transcript 样本；当前是“工具调用静默 + 页面可见允许/拒绝控件”双条件启发式，不是官方事件字段。可能漏掉非标准 UI 文案的授权弹窗；如果其它非审批对话框恰好同时含允许/拒绝按钮，存在极小误报可能。默认不响音、只冒泡。获得真实样本后应替换/补强。
 2. **子代理提示**：以“无 `USER_INPUT`”识别子代理是启发式；开启后只跟踪开启后发生的工具/最终回复事件，无法关联父会话窗口，通知路由到首个 eligible 页面；默认关闭。子代理完成的使用量/基线仍按页面 meter 估算。
 3. **token/费用口径**：按 `PLANNER_RESPONSE` 各步骤字段求和、按当时 `model` 归属；字段是否已将 cached input 独立、output 是否含 thinking 仍以生成端为准。费用估算只用用户自填单价，不内置 Antigravity 价格、不支持峰谷计价。
-4. **长期账本**：活动账本 2000 条/90 天，超出自动写 `records-archive.jsonl`；UI 可按时间/模型/文本只读查询归档并导出 JSONL，日/月汇总是按需读取活动+归档计算（不是持久化 365 天汇总表）；归档记录不可单条校正/删除，未实现充值/赠金/余额校正分类（5h 观测口径下暂无对应可靠事件）。活动记录可单条校正/撤销，但撤销仅在账本模态框打开期间可用。
+4. **长期账本**：活动账本 2000 条/90 天，超出自动写 `records-archive.jsonl`；UI 可按时间/模型/文本只读查询归档并导出 JSONL。**日汇总已持久化为 `daily-summary.json`（365 天）**，无筛选的按日/今日/本月/近7天读该表；月/总累计与带筛选查询仍按需扫描活动+归档（原始归档不裁剪）。归档记录不可单条校正/删除，未实现充值/赠金/余额校正分类（5h 观测口径下暂无对应可靠事件）。活动记录可单条校正/撤销，但撤销仅在账本模态框打开期间可用。
 5. **多窗口通知**：通知目标选择已收敛到 sidecar（同一 `done` 只选一个窗口提示），入账按 `turnKey` 去重；同源 localStorage 仍用于同一目标内防重复提示；极端同事件重放/清 localStorage 后通知幂等性依赖 transcript 不再重放。
-6. **资源**：非 GIF 图片已做 1024px 重编码/元数据剥离，GIF 保留动画不重编码；内置 petpet/money1 不可删除；未生成独立缩略图资源。音频导入上限 8MB/60s，超长裁剪可能仅保留单声道或提示缩短。
+6. **资源**：非 GIF 图片已做 1024px 重编码/元数据剥离，GIF 保留动画不重编码；气泡图库不再内置 petpet/money1（默认空，仅用户上传）；未生成独立缩略图资源。音频导入上限 8MB/60s，超长裁剪可能仅保留单声道或提示缩短。
 7. **轮询/存储**：主循环空闲 1800ms、活跃/事件后 15 秒内 800ms，未改为 `fs.watch`；transcript 仍每 tick 扫描目录，CDP 每 tick 发 update；批量 `applyOps` 已合并 meta 写入，但独立 `addRecord` 仍每次 bump；已归档记录的 `turnKey` 已加载进去重集合。
 8. **配置恢复**：`settings.json`/`resources.json` 与资源二进制已有 `.bak` 恢复；`records.jsonl` 仍靠归档+原子写，`store-meta.json` 仍单独写；旧 `storage.json/.bak` 仅作迁移回滚。
 9. **实机 sidecar 托管**：网络/OAuth 失败期间 Antigravity 的 sidecar_manager 曾约 3 秒后停止插件 sidecar，当时用独立 Node sidecar 兜底；现在宿主 sidecar 已能持续运行（`~/.gemini/config/plugins/hajimi-widget` junction 到工作区），**不要再并行启动独立 Node sidecar**：双 sidecar 会各自持有不同 rev 的内存 store、交替回包，导致设置/气泡框切换被旧状态弹回（详见 2.9 实机排障）。若宿主再次停止 sidecar，再临时用独立进程兜底并先确认没有两个 hajimi sidecar 同时连着 CDP。
@@ -247,11 +247,20 @@ node --test tests/*.test.mjs
 
 - **P1 后台/非当前会话标题**：`sessionLabel(id)` 优先读取当前页 `document.title`，对后台/非当前会话读取 Antigravity 侧边栏 `a[href="/c/<id>"]` 的 `aria-label`（并做内存缓存），取不到时稳定回退短 ID；保留 `sessionNameKeep`（0=不截断）。
 - **P2 角色管理细节**：新增持久化字段 `pinnedRoleIds`、`roleOrder`（经 `sanitizeSettings` 清洗去重）；资源管理弹窗支持角色置顶/收藏（`★/☆`）与同组上下移动（`↑/↓`），下拉框同步展示置顶星标与排序。
-- **P3 审批启发式增强**：`transcripts.mjs` 新增 `NON_APPROVAL_TOOLS` 只读/状态工具过滤（如 `read_file`、`update_focus`、`update_steps`、`search_web` 等），避免纯只读工具静默时误触发审批候选；仍标注 `heuristic: true`（未实机触发真实审批）。
+- **P3 审批启发式增强**：`transcripts.mjs` 新增 `NON_APPROVAL_TOOLS` 只读/状态工具黑名单（如 `read_file`、`update_focus`、`update_steps`、`search_web` 等；未知只读工具仍可能触发，不是白名单），避免已知纯只读工具静默时误触发审批候选；仍标注 `heuristic: true`（未实机触发真实审批）。
 - **文案优化**：主气泡、账本与诊断中的 `3P` 统一改为直观中文 `第三方周` / `第三方`。
 - **实机核对（2026-12-28 18:41）**：全量测试 `76/76` 通过；宿主 sidecar 重启后 `--once` 注入 `HAJIMI_INJECTED_PAGES=1`，`v0.1.0 / protocol=3`，`rev=50`，`records=14`，`resources=0`，`error=""`，用户原有设置完整保留。
 
-- **P4 气泡框深层对齐（2026-12-28 18:48）**：
-  - `settings.mjs` 新增 `sanitizeSvgCode`（严格几何标签/属性白名单，剥离 `<script>`/`<foreignObject>`/`on*` 事件与外链 `http/https/javascript/data/url()`）、槽位级 `svgPreset`（`classic/roundrect/star/heart/diamond`）与 `svgCode`，以及卡片/步骤级 `sanitizeFrameOverride`（支持顶层及逐槽位 paint 覆盖）。
-  - `renderer.mjs` 新增 `mergeSlotPaint` 与 `slotPresetPath`，`applyFrame(frameId, frameOverride)` 按槽位合并覆盖并渲染槽位级预设/自定义 SVG，默认经典框输出保持字节级一致。
-  - 全量测试 **77/77** 通过（含恶意 SVG/非法字段剥离单测），宿主 sidecar 重启 + `--once` 实机注入通过。
+- **P4 气泡框深层对齐（2026-12-28 18:48 首版，19:25 复查修正）**：
+  - `settings.mjs` 新增 `sanitizeSvgCode`（自包含的严格几何标签/属性白名单，剥离 `<script>`/`<foreignObject>`/`on*` 事件与外链 `http/https/javascript/data/url()`；函数体自包含以便嵌入页面脚本）、槽位级 `svgPreset`（`classic/roundrect/zigzag/star/heart/diamond`）与 `svgCode`，以及卡片/步骤级 `sanitizeFrameOverride`（支持顶层及逐槽位 paint 覆盖：fill/stroke/lineW/fillAlpha/lineAlpha/dash/cap/join）。
+  - `renderer.mjs`：`frameSlotOf` 现在真正把 `svgPreset`/`svgCode` 透传（并用客户端嵌入的 `cleanSvgCode` 再净化）；`frameSlotTransform`/预设几何统一在 1026×700 画布坐标（中心 454/247）绘制，小泡按原版方式映射进各自经典外接框（小1：352/561、rx37.5/ry26；小2：442/646、rx24.5/ry18），修正首版小泡中心偏移；`applyFrame` 支持大泡/小泡预设与 svgCode（`slotPaintAttrs` 统一带 fill/stroke/lineW/透明度/cap/join/dash），`framePreviewSvg` 同步反映；自动安全区对大泡预设按预设形状测量；默认经典框输出不变。
+  - `frameOverride` 数据流修正：新增 `frameOverride` 合并（选项覆盖优先于步/choice 顶层），`showSequenceItem` 与 `handleMascotClick`（额度步）都传递覆盖，`applyStoreBundle` 在气泡打开时保留 `activeFrameOverride`。`mergeSlotPaint` 仍按“槽位覆盖 > 顶层覆盖 > 气泡框”取值。
+  - 编辑器 UI：框库高级区每个槽位新增“SVG 预设 + 槽位 SVG 代码”输入（代码保存前净化、非法给出提示，留空用预设/经典形状）；点击序列每步与 A/B 每个选项新增“覆盖”按钮，卡片/提醒卡编辑页新增“样式覆盖（仅此卡片/提醒，可选）”折叠区（顶层+大泡+小1+小2 的 paint 字段，留空沿用）。
+  - 测试：`tests/settings.test.mjs` 恶意 SVG/非法字段剥离与槽位预设清洗；`tests/integration-advanced.test.mjs` 新增 P4 E2E（槽位 big 预设 roundrect 替换自定义框路径、small1 svgCode 优先于 star 预设、事件属性被剥离、small2 zigzag 映射变换锚定 442/646、大泡 svgCode 隐藏 `.hj-bshape`、预览反映、额度步/卡片/A-B 选项/choice 顶层覆盖的持久化与实际 `.hj-bshape`/`.hj-b1` 填色、dash 继承）。全量测试 **78/78** 通过（75 纯逻辑 + 3 Edge E2E），三处注入脚本大小断言由 340k 放宽到 380k（当前约 345k）。
+
+## 2026-12-28 19:25 复查修正（DSH）
+
+- **内置气泡图移除收尾**：工作区原有的未提交改动（`main.mjs` 删 `bubble:petpet` / `bubble:money1`，`renderer.mjs` 把 `BUILTIN_BUBBLE_IMAGES` 置空并去掉提示文案）予以保留。图库默认空、只显示用户上传；相关 E2E 改为通过画布上传 128×128 PNG 作为槽位图片 / 预警卡图片（`tests/integration-advanced.test.mjs` 新增 `uploadCanvasImage`），`tests/integration-features.test.mjs` 的图库缩略图断言由“含内置 ≥3”改为“上传后 ≥1”。`assets/bubble-petpet.gif` / `bubble-money1.gif` 文件仍留在仓库但不再打包引用。
+- **5h 额度修复复核（`c88c513` + 本轮调整）**：`quota-service.mjs` 在 auto 模式下，若实时 `GetUserStatus` 选出的 5h 桶不是 Gemini（只有第三方模型），且有重置时间仍在未来的 `gemini-5h` 样本，则保留该 Gemini 样本（来源标 `cache`）而不写入第三方 100%；此前实现要求样本 30 分钟内，会在 sidecar 空闲超过 30 分钟后让第三方桶再次覆盖，本轮去掉 30 分钟门槛（仍要求重置时间未过）。实时接口确实返回 Gemini 模型时仍以实时为准。`ANTIGRAVITY_LS_ADDRESS` 带 `http://` 前缀不再拼成 `http://http://…`。`tests/quota.test.mjs` 新增回归用例（第三方实时 100% 不覆盖 60% Gemini 样本、45 分钟前但仍未重置的样本继续有效、Gemini 实时 30% 胜出、地址规范化）。
+- **0px 贴边复核（`d9dae94`）**：左右磁吸、`maxRight` 与重置默认均改为 0px；仅当 `avoidScrollbar` 开启时 `effectiveRight` 仍按滚动条宽度留让。
+- **验证**：`node --test tests/*.test.mjs` → **78/78 通过**；`node --check` 与 `vm.Script` 注入编译通过。Antigravity 当前未运行（CDP 3060 不可达），本轮未做实机重新注入；P4 渲染/覆盖、上传图库、标题栏避让与 1.5s 长按均由临时 profile 的无头 Edge E2E 验证。

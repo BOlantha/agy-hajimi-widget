@@ -128,6 +128,33 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
       return true;
     })()`);
   };
+  const uploadCanvasImage = async (buttonSelector, name, mime, width, height) => {
+    await evalPage(`(() => {
+      window.__pickedInput = null;
+      window.__origInputClick = HTMLInputElement.prototype.click;
+      HTMLInputElement.prototype.click = function () { window.__pickedInput = this; };
+      document.querySelector(${JSON.stringify(buttonSelector)}).click();
+      return true;
+    })()`);
+    await evalPage(`(async () => {
+      const inp = window.__pickedInput;
+      HTMLInputElement.prototype.click = window.__origInputClick;
+      delete window.__origInputClick;
+      if (!inp) return false;
+      const canvas = document.createElement('canvas');
+      canvas.width = ${width};
+      canvas.height = ${height};
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#e11d48';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, ${JSON.stringify(mime)}, 0.92));
+      const dt = new DataTransfer();
+      dt.items.add(new File([blob], ${JSON.stringify(name)}, { type: ${JSON.stringify(mime)} }));
+      inp.files = dt.files;
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+      return true;
+    })()`);
+  };
 
   const now = Date.now();
   fs.mkdirSync(dataDir, { recursive: true });
@@ -158,7 +185,7 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
     port: debugPort, quota: quotaNow, store, targetStates: states, allowedOrigins, ...extra,
   });
   const script = buildInjectScript({ quota: quotaNow, bootstrap: store.getStateBundle(), version: '0.1.0', force: false });
-  assert.ok(Buffer.byteLength(script) < 340_000);
+  assert.ok(Buffer.byteLength(script) < 380_000);
   assert.equal(await sync(), 1);
   await sync();
   assert.equal(await evalPage(`Boolean(document.getElementById('__hajimi_floating_widget__'))`), true);
@@ -402,17 +429,21 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   await evalPage(`document.querySelector('#hj-modal-close').click(); true`);
   assert.equal(store.settings.bubbleFrameId, 'frame_classic');
 
-  // Built-in bubble gallery assets are present and requestable on demand.
+  // Bubble gallery starts empty (bundled petpet/money1 were removed) and accepts user uploads.
   await evalPage(`document.querySelector('#hj-s-bubble-editor').click(); true`);
-  assert.match(await evalPage(`document.querySelector('#hj-modal-bd').textContent`), /petpet/);
-  assert.match(await evalPage(`document.querySelector('#hj-modal-bd').textContent`), /money1/);
-  await sync();
-  await sync();
-  assert.ok(Number(await evalPage(`document.querySelectorAll('.hj-gallery-item img').length`)) >= 2);
+  assert.equal(await evalPage(`document.querySelectorAll('.hj-gallery-item img').length`), 0);
+  assert.equal(await evalPage(`document.querySelector('#hj-modal-bd').textContent.includes('petpet') || document.querySelector('#hj-modal-bd').textContent.includes('money1')`), false);
+  await uploadCanvasImage('#be-add-img', 'slot-frame.png', 'image/png', 128, 128);
+  const uploadedImgId = await waitFor(async () => {
+    await sync();
+    return await evalPage(`document.querySelector('.hj-gallery-item code')?.textContent || ''`);
+  }, 'bubble gallery user upload');
+  assert.match(uploadedImgId, /^bi_/);
+  await waitFor(async () => (await evalPage(`document.querySelectorAll('.hj-gallery-item img').length`)) === 1, 'single gallery thumbnail');
 
   // Image slot frames: use a gallery image as the big bubble, with image scale/opacity and auto safe area.
   await evalPage(`(() => { const sel = document.querySelector('[data-frame-slot-kind="${customFrameId}"][data-slot="big"]'); sel.value = 'image'; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
-  await evalPage(`(() => { const sel = document.querySelector('[data-frame-slot-img="${customFrameId}"][data-slot="big"]'); sel.value = 'petpet'; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await evalPage(`(() => { const sel = document.querySelector('[data-frame-slot-img="${customFrameId}"][data-slot="big"]'); sel.value = ${JSON.stringify(uploadedImgId)}; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
   await evalPage(`(() => { const el = document.querySelector('[data-frame-slot-isc="${customFrameId}"][data-slot="big"]'); el.value = '1.25'; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
   await evalPage(`(() => { const el = document.querySelector('[data-frame-slot-iop="${customFrameId}"][data-slot="big"]'); el.value = '0.8'; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
   await evalPage(`(() => { const sel = document.querySelector('#be-default-frame'); sel.value = ${JSON.stringify(customFrameId)}; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
@@ -433,14 +464,14 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   assert.equal(imageFrameView.frame, customFrameId);
   assert.equal(imageFrameView.shapeDisplay, 'none', 'SVG big shape is hidden when the big slot is an image');
   assert.equal(imageFrameView.images, 1);
-  assert.equal(imageFrameView.href, 'data:image/gif;base64,');
+  assert.equal(imageFrameView.href, 'data:image/png;base64,');
   assert.equal(imageFrameView.imgOpacity, '0.8');
   assert.equal(imageFrameView.hitRects, 1, 'image slots expose a clickable hit rect');
   assert.equal(imageFrameView.hitFillOpacity, '0.004');
   assert.ok(imageFrameView.imgWidth > 900, 'image scale 1.25 enlarges the 746u bubble box');
   await sync();
   assert.equal(store.settings.bubbleFrames.find((f) => f.id === customFrameId).slots.big.kind, 'image');
-  assert.equal(store.settings.bubbleFrames.find((f) => f.id === customFrameId).slots.big.imgId, 'petpet');
+  assert.equal(store.settings.bubbleFrames.find((f) => f.id === customFrameId).slots.big.imgId, uploadedImgId);
 
   // Auto safe area for an image frame follows the opaque part of the image.
   const safeBeforeImage = store.settings.bubbleFrames.find((f) => f.id === customFrameId).safe;
@@ -453,6 +484,75 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   }, 'image frame auto safe area', 6000);
   const safeAfterImage = store.settings.bubbleFrames.find((f) => f.id === customFrameId).safe;
   assert.ok(safeAfterImage.w >= 40 && safeAfterImage.h >= 40 && safeAfterImage.x + safeAfterImage.w <= 1026);
+
+  // P4: slot-level svgPreset / svgCode through editor UI -> sanitized persistence -> render + preview.
+  await evalPage(`(() => { const cb = document.querySelector('[data-frame-s1-on="${customFrameId}"]'); cb.checked = true; cb.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await evalPage(`(() => { const el = document.querySelector('[data-frame-slot-kind="${customFrameId}"][data-slot="big"]'); el.value = 'svg'; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await evalPage(`(() => { const el = document.querySelector('[data-frame-slot-preset="${customFrameId}"][data-slot="big"]'); el.value = 'roundrect'; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await evalPage(`(() => { const el = document.querySelector('[data-frame-slot-preset="${customFrameId}"][data-slot="small1"]'); el.value = 'star'; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await evalPage(`(() => { const el = document.querySelector('[data-frame-slot-code="${customFrameId}"][data-slot="small1"]'); el.value = '<circle cx="352" cy="561" r="18" onload="evil()" onclick="x()"/>'; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await evalPage(`(() => { const el = document.querySelector('[data-frame-slot-preset="${customFrameId}"][data-slot="small2"]'); el.value = 'zigzag'; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await sync();
+  const slotSettings = store.settings.bubbleFrames.find((f) => f.id === customFrameId);
+  assert.equal(slotSettings.slots.big.svgPreset, 'roundrect');
+  assert.equal(slotSettings.slots.small1.svgPreset, 'star');
+  assert.equal(slotSettings.slots.small1.svgCode, '<circle cx="352" cy="561" r="18"/>');
+  assert.equal(slotSettings.slots.small2.svgPreset, 'zigzag');
+  const previewHtml = await evalPage(`document.querySelector('[data-frame-name="${customFrameId}"]').previousElementSibling.innerHTML`);
+  assert.match(previewHtml, /<circle[^>]*cx="352"[^>]*cy="561"[^>]*r="18"/, 'frame preview renders the slot svgCode');
+  assert.match(previewHtml, /translate\(442 646\) scale\(/, 'frame preview maps the small slot preset into its classic box');
+  await evalPage(`document.querySelector('#hj-modal-close').click(); true`);
+  await roleClick();
+  await sleep(250);
+  const slotSvgView = JSON.parse(await evalPage(`JSON.stringify({
+    frame: document.querySelector('#hj-oval').dataset.frame,
+    bigShapeDisplay: document.querySelector('.hj-bshape').style.display,
+    bigD: document.querySelector('.hj-bshape').getAttribute('d').slice(0, 20),
+    s1EllipseDisplay: document.querySelector('.hj-b1').style.display,
+    s1CircleR: document.querySelector('.hj-fslot-svg [data-slot="small1"] circle')?.getAttribute('r') || '',
+    s1HasEvil: /onload|onclick/i.test(document.querySelector('.hj-fslot-svg [data-slot="small1"]')?.innerHTML || ''),
+    s2PathTransform: document.querySelector('.hj-fslot-svg [data-slot="small2"] path')?.getAttribute('transform') || '',
+    s2PathD: (document.querySelector('.hj-fslot-svg [data-slot="small2"] path')?.getAttribute('d') || '').slice(0, 1),
+    s1Fill: document.querySelector('.hj-fslot-svg [data-slot="small1"]')?.getAttribute('fill') || ''
+  })`));
+  assert.equal(slotSvgView.frame, customFrameId);
+  assert.equal(slotSvgView.bigShapeDisplay, '');
+  assert.match(slotSvgView.bigD, /^M 146 15 H 762/, 'big slot svgPreset replaces the custom frame path');
+  assert.equal(slotSvgView.s1EllipseDisplay, 'none');
+  assert.equal(slotSvgView.s1CircleR, '18', 'small1 svgCode wins over its preset');
+  assert.equal(slotSvgView.s1HasEvil, false, 'event handlers are stripped before persisting');
+  assert.match(slotSvgView.s2PathTransform, /^translate\(442 646\) scale\(/, 'small2 preset is anchored to the classic small2 box');
+  assert.equal(slotSvgView.s2PathD, 'M');
+  assert.equal(slotSvgView.s1Fill, '#FFFFFF');
+
+  // Big slot svgCode: replaces .hj-bshape with the sanitized custom geometry group.
+  await evalPage(`document.querySelector('#hj-s-bubble-editor').click(); true`);
+  await evalPage(`(() => { const el = document.querySelector('[data-frame-slot-preset="${customFrameId}"][data-slot="big"]'); el.value = ''; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await evalPage(`(() => { const el = document.querySelector('[data-frame-slot-code="${customFrameId}"][data-slot="big"]'); el.value = '<rect x="200" y="100" width="400" height="300" fill="#00ff00"/>'; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await sync();
+  await evalPage(`document.querySelector('#hj-modal-close').click(); true`);
+  await roleClick();
+  await sleep(250);
+  const bigCodeView = JSON.parse(await evalPage(`JSON.stringify({
+    shapeDisplay: document.querySelector('.hj-bshape').style.display,
+    rectFill: document.querySelector('.hj-fslot-svg [data-slot="big"] rect')?.getAttribute('fill') || ''
+  })`));
+  assert.equal(bigCodeView.shapeDisplay, 'none', 'big svgCode hides the built-in big shape');
+  assert.equal(bigCodeView.rectFill, '#00ff00');
+  assert.equal(store.settings.bubbleFrames.find((f) => f.id === customFrameId).slots.big.svgCode, '<rect x="200" y="100" width="400" height="300" fill="#00ff00"/>');
+  // Close the bubble before later drag/long-press checks and clear the slot SVG overrides.
+  for (let i = 0; i < 5; i += 1) {
+    if (!(await evalPage(`document.querySelector('#hj-thought').classList.contains('open')`))) break;
+    await evalPage(`document.querySelector('#hj-oval').click(); true`);
+    await sleep(260);
+  }
+  await evalPage(`document.querySelector('#hj-s-bubble-editor').click(); true`);
+  await evalPage(`(() => {
+    for (const sel of ['[data-frame-slot-code="${customFrameId}"][data-slot="big"]', '[data-frame-slot-code="${customFrameId}"][data-slot="small1"]']) { const el = document.querySelector(sel); el.value = ''; el.dispatchEvent(new Event('change', { bubbles: true })); }
+    for (const presets of [['big', ''], ['small1', ''], ['small2', '']]) { const el = document.querySelector('[data-frame-slot-preset="${customFrameId}"][data-slot="' + presets[0] + '"]'); el.value = presets[1]; el.dispatchEvent(new Event('change', { bubbles: true })); }
+    return true;
+  })()`);
+  await sync();
 
   // Restore the classic default and SVG big slot before the remaining checks.
   await evalPage(`(() => { const kind = document.querySelector('[data-frame-slot-kind="${customFrameId}"][data-slot="big"]'); kind.value = 'svg'; kind.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
@@ -552,7 +652,7 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
     const type = document.querySelector('.hj-edit-item[data-row="0"][data-item="1"] [data-field="type"]');
     type.value = 'image'; type.dispatchEvent(new Event('change', { bubbles: true }));
     const sel = document.querySelector('.hj-edit-item [data-field="imageId"]');
-    sel.value = 'petpet'; sel.dispatchEvent(new Event('change', { bubbles: true }));
+    sel.value = ${JSON.stringify(uploadedImgId)}; sel.dispatchEvent(new Event('change', { bubbles: true }));
     return true;
   })()`);
   await evalPage(`document.querySelector('#be-back').click(); true`);
@@ -573,7 +673,49 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   assert.equal(settings.moduleLibrary.length, 1);
   assert.equal(settings.moduleLibrary[0].moduleName, '测试链接');
   assert.ok(settings.reminderCards.alert && settings.reminderCards.wait && settings.reminderCards.turn);
-  assert.ok(settings.reminderCards.alert.rows.some((row) => row.items.some((m) => m.type === 'image' && m.imageId === 'petpet')));
+  assert.ok(settings.reminderCards.alert.rows.some((row) => row.items.some((m) => m.type === 'image' && m.imageId === uploadedImgId)));
+
+  // P4: per-item paint overrides (quota step + slot, A/B option, choice-level fallback, card editor).
+  await evalPage(`document.querySelector('#hj-s-bubble-editor').click(); true`);
+  await evalPage(`document.querySelector('[data-seq-ov="0"]').click(); true`);
+  assert.equal(await evalPage(`Boolean(document.querySelector('#be-ov-fields'))`), true, 'step override editor opens');
+  await evalPage(`(() => {
+    const top = document.querySelector('#be-ov-fields [data-ov="top"][data-ovf="fill"]'); top.value = '#ffeeaa'; top.dispatchEvent(new Event('change', { bubbles: true }));
+    const big = document.querySelector('#be-ov-fields [data-ov="big"][data-ovf="fill"]'); big.value = '#112233'; big.dispatchEvent(new Event('change', { bubbles: true }));
+    document.querySelector('#be-ov-back').click();
+    return true;
+  })()`);
+  await evalPage(`document.querySelector('[data-opt-ov="2:0"]').click(); true`);
+  await evalPage(`(() => { const el = document.querySelector('#be-ov-fields [data-ov="top"][data-ovf="fill"]'); el.value = '#aabbcc'; el.dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('#be-ov-back').click(); return true; })()`);
+  await evalPage(`document.querySelector('[data-seq-ov="2"]').click(); true`);
+  await evalPage(`(() => { const el = document.querySelector('#be-ov-fields [data-ov="top"][data-ovf="fill"]'); el.value = '#ddeeff'; el.dispatchEvent(new Event('change', { bubbles: true })); const dash = document.querySelector('#be-ov-fields [data-ov="top"][data-ovf="dash"]'); dash.value = '6 4'; dash.dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('#be-ov-back').click(); return true; })()`);
+  await evalPage(`document.querySelector('[data-seq-edit="1"]').click(); true`);
+  await evalPage(`(() => { const el = document.querySelector('#be-card-override [data-ov="top"][data-ovf="fill"]'); el.value = '#fedcba'; el.dispatchEvent(new Event('change', { bubbles: true })); document.querySelector('#be-back').click(); return true; })()`);
+  await evalPage(`document.querySelector('#hj-modal-close').click(); true`);
+  await sync();
+  assert.deepEqual(store.settings.bubbleSequence[0].frameOverride, { fill: '#ffeeaa', slots: { big: { fill: '#112233' } } });
+  assert.deepEqual(store.settings.bubbleSequence[2].options[0].frameOverride, { fill: '#aabbcc' });
+  assert.deepEqual(store.settings.bubbleSequence[2].frameOverride, { fill: '#ddeeff', dash: '6 4' });
+  assert.deepEqual(store.settings.bubbleSequence[1].frameOverride, { fill: '#fedcba' });
+  // Clicking the mascot shows the quota step with its own override; slot override beats top-level.
+  await roleClick();
+  await sleep(250);
+  const stepOverridePaint = JSON.parse(await evalPage(`JSON.stringify({ bigFill: document.querySelector('.hj-bshape').getAttribute('fill'), smallFill: document.querySelector('.hj-b1').getAttribute('fill') })`));
+  assert.equal(stepOverridePaint.bigFill, '#112233');
+  assert.equal(stepOverridePaint.smallFill, '#ffeeaa');
+  // Click once -> card step (card editor override).
+  await evalPage(`document.querySelector('#hj-oval').click(); true`);
+  await sleep(260);
+  assert.equal(await evalPage(`document.querySelector('.hj-bshape').getAttribute('fill')`), '#fedcba');
+  // Click again with option A forced -> choice dash + option A fill (#aabbcc wins over choice #ddeeff).
+  await evalPage(`window.__origRandom = Math.random; Math.random = () => 0; document.querySelector('#hj-oval').click(); true`);
+  await sleep(260);
+  const choiceOptionPaint = JSON.parse(await evalPage(`JSON.stringify({ fill: document.querySelector('.hj-bshape').getAttribute('fill'), dash: document.querySelector('.hj-bshape').getAttribute('stroke-dasharray') || '', quota: document.querySelector('#hj-bubble-quota').style.display, template: document.querySelector('#hj-bubble-template').style.display })`));
+  assert.equal(choiceOptionPaint.quota, '');
+  assert.equal(choiceOptionPaint.template, 'none', 'option A is the quota option');
+  assert.equal(choiceOptionPaint.fill, '#aabbcc');
+  assert.equal(choiceOptionPaint.dash, '6 4');
+  await evalPage(`Math.random = window.__origRandom; delete window.__origRandom; true`);
 
   // Force the weighted choice to option B and verify link/font/quick edit.
   await evalPage(`window.__origRandom = Math.random; Math.random = () => 0.99; true`);
@@ -595,6 +737,7 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   assert.equal(choiceView.href, 'https://example.com/docs');
   assert.match(choiceView.font, /Georgia/);
   assert.equal(choiceView.hasQuick, true);
+  assert.equal(await evalPage(`document.querySelector('.hj-bshape').getAttribute('fill')`), '#ddeeff', 'choice-level override applies to the card option without its own override');
   // Quick edit is opened from the rendered text module via its pencil button.
   const quickOpen = await evalPage(`(() => {
     if (document.querySelector('#__hajimi_modal_mask__').classList.contains('open')) document.querySelector('#hj-modal-close').click();
@@ -650,7 +793,7 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   assert.equal(alertView.display, 'flex');
   assert.equal(alertView.quoteShown, false);
   assert.match(alertView.text, /周额度预警/);
-  assert.equal(alertView.img, 'data:image/gif;base64,');
+  assert.equal(alertView.img, 'data:image/png;base64,');
 
   // About/self-check panel opened from the clickable version line.
   await evalPage(`document.querySelector('#hj-s-about').click(); true`);

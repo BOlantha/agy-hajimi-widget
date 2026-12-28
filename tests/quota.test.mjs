@@ -522,3 +522,71 @@ test('observationFromQuota carries third-party fraction and heartbeat throttles 
   assert.equal(appended.at(-1).thirdPartyFraction, 0.4);
   assert.equal(appended.length, 3);
 });
+
+test('auto 5h keeps a valid gemini-5h sample when live status only returns third-party models', async (t) => {
+  const now = local(2026, 12, 28, 19, 20);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'hajimi-quota-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const samplesPath = path.join(dir, 'quota-samples.json');
+  const resetMs = now + 2 * 3600_000;
+  const writeSample = (fraction, atMs) => fs.writeFileSync(
+    samplesPath,
+    JSON.stringify([{
+      id: 'account::gemini-5h',
+      lastAt: atMs,
+      resetTimeMs: resetMs,
+      checkpoints: [{ atMs, fraction }],
+    }]),
+    'utf8'
+  );
+  const urls = [];
+  const makeFetch = (configs) => async (url) => {
+    urls.push(String(url));
+    return { ok: true, json: async () => ({ userStatus: { cascadeModelConfigData: { clientModelConfigs: configs } } }) };
+  };
+  const nonGemini = [{
+    model: 'claude-opus-5-5',
+    label: 'Claude Opus 5.5',
+    quotaInfo: { remainingFraction: 1, resetTime: new Date(resetMs).toISOString() },
+  }];
+  writeSample(0.6, now - 5000);
+  const cached = await getQuotaInfo({
+    nowMs: now,
+    samplesPath,
+    fetchImpl: makeFetch(nonGemini),
+    env: { ANTIGRAVITY_LS_ADDRESS: 'http://127.0.0.1:2571/' },
+  });
+  assert.equal(cached.fiveHourRaw, 60, 'third-party live 100% must not overwrite the gemini-5h bucket');
+  assert.equal(cached.fiveHourSource, 'cache');
+  assert.equal(cached.liveError, '');
+  assert.ok(urls[0].startsWith('http://127.0.0.1:2571/exa.'), 'env address with http:// prefix must not become http://http://');
+  assert.equal(urls[0].includes('http://http'), false);
+
+  // A sample older than 30 minutes is still the only Gemini-specific data while the
+  // window has not reset, so it must keep winning over third-party live buckets.
+  writeSample(0.55, now - 45 * 60_000);
+  const older = await getQuotaInfo({
+    nowMs: now,
+    samplesPath,
+    fetchImpl: makeFetch(nonGemini),
+    env: { ANTIGRAVITY_LS_ADDRESS: 'http://127.0.0.1:2571/' },
+  });
+  assert.equal(older.fiveHourRaw, 55);
+  assert.equal(older.fiveHourSource, 'cache');
+
+  // When live actually carries a Gemini model, live still wins.
+  writeSample(0.6, now - 5000);
+  const geminiLive = await getQuotaInfo({
+    nowMs: now,
+    samplesPath,
+    fetchImpl: makeFetch([{
+      model: 'gemini-3-pro',
+      label: 'Gemini 3 Pro',
+      quotaInfo: { remainingFraction: 0.3, resetTime: new Date(resetMs).toISOString() },
+    }]),
+    env: { ANTIGRAVITY_LS_ADDRESS: '127.0.0.1:2571' },
+  });
+  assert.equal(geminiLive.fiveHourRaw, 30);
+  assert.equal(geminiLive.fiveHourSource, 'live');
+  assert.equal(geminiLive.model, 'gemini-3-pro');
+});

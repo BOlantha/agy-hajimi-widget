@@ -198,7 +198,7 @@ test('audio manager, bubble editor, manual refresh, guarded approval, snap/mobil
     port: debugPort, quota: quotaNow, store, targetStates: states, allowedOrigins, ...extra,
   });
   const script = buildInjectScript({ quota: quotaNow, bootstrap: store.getStateBundle(), version: '0.1.0', force: false });
-  assert.ok(Buffer.byteLength(script) < 340_000);
+  assert.ok(Buffer.byteLength(script) < 380_000);
   assert.equal(await sync(), 1);
   await sync();
   assert.equal(await evalPage(`Boolean(document.getElementById('__hajimi_floating_widget__'))`), true);
@@ -480,7 +480,7 @@ test('audio manager, bubble editor, manual refresh, guarded approval, snap/mobil
   await sync();
   const bubbleId = store.resources.find((r) => r.kind === 'bubble')?.id;
   assert.ok(bubbleId);
-  await waitFor(async () => (await evalPage(`document.querySelectorAll('.hj-gallery-item img').length`)) >= 3, 'bubble gallery thumbnails including built-ins');
+  await waitFor(async () => (await evalPage(`document.querySelectorAll('.hj-gallery-item img').length`)) >= 1, 'bubble gallery thumbnail after upload');
 
   await evalPage(`document.querySelector('#be-add-card').click(); true`);
   await evalPage(`(() => {

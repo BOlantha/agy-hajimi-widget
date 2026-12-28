@@ -138,15 +138,11 @@ export async function getQuotaInfo(options = {}) {
   out.fiveHourAccount = selectedAccount === 'auto' ? '' : selectedAccount;
 
   const sampleCached = getFiveHourFallback(records, nowMs, selectedAccount);
-  const freshSampleGemini =
-    sampleCached &&
-    sampleCached.fiveHourResetMs > nowMs &&
-    sampleCached.sampledAt != null &&
-    nowMs - sampleCached.sampledAt <= 30 * 60 * 1000
-      ? sampleCached
-      : null;
+  // Any still-open gemini-5h sample beats a live bucket that only contains third-party
+  // models — in auto mode those buckets must never be shown as the Gemini 5h window.
+  const validSampleGemini = sampleCached && sampleCached.fiveHourResetMs > nowMs ? sampleCached : null;
   const cached =
-    freshSampleGemini ||
+    validSampleGemini ||
     getFiveHourFallback(augmented, nowMs, selectedAccount);
   if (cached) {
     out.fiveHourRaw = cached.fiveHourRaw;
@@ -181,16 +177,16 @@ export async function getQuotaInfo(options = {}) {
         const useCachedGemini =
           (!preferredModel || preferredModel === 'auto') &&
           !live.isGemini &&
-          Boolean(freshSampleGemini);
+          Boolean(validSampleGemini);
         out.models = live.models;
         out.modelFallback = live.modelFallback;
         if (useCachedGemini) {
-          out.fiveHourRaw = freshSampleGemini.fiveHourRaw;
-          out.fiveHourPct = freshSampleGemini.fiveHourPct;
-          out.fiveHourResetMs = freshSampleGemini.fiveHourResetMs;
+          out.fiveHourRaw = validSampleGemini.fiveHourRaw;
+          out.fiveHourPct = validSampleGemini.fiveHourPct;
+          out.fiveHourResetMs = validSampleGemini.fiveHourResetMs;
           out.fiveHourSource = 'cache';
-          out.fiveHourSampledAt = freshSampleGemini.sampledAt;
-          out.fiveHourAccount = freshSampleGemini.account;
+          out.fiveHourSampledAt = validSampleGemini.sampledAt;
+          out.fiveHourAccount = validSampleGemini.account;
         } else {
           out.fiveHourRaw = live.fiveHourRaw;
           out.fiveHourPct = live.fiveHourPct;

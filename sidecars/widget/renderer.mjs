@@ -1,6 +1,6 @@
 import { createTurnMeter } from './turn-meter.mjs';
 import { WIDGET_PROTOCOL } from './protocol.mjs';
-import { DEFAULT_SETTINGS } from './settings.mjs';
+import { DEFAULT_SETTINGS, sanitizeSvgCode } from './settings.mjs';
 
 function safeInlineJson(value) {
   return JSON.stringify(value)
@@ -25,6 +25,7 @@ export function buildInjectScript({
   };
   return `(() => {
     const APP = ${safeInlineJson(payload)};
+    const cleanSvgCode = ${sanitizeSvgCode.toString()};
     const ROOT_ID = '__hajimi_floating_widget__';
     const existingRoot = document.getElementById(ROOT_ID);
     if (!APP.force && existingRoot &&
@@ -1062,6 +1063,8 @@ export function buildInjectScript({
     }
     function frameSlotOf(f, kind) {
       const raw = f && f.slots && f.slots[kind] && typeof f.slots[kind] === 'object' ? f.slots[kind] : {};
+      const svgPreset = ['classic', 'roundrect', 'zigzag', 'star', 'heart', 'diamond'].includes(raw.svgPreset) ? raw.svgPreset : '';
+      const svgCode = typeof raw.svgCode === 'string' ? cleanSvgCode(raw.svgCode) : '';
       return {
         dx: clampNumber(raw.dx, -1026, 1026, 0),
         dy: clampNumber(raw.dy, -700, 700, 0),
@@ -1071,6 +1074,8 @@ export function buildInjectScript({
         imgId: typeof raw.imgId === 'string' ? raw.imgId : '',
         imgScale: clampNumber(raw.imgScale, 0.1, 6, 1),
         imgOpacity: clampNumber(raw.imgOpacity, 0, 1, 1),
+        svgPreset,
+        svgCode,
       };
     }
     function frameSlotTransform(kind, slot) {
@@ -1114,7 +1119,9 @@ export function buildInjectScript({
         const ctx = canvas.getContext('2d', { willReadFrequently: true });
         if (!ctx) return null;
         ctx.setTransform(W / 1026, 0, 0, H / 700, 0, 0);
-        const path = new Path2D(framePathOf(f));
+        const safeSlot = frameSlotOf(f, 'big');
+        const safePreset = safeSlot.kind === 'svg' && !safeSlot.svgCode ? slotPresetPath('big', safeSlot.svgPreset) : null;
+        const path = new Path2D((safePreset && safePreset.d) || framePathOf(f));
         ctx.fillStyle = '#000';
         ctx.fill(path);
         ctx.strokeStyle = '#fff';
@@ -1226,31 +1233,57 @@ export function buildInjectScript({
         dash: typeof pick('dash', '') === 'string' ? pick('dash', '').trim() : '',
       };
     }
+    // Geometry is authored once in the 1026x700 frame coordinates (centred on the big
+    // bubble's envelope 454/247) and mapped into each small bubble's classic box — the
+    // same trick the original widget uses for small roundrect/zigzag presets.
     function slotPresetPath(kind, preset) {
       if (!preset || preset === 'classic') return '';
-      const box = kind === 'small1' ? { cx: 432, cy: 562, r: 52 } : kind === 'small2' ? { cx: 560, cy: 650, r: 30 } : { cx: 454, cy: 247, r: 220 };
-      const { cx, cy, r } = box;
-      if (preset === 'roundrect') {
-        const w = kind === 'big' ? 740 : r * 2.2, h = kind === 'big' ? 440 : r * 1.4, x = cx - w / 2, y = cy - h / 2, rr = Math.min(w, h) * 0.28;
-        return \`M\${x+rr} \${y} H\${x+w-rr} Q\${x+w} \${y} \${x+w} \${y+rr} V\${y+h-rr} Q\${x+w} \${y+h} \${x+w-rr} \${y+h} H\${x+rr} Q\${x} \${y+h} \${x} \${y+h-rr} V\${y+rr} Q\${x} \${y} \${x+rr} \${y} Z\`;
-      }
-      if (preset === 'diamond') {
-        const rx = kind === 'big' ? 410 : r * 1.2, ry = kind === 'big' ? 235 : r;
-        return \`M\${cx} \${cy-ry} L\${cx+rx} \${cy} L\${cx} \${cy+ry} L\${cx-rx} \${cy} Z\`;
-      }
-      if (preset === 'star') {
+      const cx = 454, cy = 247;
+      let d = '';
+      if (preset === 'roundrect') d = FRAME_ROUNDRECT_D;
+      else if (preset === 'zigzag') d = FRAME_D.zigzag;
+      else if (preset === 'diamond') d = 'M' + cx + ' ' + (cy - 232) + ' L' + (cx + 373) + ' ' + cy + ' L' + cx + ' ' + (cy + 232) + ' L' + (cx - 373) + ' ' + cy + ' Z';
+      else if (preset === 'star') {
         const pts = [];
         for (let i = 0; i < 10; i++) {
           const ang = -Math.PI / 2 + i * Math.PI / 5;
-          const rad = (i % 2 === 0 ? 1 : 0.48) * r;
+          const rad = (i % 2 === 0 ? 1 : 0.48) * 232;
           pts.push((i === 0 ? 'M' : 'L') + (cx + Math.cos(ang) * rad).toFixed(1) + ' ' + (cy + Math.sin(ang) * rad).toFixed(1));
         }
-        return pts.join(' ') + ' Z';
+        d = pts.join(' ') + ' Z';
+      } else if (preset === 'heart') {
+        const r = 232;
+        d = 'M' + cx + ' ' + (cy + r * 0.85) + ' C' + (cx - r * 1.25) + ' ' + (cy + r * 0.1) + ' ' + (cx - r * 0.9) + ' ' + (cy - r * 0.95) + ' ' + cx + ' ' + (cy - r * 0.25) + ' C' + (cx + r * 0.9) + ' ' + (cy - r * 0.95) + ' ' + (cx + r * 1.25) + ' ' + (cy + r * 0.1) + ' ' + cx + ' ' + (cy + r * 0.85) + ' Z';
       }
-      if (preset === 'heart') {
-        return \`M\${cx} \${cy+r*0.85} C\${cx-r*1.25} \${cy+r*0.1} \${cx-r*0.9} \${cy-r*0.95} \${cx} \${cy-r*0.25} C\${cx+r*0.9} \${cy-r*0.95} \${cx+r*1.25} \${cy+r*0.1} \${cx} \${cy+r*0.85} Z\`;
+      if (!d) return '';
+      if (kind === 'big') return { d, map: '' };
+      const rb = kind === 'small1' ? { cx: 352, cy: 561, rx: 37.5, ry: 26 } : { cx: 442, cy: 646, rx: 24.5, ry: 18 };
+      return {
+        d,
+        map: 'translate(' + rb.cx + ' ' + rb.cy + ') scale(' + (rb.rx / 373).toFixed(6) + ' ' + (rb.ry / 232).toFixed(6) + ') translate(-454 -247)',
+      };
+    }
+    function slotPaintAttrs(p) {
+      return ' fill="' + escHtml(p.fill) + '" stroke="' + escHtml(p.stroke) + '" stroke-width="' + escHtml(p.lineW) + '" fill-opacity="' + escHtml(p.fillAlpha) + '" stroke-opacity="' + escHtml(p.lineAlpha) + '" stroke-linecap="' + escHtml(p.cap) + '" stroke-linejoin="' + escHtml(p.join) + '"' + (p.dash ? ' stroke-dasharray="' + escHtml(p.dash) + '"' : '');
+    }
+    function mergeFrameOverrides(base, over) {
+      const out = {};
+      const mergePaint = (dst, src) => {
+        if (!src || typeof src !== 'object') return;
+        for (const k of ['fill', 'stroke', 'lineW', 'fillAlpha', 'lineAlpha', 'dash', 'cap', 'join']) {
+          if (src[k] !== undefined && src[k] !== '') dst[k] = src[k];
+        }
+      };
+      mergePaint(out, base);
+      mergePaint(out, over);
+      const slots = {};
+      for (const kind of ['big', 'small1', 'small2']) {
+        const a = base && base.slots && base.slots[kind];
+        const b = over && over.slots && over.slots[kind];
+        if (a || b) { slots[kind] = {}; mergePaint(slots[kind], a); mergePaint(slots[kind], b); }
       }
-      return '';
+      if (Object.keys(slots).length) out.slots = slots;
+      return Object.keys(out).length ? out : null;
     }
     let activeFrameOverride = null;
     function applyFrame(frameId, frameOverride) {
@@ -1264,12 +1297,12 @@ export function buildInjectScript({
       const shape = svg.querySelector('.hj-bshape');
       const bigSlot = frameSlotOf(f, 'big');
       const bigImg = frameImageRect(f, 'big');
-      const bigPresetD = !bigImg && !bigSlot.svgCode ? slotPresetPath('big', bigSlot.svgPreset) : '';
+      const bigPreset = !bigImg && !bigSlot.svgCode ? slotPresetPath('big', bigSlot.svgPreset) : null;
       let imgMarkup = '';
       let slotSvgMarkup = '';
       if (shape) {
         shape.style.display = (bigImg || bigSlot.svgCode) ? 'none' : '';
-        shape.setAttribute('d', bigPresetD || d);
+        shape.setAttribute('d', (bigPreset && bigPreset.d) || d);
         shape.setAttribute('fill', bigPaint.fill);
         shape.setAttribute('stroke', bigPaint.stroke);
         shape.setAttribute('stroke-width', bigPaint.lineW);
@@ -1283,7 +1316,7 @@ export function buildInjectScript({
       }
       if (!bigImg && bigSlot.svgCode) {
         const bigT = frameSlotTransform('big', bigSlot);
-        slotSvgMarkup += '<g data-slot="big" fill="' + escHtml(bigPaint.fill) + '" stroke="' + escHtml(bigPaint.stroke) + '" stroke-width="' + escHtml(bigPaint.lineW) + '" fill-opacity="' + escHtml(bigPaint.fillAlpha) + '" stroke-opacity="' + escHtml(bigPaint.lineAlpha) + '"' + (bigT ? ' transform="' + escHtml(bigT) + '"' : '') + '>' + bigSlot.svgCode + '</g>';
+        slotSvgMarkup += '<g data-slot="big"' + slotPaintAttrs(bigPaint) + (bigT ? ' transform="' + escHtml(bigT) + '"' : '') + '>' + bigSlot.svgCode + '</g>';
       }
       if (bigImg) {
         imgMarkup += '<g' + (bigImg.transform ? ' transform="' + escHtml(bigImg.transform) + '"' : '') + '>' + frameImageMarkup(bigImg, true) + '</g>';
@@ -1295,8 +1328,8 @@ export function buildInjectScript({
         const sp = mergeSlotPaint(f, ov, kind);
         const img = slot.on ? frameImageRect(f, kind) : null;
         const customSvg = slot.on && !img && slot.svgCode ? slot.svgCode : '';
-        const presetD = slot.on && !img && !customSvg ? slotPresetPath(kind, slot.svgPreset) : '';
-        el.style.display = slot.on && !img && !customSvg && !presetD ? '' : 'none';
+        const preset = slot.on && !img && !customSvg ? slotPresetPath(kind, slot.svgPreset) : null;
+        el.style.display = slot.on && !img && !customSvg && !preset ? '' : 'none';
         el.setAttribute('fill', sp.fill);
         el.setAttribute('stroke', sp.stroke);
         el.setAttribute('stroke-width', sp.lineW);
@@ -1306,9 +1339,9 @@ export function buildInjectScript({
         const t = frameSlotTransform(kind, slot);
         if (t) el.setAttribute('transform', t); else el.removeAttribute('transform');
         if (customSvg) {
-          slotSvgMarkup += '<g data-slot="' + kind + '" fill="' + escHtml(sp.fill) + '" stroke="' + escHtml(sp.stroke) + '" stroke-width="' + escHtml(sp.lineW) + '" fill-opacity="' + escHtml(sp.fillAlpha) + '" stroke-opacity="' + escHtml(sp.lineAlpha) + '"' + (t ? ' transform="' + escHtml(t) + '"' : '') + '>' + customSvg + '</g>';
-        } else if (presetD) {
-          slotSvgMarkup += '<path data-slot="' + kind + '" d="' + escHtml(presetD) + '" fill="' + escHtml(sp.fill) + '" stroke="' + escHtml(sp.stroke) + '" stroke-width="' + escHtml(sp.lineW) + '" fill-opacity="' + escHtml(sp.fillAlpha) + '" stroke-opacity="' + escHtml(sp.lineAlpha) + '" stroke-linecap="' + escHtml(sp.cap) + '" stroke-linejoin="' + escHtml(sp.join) + '"' + (sp.dash ? ' stroke-dasharray="' + escHtml(sp.dash) + '"' : '') + (t ? ' transform="' + escHtml(t) + '"' : '') + '/>';
+          slotSvgMarkup += '<g data-slot="' + kind + '"' + slotPaintAttrs(sp) + (t ? ' transform="' + escHtml(t) + '"' : '') + '>' + customSvg + '</g>';
+        } else if (preset) {
+          slotSvgMarkup += '<g data-slot="' + kind + '"' + slotPaintAttrs(sp) + (t ? ' transform="' + escHtml(t) + '"' : '') + '><path d="' + escHtml(preset.d) + '"' + (preset.map ? ' transform="' + escHtml(preset.map) + '"' : '') + '/></g>';
         }
         if (img) imgMarkup += frameImageMarkup(img, true);
       });
@@ -1340,29 +1373,31 @@ export function buildInjectScript({
     }
     function framePreviewSvg(f, width, height) {
       const d = framePathOf(f);
-      const lineW = String(Math.max(0, Math.min(60, Number(f.lineW) || 0)));
-      const fill = escHtml(f.fill || '#FFFFFF');
-      const stroke = escHtml(f.stroke || '#203170');
-      const fa = escHtml(String(clampNumber(f.fillAlpha, 0, 1, 1)));
-      const la = escHtml(String(clampNumber(f.lineAlpha, 0, 1, 1)));
-      const cap = ['butt', 'square', 'round'].includes(f.cap) ? f.cap : 'round';
-      const join = ['miter', 'bevel', 'round'].includes(f.join) ? f.join : 'round';
-      const dash = typeof f.dash === 'string' && /^[0-9][0-9.,\s]*$/.test(f.dash.trim()) ? f.dash.trim() : '';
-      const dashAttr = dash ? ' stroke-dasharray="' + escHtml(dash) + '"' : '';
-      const bigT = frameSlotTransform('big', frameSlotOf(f, 'big'));
-      const s1 = frameSlotOf(f, 'small1'), s2 = frameSlotOf(f, 'small2');
-      const t1 = frameSlotTransform('small1', s1), t2 = frameSlotTransform('small2', s2);
+      const bigSlot = frameSlotOf(f, 'big');
+      const bigT = frameSlotTransform('big', bigSlot);
+      const bigPaint = mergeSlotPaint(f, null, 'big');
+      const bigPreset = !bigSlot.svgCode ? slotPresetPath('big', bigSlot.svgPreset) : null;
       const bigImg = frameImageRect(f, 'big');
-      const img1 = s1.on ? frameImageRect(f, 'small1') : null;
-      const img2 = s2.on ? frameImageRect(f, 'small2') : null;
-      const bigMarkup = bigImg
-        ? '<g' + (bigImg.transform ? ' transform="' + escHtml(bigImg.transform) + '"' : '') + '>' + frameImageMarkup(bigImg, false) + '</g>'
-        : '<path d="' + escHtml(d) + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + lineW + '" fill-opacity="' + fa + '" stroke-opacity="' + la + '" stroke-linejoin="' + join + '" stroke-linecap="' + cap + '"' + dashAttr + (bigT ? ' transform="' + escHtml(bigT) + '"' : '') + '/>';
-      return '<svg viewBox="0 0 1026 700" width="' + width + '" height="' + height + '" style="flex:0 0 auto;display:block;" xmlns="http://www.w3.org/2000/svg">' +
-        bigMarkup +
-        (s1.on ? (img1 ? frameImageMarkup(img1, false) : '<ellipse cx="352" cy="561" rx="37.5" ry="26" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + lineW + '" fill-opacity="' + fa + '" stroke-opacity="' + la + '"' + dashAttr + (t1 ? ' transform="' + escHtml(t1) + '"' : '') + '/>') : '') +
-        (s2.on ? (img2 ? frameImageMarkup(img2, false) : '<ellipse cx="442" cy="646" rx="24.5" ry="18" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + lineW + '" fill-opacity="' + fa + '" stroke-opacity="' + la + '"' + dashAttr + (t2 ? ' transform="' + escHtml(t2) + '"' : '') + '/>') : '') +
-        '</svg>';
+      let body = '';
+      if (bigImg) body += '<g' + (bigT ? ' transform="' + escHtml(bigT) + '"' : '') + '>' + frameImageMarkup(bigImg, false) + '</g>';
+      else if (bigSlot.svgCode) body += '<g' + slotPaintAttrs(bigPaint) + (bigT ? ' transform="' + escHtml(bigT) + '"' : '') + '>' + bigSlot.svgCode + '</g>';
+      else body += '<path d="' + escHtml((bigPreset && bigPreset.d) || d) + '"' + slotPaintAttrs(bigPaint) + (bigT ? ' transform="' + escHtml(bigT) + '"' : '') + '/>';
+      for (const kind of ['small1', 'small2']) {
+        const slot = frameSlotOf(f, kind);
+        if (!slot.on) continue;
+        const t = frameSlotTransform(kind, slot);
+        const img = frameImageRect(f, kind);
+        if (img) { body += frameImageMarkup(img, false); continue; }
+        const paint = mergeSlotPaint(f, null, kind);
+        const preset = slot.svgCode ? null : slotPresetPath(kind, slot.svgPreset);
+        if (slot.svgCode) body += '<g' + slotPaintAttrs(paint) + (t ? ' transform="' + escHtml(t) + '"' : '') + '>' + slot.svgCode + '</g>';
+        else if (preset) body += '<g' + slotPaintAttrs(paint) + (t ? ' transform="' + escHtml(t) + '"' : '') + '><path d="' + escHtml(preset.d) + '"' + (preset.map ? ' transform="' + escHtml(preset.map) + '"' : '') + '/></g>';
+        else {
+          const rb = kind === 'small1' ? [352, 561, 37.5, 26] : [442, 646, 24.5, 18];
+          body += '<ellipse cx="' + rb[0] + '" cy="' + rb[1] + '" rx="' + rb[2] + '" ry="' + rb[3] + '"' + slotPaintAttrs(paint) + (t ? ' transform="' + escHtml(t) + '"' : '') + '/>';
+        }
+      }
+      return '<svg viewBox="0 0 1026 700" width="' + width + '" height="' + height + '" style="flex:0 0 auto;display:block;" xmlns="http://www.w3.org/2000/svg">' + body + '</svg>';
     }
     function readLocal(key) {
       try { return localStorage.getItem(key); } catch { return null; }
@@ -1664,7 +1699,7 @@ export function buildInjectScript({
       lastQueuedForSettings = cloneJson(state);
       applyPos();
       refreshRoleSelect();
-      applyFrame(thought.classList.contains('open') ? activeFrameId : state.bubbleFrameId);
+      applyFrame(thought.classList.contains('open') ? activeFrameId : state.bubbleFrameId, thought.classList.contains('open') ? activeFrameOverride : null);
       if (openModalRefresh) openModalRefresh();
     }
     function requestAsset(key) {
@@ -2505,10 +2540,7 @@ export function buildInjectScript({
       if (value) lastWeightedChoice[moduleId] = value;
       return value;
     }
-    const BUILTIN_BUBBLE_IMAGES = [
-      { id: 'petpet', name: 'petpet（内置）', kind: 'bubble', builtin: true },
-      { id: 'money1', name: 'money1（内置）', kind: 'bubble', builtin: true }
-    ];
+    const BUILTIN_BUBBLE_IMAGES = [];
     function bubbleImageResources() {
       return BUILTIN_BUBBLE_IMAGES.concat(resourcesIndex.filter((r) => r.kind === 'bubble'));
     }
@@ -2660,11 +2692,12 @@ export function buildInjectScript({
     function showSequenceItem(item) {
       const target = item && item.type === 'choice' ? pickChoiceOption(item) : item;
       const frameId = (target && target.frameId) || (item && item.frameId) || state.bubbleFrameId;
+      const ov = mergeFrameOverrides(item && item.frameOverride, target && target !== item ? target.frameOverride : null);
       if (!target || target.type === 'quota') {
         bubbleSeqIndex = Math.max(0, bubbleSeqIndex);
-        setBubbleMode('quota', null, null, false, frameId);
+        setBubbleMode('quota', ov ? { frameOverride: ov } : null, null, false, frameId);
       } else {
-        setBubbleMode('template', target, null, false, frameId);
+        setBubbleMode('template', ov ? Object.assign({}, target, { frameOverride: ov }) : target, null, false, frameId);
       }
       readTelemetry();
     }
@@ -2736,9 +2769,10 @@ export function buildInjectScript({
       bubbleSeqIndex = quotaIndex >= 0 ? quotaIndex : -1;
       const quotaStep = quotaIndex >= 0 ? seq[quotaIndex] : null;
       const quotaFrame = (quotaStep && quotaStep.frameId) || state.bubbleFrameId;
+      const quotaOverride = quotaStep && quotaStep.frameOverride ? quotaStep.frameOverride : null;
       const swap = thought.classList.contains('open');
       sceneOpen(() => {
-        setBubbleMode('quota', null, null, false, quotaFrame);
+        setBubbleMode('quota', quotaOverride ? { frameOverride: quotaOverride } : null, null, false, quotaFrame);
         readTelemetry();
       }, BUBBLE_MS, { swap });
     }
@@ -3981,12 +4015,66 @@ export function buildInjectScript({
         }
       });
     }
+    // Per-item paint override (card / step / A/B option): blank fields fall back to the frame.
+    function overrideFieldsHtml(ov) {
+      const src = ov && typeof ov === 'object' ? ov : {};
+      const group = (key, label, paint) => {
+        const p = paint && typeof paint === 'object' ? paint : {};
+        const field = (name, placeholder, width) => '<input class="hj-num" data-ov="' + key + '" data-ovf="' + name + '" value="' + escHtml(p[name] == null ? '' : String(p[name])) + '" placeholder="' + placeholder + '" style="width:' + (width || 62) + 'px;" title="' + placeholder + '"/>';
+        const sel = (name, opts, placeholder) => '<select class="hj-sel" data-ov="' + key + '" data-ovf="' + name + '" style="width:66px;" title="' + placeholder + '"><option value="">沿用</option>' + opts.map((v) => '<option value="' + v + '"' + (p[name] === v ? ' selected' : '') + '>' + v + '</option>').join('') + '</select>';
+        return '<div style="font-size:10.5px;color:#64748b;margin-top:4px;display:flex;flex-wrap:wrap;gap:4px;align-items:center;"><b style="color:#475569;min-width:52px;">' + label + '</b>' +
+          field('fill', '底色 #hex', 72) + field('stroke', '描边 #hex', 72) + field('lineW', '粗细', 42) + field('fillAlpha', '底色α 0-1', 56) + field('lineAlpha', '描边α 0-1', 56) + field('dash', '虚线 6 4', 62) +
+          sel('cap', ['round', 'butt', 'square'], '端点') + sel('join', ['round', 'miter', 'bevel'], '连接') + '</div>';
+      };
+      return '<div data-ov-root>' +
+        group('top', '整体覆盖', src) +
+        group('big', '大泡覆盖', src.slots && src.slots.big) +
+        group('small1', '小1覆盖', src.slots && src.slots.small1) +
+        group('small2', '小2覆盖', src.slots && src.slots.small2) +
+        '<div style="font-size:10.5px;color:#94a3b8;margin-top:3px;">留空=沿用气泡框/上层；颜色写 #RGB 或 #RRGGBB，透明度 0–1，虚线填数字（如 6 4）。</div></div>';
+    }
+    function readOverrideFields(scope) {
+      const out = {};
+      const slots = {};
+      let error = '';
+      scope.querySelectorAll('[data-ov]').forEach((el) => {
+        const group = el.dataset.ov;
+        const field = el.dataset.ovf;
+        const raw = String(el.value == null ? '' : el.value).trim();
+        const target = group === 'top' ? out : (slots[group] || (slots[group] = {}));
+        if (!raw) return;
+        if (field === 'fill' || field === 'stroke') {
+          if (!/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(raw)) { error = error || '颜色请写 #RGB 或 #RRGGBB'; return; }
+          target[field] = raw;
+        } else if (field === 'lineW') target.lineW = Math.round(clampNumber(raw, 0, 60, 18));
+        else if (field === 'fillAlpha' || field === 'lineAlpha') target[field] = clampNumber(raw, 0, 1, 1);
+        else if (field === 'dash') {
+          if (!/^[0-9][0-9.,\\s]*$/.test(raw)) { error = error || '虚线请填数字，如 6 4'; return; }
+          target.dash = raw;
+        } else if (field === 'cap' || field === 'join') target[field] = raw;
+      });
+      for (const k of Object.keys(slots)) if (!Object.keys(slots[k]).length) delete slots[k];
+      if (Object.keys(slots).length) out.slots = slots;
+      return { ov: Object.keys(out).length ? out : null, error };
+    }
+    function bindOverrideFields(scope, container, onChange) {
+      if (!scope) return;
+      scope.querySelectorAll('[data-ov]').forEach((el) => {
+        el.onchange = () => {
+          const res = readOverrideFields(scope);
+          if (res.error) { alert(res.error); return; }
+          if (res.ov) container.frameOverride = res.ov; else delete container.frameOverride;
+          if (onChange) onChange(res.ov);
+        };
+      });
+    }
     function openBubbleEditor() {
       openModal('气泡编辑器（点击序列 / 模块排版 / 图库）', (bd) => {
         let editingIndex = -1;
         let editingOption = null;
         let editingReminderKey = null;
         let editingCard = null;
+        let editingOverride = null;
         let dragged = null;
         const reminderLabels = { turn: '本轮消耗提示', alert: '额度预警提示', wait: '等待提示' };
         const defaultReminderCard = (key) => {
@@ -4010,6 +4098,33 @@ export function buildInjectScript({
         const rememberRootFocus = () => document.activeElement;
         const renderRoot = () => {
           if (!modalMask.classList.contains('open')) return;
+          if (editingOverride) {
+            const si = editingOverride.si;
+            const oi = editingOverride.oi;
+            const parent = bubbleSequence()[si];
+            const target = parent && oi != null ? (parent.options && parent.options[oi]) : parent;
+            const label = oi == null
+              ? ('第 ' + (si + 1) + ' 项：' + (parent && parent.type === 'quota' ? '额度步' : (parent && parent.name) || '卡片'))
+              : ('第 ' + (si + 1) + ' 项 A/B 选项 ' + String.fromCharCode(65 + oi) + '：' + (target && target.type === 'quota' ? '额度' : (target && target.name) || '卡片'));
+            bd.innerHTML = '<div class="hj-card"><div class="hj-card-t"><button class="hj-mbtn ghost" id="be-ov-back">← 返回并保存</button><button class="hj-mbtn ghost" id="be-ov-clear">清空覆盖</button></div>' +
+              '<div style="font-size:11px;color:#64748b;">' + escHtml(label) + ' · 仅覆盖这一项（不影响其他步骤）；字段留空沿用气泡框。</div>' +
+              '<div id="be-ov-fields">' + overrideFieldsHtml(editingOverride.draft.frameOverride || null) + '</div></div>';
+            bd.querySelector('#be-ov-clear').onclick = () => { editingOverride.draft.frameOverride = null; renderRoot(); };
+            bd.querySelector('#be-ov-back').onclick = () => {
+              const arr = bubbleSequence().slice();
+              if (!arr[si]) { editingOverride = null; renderRoot(); return; }
+              const item = cloneJson(arr[si]);
+              const tgt = oi == null ? item : (item && item.options && item.options[oi]);
+              if (tgt) {
+                if (editingOverride.draft.frameOverride) tgt.frameOverride = cloneJson(editingOverride.draft.frameOverride);
+                else delete tgt.frameOverride;
+              }
+              arr[si] = item;
+              state.bubbleSequence = arr; save(); bubbleSeqIndex = -1; editingOverride = null; renderRoot();
+            };
+            bindOverrideFields(bd.querySelector('#be-ov-fields'), editingOverride.draft);
+            return;
+          }
           const seq = bubbleSequence();
           const images = bubbleImageResources();
           const seqRows = seq.map((item, i) => {
@@ -4023,11 +4138,13 @@ export function buildInjectScript({
               editButtons = options.map((opt, oi) => (opt.type === 'card' ? '<button class="hj-mbtn" data-seq-option-edit="' + i + ':' + oi + '">编辑 ' + String.fromCharCode(65 + oi) + '</button>' : '') +
                 '<button class="hj-mbtn ghost" data-choice-toggle="' + i + ':' + oi + '">' + (opt.type === 'quota' ? '改卡片' : '改额度') + '</button>' +
                 '<input class="hj-num" type="number" min="1" max="100" value="' + (opt.weight || 1) + '" data-choice-w="' + i + ':' + oi + '" title="A/B 权重" style="width:46px;"/>' +
+                '<button class="hj-mbtn ghost" data-opt-ov="' + i + ':' + oi + '" title="该选项的 paint 覆盖">覆盖</button>' +
                 '<select class="hj-sel" data-opt-frame="' + i + ':' + oi + '" title="该选项气泡框" style="max-width:84px;">' + frameSelectOptions(opt.frameId || '', true) + '</select>').join('');
             }
             return '<div class="hj-seq-item"><b style="width:22px;">' + (i + 1) + '</b><span style="flex:1;">' + escHtml(label) + '</span>' +
               editButtons +
               '<select class="hj-sel" data-seq-frame="' + i + '" title="此项使用的气泡框" style="max-width:92px;">' + frameSelectOptions(item.frameId || '', true) + '</select>' +
+              '<button class="hj-mbtn ghost" data-seq-ov="' + i + '" title="此项的 paint 覆盖">覆盖</button>' +
               '<button class="hj-mbtn ghost" data-seq-up="' + i + '"' + (i === 0 ? ' disabled' : '') + '>↑</button>' +
               '<button class="hj-mbtn ghost" data-seq-down="' + i + '"' + (i === seq.length - 1 ? ' disabled' : '') + '>↓</button>' +
               (seq.length > 1 ? '<button class="hj-mbtn danger" data-seq-del="' + i + '">删</button>' : '') + '</div>';
@@ -4053,12 +4170,19 @@ export function buildInjectScript({
             const slots = { big: frameSlotOf(f, 'big'), small1: frameSlotOf(f, 'small1'), small2: frameSlotOf(f, 'small2') };
             const fnum = (attr, label, val, min, max, step) => '<label style="font-size:10.5px;color:#64748b;display:inline-flex;align-items:center;gap:3px;">' + label + '<input class="hj-num" type="number" ' + attr + '="' + id + '" value="' + escHtml(String(val)) + '" min="' + min + '" max="' + max + '" step="' + (step || 1) + '" style="width:54px;"/></label>';
             const imgOptions = (cur) => '<option value="">（选图）</option>' + images.map((im) => '<option value="' + escHtml(im.id) + '"' + (im.id === cur ? ' selected' : '') + '>' + escHtml(im.name || im.id) + '</option>').join('');
+            const presetOptions = (cur) => [['', '预设 经典'], ['roundrect', '圆角'], ['zigzag', '锯齿'], ['star', '星形'], ['heart', '心形'], ['diamond', '菱形']]
+              .map(([v, label]) => '<option value="' + v + '"' + (v === (cur || '') ? ' selected' : '') + '>' + label + '</option>').join('');
             const slotImageRow = (kind, label, sl) => '<div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:3px;">' +
               '<span style="font-size:10.5px;color:#64748b;width:32px;">' + label + '</span>' +
               '<select class="hj-sel" data-frame-slot-kind="' + id + '" data-slot="' + kind + '" style="width:68px;" title="槽位画法"><option value="svg"' + (sl.kind !== 'image' ? ' selected' : '') + '>SVG 形状</option><option value="image"' + (sl.kind === 'image' ? ' selected' : '') + '>图片</option></select>' +
               '<select class="hj-sel" data-frame-slot-img="' + id + '" data-slot="' + kind + '" style="width:104px;" title="槽位图片（来自气泡图库）">' + imgOptions(sl.imgId) + '</select>' +
               '<label style="font-size:10.5px;color:#64748b;display:inline-flex;align-items:center;gap:3px;">图缩放<input class="hj-num" type="number" data-frame-slot-isc="' + id + '" data-slot="' + kind + '" value="' + escHtml(String(sl.imgScale)) + '" min="0.1" max="6" step="0.05" style="width:48px;"/></label>' +
               '<label style="font-size:10.5px;color:#64748b;display:inline-flex;align-items:center;gap:3px;">透明<input class="hj-num" type="number" data-frame-slot-iop="' + id + '" data-slot="' + kind + '" value="' + escHtml(String(sl.imgOpacity)) + '" min="0" max="1" step="0.05" style="width:44px;"/></label>' +
+              '</div>' +
+              '<div style="display:flex;gap:4px;align-items:flex-start;margin-top:2px;">' +
+              '<span style="font-size:10.5px;color:#64748b;width:32px;padding-top:4px;">' + label + '</span>' +
+              '<select class="hj-sel" data-frame-slot-preset="' + id + '" data-slot="' + kind + '" style="width:88px;" title="槽位 SVG 预设（图片模式下无效；填了代码时代码优先）">' + presetOptions(sl.svgPreset) + '</select>' +
+              '<textarea class="hj-textarea" data-frame-slot-code="' + id + '" data-slot="' + kind + '" placeholder="槽位 SVG 代码（留空=用预设），支持 path/circle/ellipse/rect/polygon/polyline/line/g；图片模式下无效" style="flex:1;min-width:120px;min-height:32px;font-size:10px;">' + escHtml(sl.svgCode || '') + '</textarea>' +
               '</div>';
             const cap = ['round', 'butt', 'square'].includes(f.cap) ? f.cap : 'round';
             const join = ['round', 'miter', 'bevel'].includes(f.join) ? f.join : 'round';
@@ -4104,7 +4228,7 @@ export function buildInjectScript({
             '<div style="font-size:10.5px;color:#64748b;">卡片可自由排版文字、图片、随机语录等；占位符支持 {spent} {weekly} {today} {fivehour} {threshold} {prompt} {session} {tokens}。</div></div>' +
             '<div class="hj-card"><div class="hj-card-t"><span>模块库（' + lib.length + '）</span></div>' + libRows + '</div>' +
             '<div class="hj-card"><div class="hj-card-t"><span>气泡图库（PNG / GIF / WebP）</span><button class="hj-mbtn" id="be-add-img">+ 上传图片</button></div>' + galleryRows +
-            '<div style="font-size:10.5px;color:#64748b;">内置 petpet / money1；图片模块和随机图片模块从图库取图，按权重随机且不连续重复。</div></div>';
+            '<div style="font-size:10.5px;color:#64748b;">图片模块和随机图片模块从图库取图，按权重随机且不连续重复。</div></div>';
           bd.querySelector('#be-add-card').onclick = () => {
             const nowSeq = bubbleSequence();
             if (nowSeq.length >= 12) { alert('点击序列最多 12 项'); return; }
@@ -4167,6 +4291,25 @@ export function buildInjectScript({
               if (!choice || !Array.isArray(choice.options) || !choice.options[oi]) return;
               if (sel.value) choice.options[oi].frameId = sel.value; else delete choice.options[oi].frameId;
               arr[si] = choice; state.bubbleSequence = arr; save();
+            };
+          });
+          bd.querySelectorAll('[data-seq-ov]').forEach((btn) => {
+            btn.onclick = () => {
+              const si = Number(btn.dataset.seqOv);
+              const item = bubbleSequence()[si];
+              if (!item) return;
+              editingOverride = { si, oi: null, draft: { frameOverride: cloneJson(item.frameOverride || null) } };
+              renderRoot();
+            };
+          });
+          bd.querySelectorAll('[data-opt-ov]').forEach((btn) => {
+            btn.onclick = () => {
+              const [si, oi] = btn.dataset.optOv.split(':').map(Number);
+              const choice = bubbleSequence()[si];
+              const opt = choice && choice.options && choice.options[oi];
+              if (!opt) return;
+              editingOverride = { si, oi, draft: { frameOverride: cloneJson(opt.frameOverride || null) } };
+              renderRoot();
             };
           });
           bd.querySelectorAll('[data-frame-use]').forEach((btn) => {
@@ -4264,6 +4407,25 @@ export function buildInjectScript({
           });
           bd.querySelectorAll('[data-frame-slot-iop]').forEach((inp) => {
             inp.onchange = () => mutateFrame(inp.dataset.frameSlotIop, (f) => { const sl = slotsOfFrame(f)[inp.dataset.slot]; if (sl) sl.imgOpacity = clampNumber(inp.value, 0, 1, 1); });
+          });
+          bd.querySelectorAll('[data-frame-slot-preset]').forEach((sel) => {
+            sel.onchange = () => mutateFrame(sel.dataset.frameSlotPreset, (f) => {
+              const sl = slotsOfFrame(f)[sel.dataset.slot];
+              if (!sl) return;
+              if (sel.value) sl.svgPreset = sel.value; else delete sl.svgPreset;
+            });
+          });
+          bd.querySelectorAll('[data-frame-slot-code]').forEach((ta) => {
+            ta.onchange = () => {
+              const raw = String(ta.value || '').trim().slice(0, 4000);
+              const cleaned = raw ? cleanSvgCode(raw) : '';
+              if (raw && !cleaned) { alert('槽位 SVG 代码无效或包含不允许的标签/属性/外链'); return; }
+              mutateFrame(ta.dataset.frameSlotCode, (f) => {
+                const sl = slotsOfFrame(f)[ta.dataset.slot];
+                if (!sl) return;
+                if (cleaned) sl.svgCode = cleaned; else delete sl.svgCode;
+              });
+            };
           });
           bd.querySelectorAll('[data-frame-dash]').forEach((inp) => {
             inp.onchange = () => {
@@ -4391,6 +4553,7 @@ export function buildInjectScript({
           bd.innerHTML = '<div class="hj-card"><div class="hj-card-t"><button class="hj-mbtn ghost" id="be-back">← 返回并保存</button><button class="hj-mbtn ghost" id="be-cancel-edit">返回不保存</button></div>' +
             '<div class="hj-mrow"><span class="hj-mlbl">卡片名</span><input class="hj-textarea" id="be-card-name" style="min-height:0;padding:4px 7px;" value="' + escHtml(editingCard.name || '') + '"/></div>' +
             '<div class="hj-mrow"><span class="hj-mlbl">气泡框</span><select class="hj-sel" id="be-card-frame">' + frameSelectOptions(editingCard.frameId || '', true) + '</select><span style="font-size:10.5px;color:#64748b;">此卡片/提醒使用</span></div>' +
+            '<details class="hj-card" style="padding:8px;"><summary style="cursor:pointer;font-size:11px;color:#475569;">样式覆盖（仅此卡片/提醒，可选）</summary><div id="be-card-override" style="margin-top:4px;">' + overrideFieldsHtml(editingCard.frameOverride || null) + '</div></details>' +
             '<div style="font-size:10.5px;color:#64748b;">拖拽 ⠿ 可重排整行/模块；触摸端长按 ⠿ 0.4 秒后拖动；支持并入上行、拆行、模块库。每卡最多 6 行、每行 6 个模块。占位符 {quota} {fivehour} {today} {session} {tokens} {spent} {weekly} {prompt}。</div></div>' +
             '<div id="be-edit-body" style="display:flex;flex-direction:column;gap:8px;">' + rowsHtml + '</div>' +
             '<button class="hj-mbtn" id="be-add-row">+ 添加一行</button>' + libEditor;
@@ -4426,6 +4589,7 @@ export function buildInjectScript({
             if (cardFrameSel.value) editingCard.frameId = cardFrameSel.value;
             else delete editingCard.frameId;
           };
+          bindOverrideFields(bd.querySelector('#be-card-override'), editingCard);
           bd.querySelector('#be-back').onclick = () => finishEdit(true);
           bd.querySelector('#be-cancel-edit').onclick = () => finishEdit(false);
           bd.querySelector('#be-add-row').onclick = () => { if (editingCard.rows.length >= 6) return; editingCard.rows.push({ items: [] }); renderEditor(); };
