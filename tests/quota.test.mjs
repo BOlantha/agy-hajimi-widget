@@ -615,3 +615,38 @@ test('standalone mode extracts live weekly Gemini and 3P quotas directly from Ge
   assert.equal(q.weeklySource, 'live');
   assert.equal(q.thirdParty?.remainingPct, '12.3%');
 });
+
+test('observationFromQuota never records non-Gemini 5h into gemini-5h and standalone weekly emits no false warning', async () => {
+  const nowMs = Date.parse('2026-12-29T02:00:00Z');
+  const obs = observationFromQuota({
+    remainingRaw: 10,
+    fiveHourRaw: 100,
+    fiveHourResetMs: nowMs + 3600000,
+    model: 'MODEL_CLAUDE_OPUS',
+    modelLabel: 'Claude Opus 5.5 (Low)',
+  }, nowMs);
+  assert.equal(obs.fiveHourFraction, null);
+  assert.equal(obs.weeklyFraction, 0.1);
+
+  const q = await getQuotaInfo({
+    nowMs,
+    samplesPath: '/nonexistent/quota-samples.json',
+    observations: [],
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => ({
+        userStatus: {
+          cascadeModelConfigData: {
+            clientModelConfigs: [
+              { label: 'Gemini Neon (High)', quotaInfo: { remainingFraction: 0.25, resetTime: '2026-12-31T00:00:00Z' } },
+              { label: 'Claude Opus 5.5 (Low)', quotaInfo: { remainingFraction: 1.0, resetTime: '2026-12-29T05:00:00Z' } },
+            ],
+          },
+        },
+      }),
+    }),
+  });
+  assert.equal(q.remainingPct, '25.0%');
+  assert.equal(q.fiveHourPct, '--%', 'Claude 100% must not impersonate Gemini 5h in auto mode');
+  assert.ok(!q.warnings.includes('暂无周额度采样'));
+});

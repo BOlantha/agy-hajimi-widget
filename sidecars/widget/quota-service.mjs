@@ -246,7 +246,7 @@ export async function getQuotaInfo(options = {}) {
       out.thirdParty?.sampledAt == null ? null : Math.max(0, nowMs - out.thirdParty.sampledAt),
   };
 
-  if (!weekly) out.warnings.push('暂无周额度采样');
+  if (out.remainingRaw == null) out.warnings.push('暂无周额度采样');
   if (weeklyAgeMs != null && out.freshness.weeklyStale) {
     out.warnings.push('周额度样本较旧');
   }
@@ -280,7 +280,10 @@ export function observationFromQuota(quota, atMs = Date.now()) {
     typeof quota.thirdParty?.remainingRaw === 'number'
       ? quota.thirdParty.remainingRaw / 100
       : null;
+  const modelStr = String(quota.modelLabel || quota.model || '').toLowerCase();
+  const isNonGeminiModel = Boolean(modelStr) && !modelStr.includes('gemini');
   const validFiveHour =
+    !isNonGeminiModel &&
     fiveHourFraction != null &&
     resetMs > atMs &&
     resetMs - atMs <= 6 * 60 * 60 * 1000;
