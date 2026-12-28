@@ -241,3 +241,12 @@ node --test tests/*.test.mjs
 10. **提示文案**：纯文本模板不渲染 HTML/Markdown；模块化提醒卡片支持完整气泡模块与 `{spent}{cost}{weekly}{today}{fivehour}{threshold}{prompt}{session}{tokens}` 等占位符，未知占位符原样保留。图片模块已强制独占一行且每卡仅一个。
 11. **关于/更新**：关于/自检与复制诊断已做；“检查更新”暂未接入，只提示尚未发布到 GitHub、上 GitHub 后再接，不联网检查。
 12. **未做（按要求暂不做的宿主差异）**：DeepSeek 账号/API key 余额、充值/赠金/余额校正、34 厂商余额模板、Codex 会话统计、DeepSeek 峰谷计价/节假日模块、DSH 真实 usage/审批事件。
+
+
+## 2026-12-28 迭代记录（P1–P3 + 第三方文案）
+
+- **P1 后台/非当前会话标题**：`sessionLabel(id)` 优先读取当前页 `document.title`，对后台/非当前会话读取 Antigravity 侧边栏 `a[href="/c/<id>"]` 的 `aria-label`（并做内存缓存），取不到时稳定回退短 ID；保留 `sessionNameKeep`（0=不截断）。
+- **P2 角色管理细节**：新增持久化字段 `pinnedRoleIds`、`roleOrder`（经 `sanitizeSettings` 清洗去重）；资源管理弹窗支持角色置顶/收藏（`★/☆`）与同组上下移动（`↑/↓`），下拉框同步展示置顶星标与排序。
+- **P3 审批启发式增强**：`transcripts.mjs` 新增 `NON_APPROVAL_TOOLS` 只读/状态工具过滤（如 `read_file`、`update_focus`、`update_steps`、`search_web` 等），避免纯只读工具静默时误触发审批候选；仍标注 `heuristic: true`（未实机触发真实审批）。
+- **文案优化**：主气泡、账本与诊断中的 `3P` 统一改为直观中文 `第三方周` / `第三方`。
+- **实机核对（2026-12-28 18:41）**：全量测试 `76/76` 通过；宿主 sidecar 重启后 `--once` 注入 `HAJIMI_INJECTED_PAGES=1`，`v0.1.0 / protocol=3`，`rev=50`，`records=14`，`resources=0`，`error=""`，用户原有设置完整保留。

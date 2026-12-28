@@ -206,7 +206,7 @@ test('audio manager, bubble editor, manual refresh, guarded approval, snap/mobil
     text: document.querySelector('#hj-third').textContent,
     display: document.querySelector('#hj-third').style.display
   })`));
-  assert.equal(initialThird.text, '3P 周剩余 42.0%');
+  assert.equal(initialThird.text, '第三方周 42.0%');
   assert.equal(initialThird.display, '');
 
   const roleClick = async () => {
@@ -422,7 +422,7 @@ test('audio manager, bubble editor, manual refresh, guarded approval, snap/mobil
   assert.equal(refreshed.pct, '55.0%');
   assert.equal(refreshed.five, '90.0%');
   assert.equal(refreshed.third, '33.0%');
-  assert.equal(refreshed.thirdText, '3P 周剩余 33.0%');
+  assert.equal(refreshed.thirdText, '第三方周 33.0%');
   assert.equal(refreshed.tag, '5h');
   await sleep(1100);
   assert.equal(await evalPage(`document.querySelector('#hj-big').textContent`), '55.0%');
@@ -654,7 +654,7 @@ test('audio manager, bubble editor, manual refresh, guarded approval, snap/mobil
   assert.match(diagStoreOpen, /\[e2e-scope\] simulated sidecar failure for pr\*\*\*@example\.com/);
   assert.equal(diagStoreOpen.includes('private@example.com'), false, 'recent error emails must be masked');
   const diagLiveBefore = await evalPage(`document.querySelector('#diag-live').textContent`);
-  assert.match(diagLiveBefore, /3P周：33\.0%/);
+  assert.match(diagLiveBefore, /第三方周：33\.0%/);
   assert.match(diagLiveBefore, /LS HTTP 401/);
   const diagUpdate = quota(71, 95, {
     liveError: 'refreshed live error',

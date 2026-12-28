@@ -474,3 +474,24 @@ test('subagent notifications are opt-in and emit their own start/done events onl
   assert.equal(tracker.poll(clock), null);
   assert.equal(tracker.hasActiveTurn(), false);
 });
+
+test('non-approval read-only tools never emit an approval wait candidate', (t) => {
+  const root = setup(t);
+  let clock = Date.now() + 100;
+  const tracker = new TranscriptTurnTracker({ brainDir: root, now: () => clock });
+  tracker.poll(clock);
+  const file = logFile(root, 'readonly-main');
+  append(file, USER, {
+    type: 'PLANNER_RESPONSE',
+    created_at: '2026-12-28T01:05:00Z',
+    tool_calls: [
+      { name: 'read_file', args: { Path: 'a.js' } },
+      { name: 'update_focus', args: { focus: 'reading' } },
+      { name: 'search_web', args: { query: 'test' } },
+    ],
+  });
+  clock += 100;
+  tracker.poll(clock);
+  clock += 5000;
+  assert.deepEqual(tracker.getWaits(), [], 'read-only/status tools must not trigger approval waits');
+});

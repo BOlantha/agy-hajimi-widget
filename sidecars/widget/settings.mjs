@@ -74,6 +74,8 @@ export const DEFAULT_SETTINGS = {
   hideBurger: false,
   hidden: false,
   activeRoleId: 'default',
+  pinnedRoleIds: [],
+  roleOrder: [],
   activeGifId: 'petpet',
   alertWeeklyLow: 20,
   alertTodayHigh: 30,
@@ -480,6 +482,12 @@ export function sanitizeSettings(raw, fallback = DEFAULT_SETTINGS) {
   }
 
   merged.activeRoleId = cleanString(merged.activeRoleId, 100, 'default');
+  merged.pinnedRoleIds = Array.isArray(merged.pinnedRoleIds)
+    ? Array.from(new Set(merged.pinnedRoleIds.map((id) => cleanString(id, 100, '')).filter(Boolean))).slice(0, 28)
+    : [];
+  merged.roleOrder = Array.isArray(merged.roleOrder)
+    ? Array.from(new Set(merged.roleOrder.map((id) => cleanString(id, 100, '')).filter(Boolean))).slice(0, 28)
+    : [];
   merged.activeGifId = cleanString(merged.activeGifId, 100, 'petpet');
   merged.quotes = Array.isArray(merged.quotes)
     ? merged.quotes

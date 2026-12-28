@@ -64,6 +64,29 @@ function parseMaybeJson(value) {
   }
 }
 
+const NON_APPROVAL_TOOLS = new Set([
+  'read_file',
+  'update_focus',
+  'update_steps',
+  'list_resources',
+  'read_resource',
+  'list_plugin_accounts',
+  'search_web',
+  'search_marketplace',
+  'mcp_agy-fast_fast_batch_search',
+  'mcp_agy-fast_fast_quick_outline',
+  'mcp_agy-fast_fast_read_slices',
+  'mcp_gemini-api_gemini-api-docs_gemini_search_docs',
+  'mcp_gemini-api_gemini-api-docs_gemini_get_doc',
+]);
+
+function isApprovalCandidateTool(name) {
+  const n = String(name || '').trim();
+  if (!n) return false;
+  if (NON_APPROVAL_TOOLS.has(n)) return false;
+  return true;
+}
+
 function extractAskQuestion(entry) {
   if (!entry || entry.type !== 'PLANNER_RESPONSE' || !Array.isArray(entry.tool_calls)) {
     return null;
@@ -273,15 +296,17 @@ export class TranscriptTurnTracker {
       } else if (Array.isArray(entry.tool_calls) && entry.tool_calls.length) {
         const tools = entry.tool_calls
           .map((call) => String(call?.name || call?.tool_name || call?.function?.name || ''))
-          .filter(Boolean);
-        state.pendingToolWait = {
-          id: this._eventKey(state, lineEndOffset, entry) + ':toolwait',
-          sessionId: state.sessionId,
-          tools,
-          prompt: '工具调用等待确认：' + (tools.slice(0, 3).join(' / ') || '工具'),
-          createdAt: nowMs,
-          observedAt: nowMs,
-        };
+          .filter((name) => isApprovalCandidateTool(name));
+        if (tools.length) {
+          state.pendingToolWait = {
+            id: this._eventKey(state, lineEndOffset, entry) + ':toolwait',
+            sessionId: state.sessionId,
+            tools,
+            prompt: '工具调用等待确认：' + (tools.slice(0, 3).join(' / ') || '工具'),
+            createdAt: nowMs,
+            observedAt: nowMs,
+          };
+        }
       }
       if (isFinalPlanner(entry)) {
         if (state.silent) {

@@ -286,3 +286,14 @@ test('image modules are normalized to an exclusive row and only one per card', (
   assert.equal(card.rows.flatMap((row) => row.items).filter((m) => m.type === 'image' || m.type === 'randomImage').length, 1);
   assert.equal(card.rows[1].items[0].imageId, 'petpet');
 });
+
+test('pinnedRoleIds and roleOrder sanitize, deduplicate, and cap cleanly', () => {
+  const s = sanitizeSettings({
+    pinnedRoleIds: ['dsniang', 'default', 'dsniang', '', 123, 'x'.repeat(150)],
+    roleOrder: ['rua', 'dsniang', 'rua', '  ', 'default'],
+  });
+  assert.deepEqual(s.pinnedRoleIds, ['dsniang', 'default', 'x'.repeat(100)]);
+  assert.deepEqual(s.roleOrder, ['rua', 'dsniang', 'default']);
+  assert.deepEqual(sanitizeSettings({ pinnedRoleIds: 'bad', roleOrder: null }).pinnedRoleIds, []);
+  assert.deepEqual(sanitizeSettings({ pinnedRoleIds: 'bad', roleOrder: null }).roleOrder, []);
+});

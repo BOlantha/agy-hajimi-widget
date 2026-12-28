@@ -1360,6 +1360,12 @@ export function buildInjectScript({
       s.alertAutoCloseSec = clampNumber(s.alertAutoCloseSec, 0, 3600, 6);
       s.waitAutoCloseSec = clampNumber(s.waitAutoCloseSec, 0, 3600, 0);
       s.sessionNameKeep = Math.round(clampNumber(s.sessionNameKeep, 0, 120, 12));
+      s.pinnedRoleIds = Array.isArray(s.pinnedRoleIds)
+        ? Array.from(new Set(s.pinnedRoleIds.map((id) => String(id || '').trim().slice(0, 100)).filter(Boolean))).slice(0, 28)
+        : [];
+      s.roleOrder = Array.isArray(s.roleOrder)
+        ? Array.from(new Set(s.roleOrder.map((id) => String(id || '').trim().slice(0, 100)).filter(Boolean))).slice(0, 28)
+        : [];
       s.moduleLibrary = Array.isArray(s.moduleLibrary) ? cloneJson(s.moduleLibrary) : [];
       s.reminderCards = s.reminderCards && typeof s.reminderCards === 'object' && !Array.isArray(s.reminderCards) ? cloneJson(s.reminderCards) : { turn: null, alert: null, wait: null };
       s.bubbleFrames = Array.isArray(s.bubbleFrames) && s.bubbleFrames.length
@@ -1770,19 +1776,33 @@ export function buildInjectScript({
       }
       return '';
     }
+    function orderedRoleEntries(res) {
+      const base = [
+        ...BUILTIN_ROLES.map((r) => ({ id: r.id, name: r.name, kind: 'role', builtin: true, asset: r.asset })),
+        ...(res && Array.isArray(res.roles) ? res.roles : []),
+      ];
+      const pinned = new Set(Array.isArray(state.pinnedRoleIds) ? state.pinnedRoleIds : []);
+      const order = Array.isArray(state.roleOrder) ? state.roleOrder : [];
+      const orderIdx = new Map(order.map((id, i) => [id, i]));
+      return base
+        .map((item, idx) => ({ item, idx, isPinned: pinned.has(item.id), oIdx: orderIdx.has(item.id) ? orderIdx.get(item.id) : 1e6 + idx }))
+        .sort((a, b) => {
+          if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
+          if (a.oIdx !== b.oIdx) return a.oIdx - b.oIdx;
+          return a.idx - b.idx;
+        })
+        .map((x) => Object.assign({}, x.item, { pinned: x.isPinned }));
+    }
     function refreshRoleSelect() {
       const res = loadRes();
+      const ordered = orderedRoleEntries(res);
       sRole.innerHTML = '';
-      for (const role of BUILTIN_ROLES) {
+      for (const r of ordered) {
         const opt = document.createElement('option');
-        opt.value = role.id;
-        opt.textContent = role.id === 'default' ? '哈基米娘 (默认)' : role.name;
+        opt.value = r.id;
+        const baseLabel = r.builtin ? (r.id === 'default' ? '哈基米娘 (默认)' : r.name) : (r.name || '自定义角色');
+        opt.textContent = (r.pinned ? '★ ' : '') + baseLabel;
         sRole.appendChild(opt);
-      }
-      for (const r of res.roles) {
-        const o = document.createElement('option');
-        o.value = r.id; o.textContent = r.name || '自定义角色';
-        sRole.appendChild(o);
       }
       if (!Array.from(sRole.options).some((o) => o.value === (state.activeRoleId || 'default'))) {
         state.activeRoleId = 'default';
@@ -2369,7 +2389,7 @@ export function buildInjectScript({
         subEl.textContent = renderUserText(view.inSummary ? state.turnSubTemplate : state.quotaSubTemplate, vars);
         if (q.thirdParty && q.thirdParty.remainingPct) {
           thirdEl.style.display = '';
-          thirdEl.textContent = '3P 周剩余 ' + q.thirdParty.remainingPct;
+          thirdEl.textContent = '第三方周 ' + q.thirdParty.remainingPct;
         } else {
           thirdEl.style.display = 'none';
           thirdEl.textContent = '';
@@ -2999,12 +3019,12 @@ export function buildInjectScript({
       return '<div style="font-size:11.5px;color:#475569;line-height:1.7;">' +
         '账号：' + escHtml(maskAccount(quote.accountLabel || quote.account || '--')) +
         ' · 周：' + escHtml(quote.remainingPct || '--%') +
-        ' · 3P周：' + escHtml(quote.thirdParty?.remainingPct || '--%') +
+        ' · 第三方周：' + escHtml(quote.thirdParty?.remainingPct || '--%') +
         ' · 5h：' + escHtml(quote.fiveHourPct || '--%') + ' / ' + escHtml(sourceLabel(quote.fiveHourSource)) + '<br/>' +
         '模型：' + escHtml(quote.modelLabel || quote.model || '自动') +
         ' · 新近度：周 ' + escHtml(formatAge(quote.freshness ? quote.freshness.weeklyAgeMs : null)) +
         ' / 5h ' + escHtml(formatAge(quote.freshness ? quote.freshness.fiveHourAgeMs : null)) +
-        ' / 3P ' + escHtml(formatAge(quote.freshness ? quote.freshness.thirdPartyAgeMs : null)) + '<br/>' +
+        ' / 第三方 ' + escHtml(formatAge(quote.freshness ? quote.freshness.thirdPartyAgeMs : null)) + '<br/>' +
         '实时检查：' + escHtml(maskEmails(quote.liveError || '正常')) + ' · 采样检查：' + escHtml((quote.freshness && quote.freshness.checkedAt) ? formatAge(Date.now() - quote.freshness.checkedAt) : '刚刚') +
         '</div>' + warn;
     }
@@ -3029,16 +3049,53 @@ export function buildInjectScript({
     function shortSession(id) {
       return id ? String(id).slice(0, 8) : '未知';
     }
-    function conversationTitle() {
-      let title = '';
-      try { title = String(document.title || '').trim(); } catch {}
+    const sessionTitleCache = new Map();
+    function cleanSessionTitle(raw) {
+      let title = String(raw || '').trim();
       title = title.replace(/\s*[-–—|]\s*Antigravity\s*$/i, '').trim();
       if (/^(antigravity|untitled conversation|new conversation|新对话|未命名对话|无标题对话)$/i.test(title)) return '';
       return title;
     }
+    function currentPageSessionId() {
+      try {
+        const m = String(location.pathname || '').match(/^\\/c\\/([^/?#]+)/);
+        return m ? decodeURIComponent(m[1]) : '';
+      } catch {
+        return '';
+      }
+    }
+    function sidebarSessionTitle(sid) {
+      if (!sid) return '';
+      try {
+        const links = document.querySelectorAll('a[href^="/c/"]');
+        for (const a of links) {
+          const href = String(a.getAttribute('href') || '');
+          const m = href.match(/^\\/c\\/([^/?#]+)/);
+          if (!m) continue;
+          const id = decodeURIComponent(m[1]);
+          const label = cleanSessionTitle(a.getAttribute('aria-label') || a.getAttribute('title') || '');
+          if (label) sessionTitleCache.set(id, label);
+          if (id === sid && label) return label;
+        }
+      } catch {}
+      return sessionTitleCache.get(sid) || '';
+    }
+    function conversationTitle() {
+      let title = '';
+      try { title = String(document.title || '').trim(); } catch {}
+      return cleanSessionTitle(title);
+    }
     function sessionLabel(id) {
-      const sid = id || activeSessionId || '';
-      const title = (!id || id === activeSessionId) ? conversationTitle() : '';
+      const pageSid = currentPageSessionId();
+      const sid = id || activeSessionId || pageSid || '';
+      const isCurrent = !id || id === activeSessionId || (pageSid && sid === pageSid);
+      let title = '';
+      if (isCurrent) {
+        title = conversationTitle();
+        if (title && sid) sessionTitleCache.set(sid, title);
+      }
+      if (!title && sid) title = sidebarSessionTitle(sid);
+      if (!title && sid) title = sessionTitleCache.get(sid) || '';
       const raw = title || shortSession(sid);
       const keep = Math.round(clampNumber(state.sessionNameKeep, 0, 120, 12));
       return keep > 0 && raw.length > keep ? raw.slice(0, keep) + '…' : raw;
@@ -4704,7 +4761,7 @@ export function buildInjectScript({
               <div class="hj-card-t"><span>额度来源与新鲜度</span><span style="font-weight:500;color:#64748b;">\${escHtml(maskAccount(q.accountLabel || q.account || '未选择账号'))}</span></div>
               <div style="font-size:11.5px;color:#475569;line-height:1.65;">
                 账号：\${escHtml(maskAccount(q.accountLabel || q.account || '--'))}<br/>
-                模型：\${escHtml(q.modelLabel || q.model || '自动')} · 5h：\${escHtml(sourceLabel(q.fiveHourSource))} · 3P 周：\${escHtml(q.thirdParty?.remainingPct || '--%')}<br/>
+                模型：\${escHtml(q.modelLabel || q.model || '自动')} · 5h：\${escHtml(sourceLabel(q.fiveHourSource))} · 第三方周：\${escHtml(q.thirdParty?.remainingPct || '--%')}<br/>
                 周样本：\${escHtml(formatAge(q.freshness ? q.freshness.weeklyAgeMs : null))} · 5h 样本：\${escHtml(formatAge(q.freshness ? q.freshness.fiveHourAgeMs : null))}
               </div>
               \${warnings}
@@ -4967,7 +5024,7 @@ export function buildInjectScript({
             '数据目录：<code style="word-break:break-all;">' + escHtml(hostDiag.dataDir || '（等待 sidecar 回传）') + '</code><br/>' +
             '存储：rev ' + escHtml(hostDiag.rev == null ? storeRev : hostDiag.rev) + ' · 活动记录 ' + escHtml(hostDiag.recordCount == null ? recordsState.length : hostDiag.recordCount) + ' 条 · 归档 ' + escHtml(hostDiag.archiveCount == null ? '—' : hostDiag.archiveCount) + ' 条 · 资源 ' + escHtml(hostDiag.resourceCount == null ? resourcesIndex.length : hostDiag.resourceCount) + ' 个 · 观测 ' + escHtml(hostDiag.observationCount == null ? '—' : hostDiag.observationCount) + ' 条<br/>' +
             '轮询：tick ' + escHtml(hostDiag.lastTickMs == null ? '—' : hostDiag.lastTickMs + 'ms') + ' · 次数 ' + escHtml(hostDiag.pollCount == null ? '—' : hostDiag.pollCount) + ' · tracker ' + escHtml(hostDiag.trackerStates == null ? '—' : hostDiag.trackerStates) + ' · 活跃回合 ' + (hostDiag.activeTurn ? '是' : '否') + '<br/>' +
-            '额度：周 ' + escHtml(q.remainingPct || '--%') + ' · 5h ' + escHtml(q.fiveHourPct || '--%') + ' · 3P ' + escHtml(q.thirdParty?.remainingPct || '--%') + ' · 来源 ' + escHtml(sourceLabel(q.fiveHourSource)) + ' · 实时检查 ' + escHtml(maskEmails(q.liveError || '正常')) + '<br/>' +
+            '额度：周 ' + escHtml(q.remainingPct || '--%') + ' · 5h ' + escHtml(q.fiveHourPct || '--%') + ' · 第三方 ' + escHtml(q.thirdParty?.remainingPct || '--%') + ' · 来源 ' + escHtml(sourceLabel(q.fiveHourSource)) + ' · 实时检查 ' + escHtml(maskEmails(q.liveError || '正常')) + '<br/>' +
             '页面待确认操作：' + outbox.length + ' · 页面最后错误：' + escHtml(maskEmails(lastHostError || '无')) +
             '</div></div>' +
             '<div class="hj-card"><div class="hj-card-t">sidecar 最近错误</div><div id="about-errors" style="font-size:11px;color:#475569;line-height:1.65;">' + errorHtml + '</div></div>' +
@@ -5083,19 +5140,22 @@ export function buildInjectScript({
         render = () => {
           if (!modalMask.classList.contains('open')) return;
           const res = loadRes();
-          const roleRows = [
-            ...BUILTIN_ROLES.map((r) => ({ id: r.id, name: r.name + ' (内置)', kind: 'role', builtin: true, asset: r.asset })),
-            ...res.roles
-          ].map((r) => {
+          const orderedRoles = orderedRoleEntries(res);
+          const roleRows = orderedRoles.map((r, idx) => {
             const active = state.activeRoleId === r.id;
             const safeId = escHtml(r.id);
-            const safeName = escHtml(r.name);
+            const safeName = escHtml(r.builtin ? (r.name + ' (内置)') : (r.name || '自定义角色'));
             const uri = r.builtin ? getAsset(r.asset || 'mascot') : resourceUri(r);
             const safeUri = escHtml(uri || '');
+            const prevSameGroup = idx > 0 && orderedRoles[idx - 1].pinned === r.pinned;
+            const nextSameGroup = idx < orderedRoles.length - 1 && orderedRoles[idx + 1].pinned === r.pinned;
             return \`
-              <div class="hj-res-item">
+              <div class="hj-res-item" data-role-row="\${safeId}">
                 <img class="hj-res-thumb" src="\${safeUri}" alt="" />
-                <span style="flex:1;font-weight:600;">\${safeName}</span>
+                <span style="flex:1;font-weight:600;">\${r.pinned ? '★ ' : ''}\${safeName}</span>
+                <button class="hj-mbtn \${r.pinned ? '' : 'ghost'}" data-pin-role="\${safeId}" title="\${r.pinned ? '取消置顶' : '置顶角色'}" style="padding:2px 6px;">\${r.pinned ? '★' : '☆'}</button>
+                <button class="hj-mbtn ghost" data-move-role-up="\${safeId}" title="上移" style="padding:2px 6px;" \${prevSameGroup ? '' : 'disabled'}>↑</button>
+                <button class="hj-mbtn ghost" data-move-role-down="\${safeId}" title="下移" style="padding:2px 6px;" \${nextSameGroup ? '' : 'disabled'}>↓</button>
                 <button class="hj-mbtn \${active ? '' : 'ghost'}" data-use-role="\${safeId}">\${active ? '使用中' : '切换'}</button>
                 \${r.builtin ? '' : \`<button class="hj-mbtn danger" data-del-role="\${safeId}">删</button>\`}
               </div>
@@ -5156,10 +5216,40 @@ export function buildInjectScript({
           bd.querySelectorAll('[data-use-role]').forEach((btn) => {
             btn.onclick = () => { state.activeRoleId = btn.dataset.useRole; save(); refreshRoleSelect(); render(); };
           });
+          bd.querySelectorAll('[data-pin-role]').forEach((btn) => {
+            btn.onclick = () => {
+              const id = btn.dataset.pinRole;
+              const cur = Array.isArray(state.pinnedRoleIds) ? state.pinnedRoleIds.slice() : [];
+              const i = cur.indexOf(id);
+              if (i >= 0) cur.splice(i, 1);
+              else cur.unshift(id);
+              state.pinnedRoleIds = cur;
+              save(); refreshRoleSelect(); render();
+            };
+          });
+          const moveRole = (id, delta) => {
+            const list = orderedRoleEntries(loadRes());
+            const ids = list.map((x) => x.id);
+            const i = ids.indexOf(id);
+            const j = i + delta;
+            if (i < 0 || j < 0 || j >= ids.length) return;
+            if (list[i].pinned !== list[j].pinned) return;
+            const tmp = ids[i]; ids[i] = ids[j]; ids[j] = tmp;
+            state.roleOrder = ids;
+            save(); refreshRoleSelect(); render();
+          };
+          bd.querySelectorAll('[data-move-role-up]').forEach((btn) => {
+            btn.onclick = () => moveRole(btn.dataset.moveRoleUp, -1);
+          });
+          bd.querySelectorAll('[data-move-role-down]').forEach((btn) => {
+            btn.onclick = () => moveRole(btn.dataset.moveRoleDown, 1);
+          });
           bd.querySelectorAll('[data-del-role]').forEach((btn) => {
             btn.onclick = () => {
               const id = btn.dataset.delRole;
               deleteResource(id);
+              state.pinnedRoleIds = (state.pinnedRoleIds || []).filter((x) => x !== id);
+              state.roleOrder = (state.roleOrder || []).filter((x) => x !== id);
               if (state.activeRoleId === id) state.activeRoleId = 'default';
               save(); refreshRoleSelect(); render();
             };
