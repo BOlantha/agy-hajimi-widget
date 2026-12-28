@@ -288,3 +288,11 @@ tests/*.test.mjs + 新 settings/integration-features 测试
 - `main.mjs` 去掉 `bubble:petpet`/`bubble:money1`；`renderer.mjs` 恢复 `BUILTIN_BUBBLE_IMAGES=[]` 与无内置提示文案；删除 `assets/bubble-petpet.gif`、`assets/bubble-money1.gif`。
 - E2E：advanced 断言打开编辑器图库为空（无 petpet/money1）、上传画布 PNG 后 1 项；features 断言上传后 ≥1。全量 **80/80 通过**。
 - 保留：内置角色 dsniang/rua（用户此前要求）、气泡框/文字安全区/费用账本/兜底卡片等与 Antigravity 挂件直接相关的功能。上一节“恢复内置图库”内容被本节撤销。
+
+## 2026-12-28 21:55 实机验收（Antigravity CDP 6885 / origin 6888）（DSH）
+
+- **环境**：Antigravity 21:39:46 重启，CDP 由 3060 变 `6885`，页面 origin 由 3063 变 `http://127.0.0.1:6888`；用旧 origin `--once` 得 `HAJIMI_INJECTED_PAGES=0`。自动读取 `DevToolsActivePort` 与页面 URL 后 `--once` 成功，`allowed-origins.json` 更新为 6888（localhost/[::1] 同）；宿主 sidecar 21:40:17 启动，未启独立 Node sidecar。
+- **方法**：真实页面上通过 CDP eval 驱动 DOM/合成 pointer 事件；备份 `settings.json`→`settings.pre-accept-check.bak`，用临时自定义框与临时预警阈值测试后删除/恢复。期间有用户手动点击（切换/关闭弹窗、改回默认框），逐项重跑并每步确认弹窗状态。
+- **实机通过**：图库空→上传 1 项→删除归 0；经典框只读无编辑/删除控件；无覆盖 UI；临时框 textColor/槽位 paint/小2 bgOn=false/大泡 roundrect 预设渲染；置顶 ☆/取消置顶持久化；预览拖动大泡 dx 0→50、安全框平移 +40/+25、SE 缩放 677×448→617×408；svgCode 绿色矩形替换形状（`.hj-bshape` 隐藏、绿色 rect 显示）且自动安全区 `{197,93,405,314}`；窄安全区 `{363,250,300,200}` 标题/状态行换行、文字层宽=96.4px（安全区宽）、高 151.5px > 安全区高 64.3px；`bubbleOn=false` + 阈值 95 触发居中预警卡“⚠️ 周额度预警：当前仅剩 10.0%”。
+- **恢复结果**：临时框已删、默认 `frame_classic`、`bubbleOn=true`、`alertWeeklyLow=20`、`alertTodayHigh=30`、`sessionScope=current`、`sessionNameKeep=12`、resources=0、outbox=0、error 空、signalError=null；磁盘 settings 与备份仅 `bubbleFrames` 新增字段/排序不同，帧内容等价，其余键一致。
+- **未实机覆盖**（仍由 E2E/单测）：槽位图片帧/预警卡图片渲染、turn/wait 兜底卡片、角色置顶排序 UI、后台会话标题、5h 实时口径、标题栏避让、OS 级真实鼠标拖动。

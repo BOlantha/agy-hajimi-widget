@@ -304,3 +304,19 @@ node --test tests/*.test.mjs
 - 用户明确：气泡图库的内置图已去掉，与 Antigravity 无关的不要。`main.mjs` 移除 `bubble:petpet`/`bubble:money1` 登记；`renderer.mjs` `BUILTIN_BUBBLE_IMAGES=[]`，图库提示回到“图片模块和随机图片模块从图库取图…”；删除未再使用的 `assets/bubble-petpet.gif`、`assets/bubble-money1.gif`。
 - 测试回到空图库口径：`integration-advanced.test.mjs` 断言初始 0 缩略图且无 petpet/money1 文案，画布上传一张 PNG 后为 1 项；`integration-features.test.mjs` 断言上传后 ≥1。全量 **80/80 通过**。
 - 说明：`assets/dsniang.png` / `assets/rua.gif`（内置角色）与气泡框/安全区/费用/提醒等功能保留；历史小节中“恢复内置图”的记录被本节撤销。
+
+## 2026-12-28 21:55 实机验收（Antigravity CDP 6885 / 页面 origin 6888）
+
+- **环境**：Antigravity 于 21:39:46 重启，`DevToolsActivePort` 给出 CDP `6885`，页面 `http://127.0.0.1:6888/c/...`；旧的 `3063`/`3060` 已失效，`--once` 用旧 origin 会得到 `HAJIMI_INJECTED_PAGES=0`。改用当前 origin 执行 `node sidecars/widget/main.mjs --once` → `HAJIMI_INJECTED_PAGES=1`，`allowed-origins.json` 自动更新为 `127.0.0.1/localhost/[::1]:6888`；宿主 sidecar 最近启动 21:40:17，测试期间未另起常驻 Node sidecar。
+- **方法**：在真实 Antigravity 页面通过 CDP `evalOnTarget` 驱动 DOM/合成 pointer 事件（未用 OS 级真实鼠标）；测试前备份 `settings.json` 为 `settings.pre-accept-check.bak`，所有改动用临时自定义框/临时阈值完成，测后删除临时框并把设置恢复。期间用户手动点击过页面（切到用量记录/关闭弹窗/改回默认框），故重跑并改为每步确认弹窗；最终结果以恢复后的状态为准。
+- **实机通过项**：
+  - 气泡图库初始 0 项、无 petpet/money1；画布上传 128×128 PNG 后为 1 项（`bi_*`），点删除后回到 0 项、resources=0。
+  - 经典框显示“经典（内置只读）默认”，无 name/type/fill/del 控件；无 per-item override UI（`[data-seq-ov]/[data-opt-ov]/#be-card-override` 均不存在）。
+  - 临时自定义框保存持久化（`textColor=#aa3300`、大泡槽位 paint `#ffeedd/#334455`、小2 `bgOn:false`、大泡预设 roundrect）；设为默认后真实气泡：`.hj-bshape` `d` 以 `M 146 15 H 762` 开头、fill `#ffeedd`、stroke `#334455`、`#hj-title` 计算色 `rgb(170, 51, 0)`、`.hj-b2` fill `none`、`#hj-oval.hj-textsafe=true`。
+  - 框库置顶/取消置顶：点 ☆ 后临时框排到可编辑框首位且 `pinned=1` 持久化；取消后 `pinned=0` 持久化。
+  - 预览拖拽：大泡 dx 0→50（合成 pointer 拖动 +50 帧单位）；安全框平移 safe.x 115.5→155（+39.5）、safe.y 28→53（+25）；SE 把手把 safe 从 677×448 缩到 617×408（-60/-40，x 由 115.5 四舍五入为 116）。
+  - 大泡 svgCode 保存为 `<rect x="200" y="100" width="400" height="300" fill="#00ff00"/>`；真实气泡隐藏 `.hj-bshape`、显示 `.hj-fslot-svg [data-slot="big"] rect fill=#00ff00`；自动安全区为 `{x:197,y:93,w:405,h:314}`（落在绿色矩形内，而非整框轮廓）。
+  - 安全区设为 `{x:363,y:250,w:300,h:200}` 后：`hj-textsafe` 开启，标题高 45.8px（字号 19.92px，两行以上）、info 行 `white-space:normal`/`flex-wrap:wrap`、5h 状态行高 29.8px（计时器 14.6px，已换行）、文字层宽 96.4px = 安全区宽 96.4px、高度 151.5px > 安全区高 64.3px；文字色仍为 `rgb(170, 51, 0)`。
+  - 兜底卡片：`bubbleOn=false` 且周额度阈值临时调到 95% 后，出现 `#hj-notice-mask.open`，文字“⚠️ 周额度预警：当前仅剩 10.0%”，`#hj-thought` 未打开；点 × 关闭。
+- **恢复与收尾**：临时框已删除，默认框 `frame_classic`，`bubbleOn=true`、`alertWeeklyLow=20`、`alertTodayHigh=30`、`sessionScope='current'`、`sessionNameKeep=12`、`resources=0`、`outbox=0`、error 空、`signalError=null`、弹窗/气泡/兜底卡片均关闭；磁盘 `settings.json` 与备份逐键对比仅 `bubbleFrames` 因新增字段（`pinned/createdAt/textColor`、经典框固定末位）不同，帧内容等价，其余键全部相同。
+- **本轮未在实机覆盖（仍由 Edge E2E/单测覆盖）**：槽位图片帧与预警卡图片渲染、等待/本轮消耗兜底卡片、角色置顶排序 UI、后台会话标题、5h 真实口径、标题栏避让、真实鼠标 OS 级拖动。
