@@ -1082,8 +1082,36 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   assert.match(summaryText, /1\.71M|1\.70M|2\.01M/);
   assert.ok((await evalPage(`document.querySelectorAll('details.hj-day-group').length`)) >= 2, 'date/month collapsible groups');
   assert.ok((await evalPage(`Boolean(document.querySelector('#hj-modal-bd div[style*="background:#4f6ef7"], #hj-modal-bd div[style*="background: rgb(79, 110, 247)"]'))`)), 'model share bar rendered');
-  await evalPage(`document.querySelector('#ml-archive-export').click(); true`);
-  await sync();
-  assert.match(await evalPage(`document.querySelector('#ml-export-state').textContent`), /已导出归档 2 条/);
+  // The export button triggers a real anchor download; stub it during E2E so test runs
+  // never write hajimi-records-archive*.jsonl into the user's Downloads folder. Capture
+  // the Blob and download name instead, then verify the exported content.
+  await evalPage(`(() => {
+    window.__archiveExport = { name: '' };
+    window.__archiveOrigCreate = URL.createObjectURL;
+    window.__archiveOrigClick = HTMLAnchorElement.prototype.click;
+    URL.createObjectURL = (blob) => { window.__archiveBlob = blob; return 'blob:hajimi-e2e-archive'; };
+    HTMLAnchorElement.prototype.click = function () { if (this.download) window.__archiveExport.name = this.download; };
+    return true;
+  })()`);
+  try {
+    await evalPage(`document.querySelector('#ml-archive-export').click(); true`);
+    await sync();
+    assert.match(await evalPage(`document.querySelector('#ml-export-state').textContent`), /已导出归档 2 条/);
+    const exported = JSON.parse(await evalPage(`(async () => {
+      const text = window.__archiveBlob ? await window.__archiveBlob.text() : '';
+      return JSON.stringify({ name: window.__archiveExport.name, text });
+    })()`));
+    assert.equal(exported.name, 'hajimi-records-archive.jsonl');
+    assert.match(exported.text, /archive-a/);
+    assert.match(exported.text, /archive-b/);
+  } finally {
+    await evalPage(`(() => {
+      URL.createObjectURL = window.__archiveOrigCreate;
+      HTMLAnchorElement.prototype.click = window.__archiveOrigClick;
+      delete window.__archiveBlob;
+      delete window.__archiveExport;
+      return true;
+    })()`);
+  }
   await evalPage(`document.querySelector('#hj-modal-close').click(); true`);
 });
