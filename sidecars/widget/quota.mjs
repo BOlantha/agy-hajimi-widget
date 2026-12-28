@@ -453,6 +453,7 @@ export function extractLiveFiveHour(data, nowMs = Date.now(), preferredModel = '
     fiveHourResetMs: chosen.resetMs,
     model: chosen.key,
     modelLabel: chosen.label,
+    isGemini: (chosen.model + ' ' + chosen.label).toLowerCase().includes('gemini'),
     models,
     modelFallback: Boolean(wanted && !explicit),
   };

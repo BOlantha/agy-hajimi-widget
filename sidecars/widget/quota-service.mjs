@@ -137,11 +137,17 @@ export async function getQuotaInfo(options = {}) {
     preferredAccount === 'auto' || selectedAccount === activeAccount;
   out.fiveHourAccount = selectedAccount === 'auto' ? '' : selectedAccount;
 
-  const cached = getFiveHourFallback(
-    augmented,
-    nowMs,
-    selectedAccount
-  );
+  const sampleCached = getFiveHourFallback(records, nowMs, selectedAccount);
+  const freshSampleGemini =
+    sampleCached &&
+    sampleCached.fiveHourResetMs > nowMs &&
+    sampleCached.sampledAt != null &&
+    nowMs - sampleCached.sampledAt <= 30 * 60 * 1000
+      ? sampleCached
+      : null;
+  const cached =
+    freshSampleGemini ||
+    getFiveHourFallback(augmented, nowMs, selectedAccount);
   if (cached) {
     out.fiveHourRaw = cached.fiveHourRaw;
     out.fiveHourPct = cached.fiveHourPct;
@@ -153,7 +159,8 @@ export async function getQuotaInfo(options = {}) {
 
   if (canUseLive) {
     try {
-      const addr = env.ANTIGRAVITY_LS_ADDRESS || 'localhost:5387';
+      const rawAddr = String(env.ANTIGRAVITY_LS_ADDRESS || 'localhost:5387').trim();
+      const baseUrl = /^https?:\/\//i.test(rawAddr) ? rawAddr.replace(/\/+$/, '') : `http://${rawAddr}`;
       const headers = { 'Content-Type': 'application/json' };
       if (env.ANTIGRAVITY_CSRF_TOKEN) {
         headers['x-codeium-csrf-token'] = env.ANTIGRAVITY_CSRF_TOKEN;
@@ -164,23 +171,36 @@ export async function getQuotaInfo(options = {}) {
           ? AbortSignal.timeout(LS_TIMEOUT_MS)
           : undefined;
       const res = await fetchImpl(
-        `http://${addr}/exa.language_server_pb.LanguageServerService/GetUserStatus`,
+        `${baseUrl}/exa.language_server_pb.LanguageServerService/GetUserStatus`,
         { method: 'POST', headers, body: '{}', signal }
       );
       if (res && res.ok === false) throw new Error('LS HTTP ' + res.status);
       const data = await res.json();
       const live = extractLiveFiveHour(data, nowMs, preferredModel);
       if (live) {
-        out.fiveHourRaw = live.fiveHourRaw;
-        out.fiveHourPct = live.fiveHourPct;
-        out.fiveHourResetMs = live.fiveHourResetMs;
-        out.fiveHourSource = 'live';
-        out.fiveHourSampledAt = nowMs;
-        out.model = live.model;
-        out.modelLabel = live.modelLabel;
+        const useCachedGemini =
+          (!preferredModel || preferredModel === 'auto') &&
+          !live.isGemini &&
+          Boolean(freshSampleGemini);
         out.models = live.models;
         out.modelFallback = live.modelFallback;
-        if (!out.fiveHourAccount && activeAccount) out.fiveHourAccount = activeAccount;
+        if (useCachedGemini) {
+          out.fiveHourRaw = freshSampleGemini.fiveHourRaw;
+          out.fiveHourPct = freshSampleGemini.fiveHourPct;
+          out.fiveHourResetMs = freshSampleGemini.fiveHourResetMs;
+          out.fiveHourSource = 'cache';
+          out.fiveHourSampledAt = freshSampleGemini.sampledAt;
+          out.fiveHourAccount = freshSampleGemini.account;
+        } else {
+          out.fiveHourRaw = live.fiveHourRaw;
+          out.fiveHourPct = live.fiveHourPct;
+          out.fiveHourResetMs = live.fiveHourResetMs;
+          out.fiveHourSource = 'live';
+          out.fiveHourSampledAt = nowMs;
+          out.model = live.model;
+          out.modelLabel = live.modelLabel;
+          if (!out.fiveHourAccount && activeAccount) out.fiveHourAccount = activeAccount;
+        }
       } else out.liveError = '无有效 5h 实时窗口';
     } catch (error) {
       out.liveError = String(error?.message || error || '实时额度读取失败').slice(0, 160);
