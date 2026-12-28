@@ -259,6 +259,20 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   assert.equal(await evalPage(`document.querySelector('#hj-thought').classList.contains('open')`), false, 'last quote closes the bubble');
   await roleClick();
 
+  // Cache fallback must not append a flickering source suffix inside the bubble;
+  // the current source stays available in the hover title and diagnostics.
+  quotaNow = quota(65, 80, { fiveHourSource: 'cache', warnings: ['5h 额度来自缓存'] });
+  await sync({ refreshQuota: async () => quotaNow });
+  const cacheView = JSON.parse(await evalPage(`JSON.stringify({
+    timer: document.querySelector('#hj-timer').textContent,
+    title: document.querySelector('#hj-oval').title
+  })`));
+  assert.equal(cacheView.timer.includes('缓存'), false);
+  assert.match(cacheView.timer, /^\d+(?:\.\d+)?% · \d\d:\d\d:\d\d$/);
+  assert.match(cacheView.title, /5h 缓存/);
+  quotaNow = quota(65, 80);
+  await sync({ refreshQuota: async () => quotaNow });
+
   // Built-in bubble gallery assets are present and requestable on demand.
   await evalPage(`document.querySelector('#hj-s-bubble-editor').click(); true`);
   assert.match(await evalPage(`document.querySelector('#hj-modal-bd').textContent`), /petpet/);

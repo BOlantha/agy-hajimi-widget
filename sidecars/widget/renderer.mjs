@@ -1943,11 +1943,11 @@ export function buildInjectScript({
         if (q.fiveHourResetMs) {
           const left = q.fiveHourResetMs - Date.now();
           const cd = left > 0 ? fmtDur(left) : '已恢复';
-          let suffix = cd;
-          if (q.fiveHourSource === 'cache') suffix += ' · 缓存';
-          timerEl.textContent = (q.fiveHourPct || '--%') + ' · ' + suffix;
+          // Live/cache can flap while the network recovers; never append a source suffix
+          // here or the row visibly jumps. Source stays in the tooltip and diagnostics.
+          timerEl.textContent = (q.fiveHourPct || '--%') + ' · ' + cd;
         } else {
-          timerEl.textContent = (q.fiveHourPct || '--%') + (q.fiveHourSource === 'cache' ? ' · 缓存' : '');
+          timerEl.textContent = q.fiveHourPct || '--%';
         }
         const sourceLabel = q.fiveHourSource === 'live' ? '实时' : (q.fiveHourSource === 'cache' ? '缓存' : '无数据');
         ovalEl.title = '账号 ' + (q.accountLabel || '--') + ' · 模型 ' + (q.modelLabel || '自动') + ' · 5h ' + sourceLabel + (q.warnings && q.warnings.length ? ' · ' + q.warnings[0] : '');
