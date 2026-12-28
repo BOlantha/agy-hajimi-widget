@@ -43,6 +43,10 @@ export function buildInjectScript({
     if (window.__hajimi_keydown__) window.removeEventListener('keydown', window.__hajimi_keydown__);
     if (window.__hajimi_doc_pointerdown__) document.removeEventListener('pointerdown', window.__hajimi_doc_pointerdown__);
     if (window.__hajimi_resize__) window.removeEventListener('resize', window.__hajimi_resize__);
+    try {
+      const prevWco = navigator.windowControlsOverlay;
+      if (window.__hajimi_geometry__ && prevWco && typeof prevWco.removeEventListener === 'function') prevWco.removeEventListener('geometrychange', window.__hajimi_geometry__);
+    } catch {}
 
     const createTurnMeter = ${createTurnMeter.toString()};
     const BOOTSTRAP = APP.bootstrap;
@@ -1014,6 +1018,18 @@ export function buildInjectScript({
     }
     const FRAME_D = { classic: FRAME_CLASSIC_D, roundrect: FRAME_ROUNDRECT_D, zigzag: buildZigzagPath() };
     const FRAME_TYPE_LABEL = { classic: '经典', roundrect: '圆角', zigzag: '锯齿', custom: '自定义' };
+    // 经典大泡包络（81,15,746,464）与小泡基准盒，平移/缩放/图片铺放都按原版几何计算。
+    const FRAME_BOX = { x: 81, y: 15, w: 746, h: 464 };
+    const FRAME_SMALL_BOX = {
+      small1: { x: 352 - 37.5, y: 561 - 26, w: 75, h: 52 },
+      small2: { x: 442 - 24.5, y: 646 - 18, w: 49, h: 36 },
+    };
+    function bubbleImageUri(id) {
+      if (!id) return '';
+      if (BUILTIN_BUBBLE_IMAGES.some((b) => b.id === id)) return getAsset('bubble:' + id);
+      const res = resourcesIndex.find((r) => r.kind === 'bubble' && r.id === id);
+      return res ? resourceUri(res) : '';
+    }
     function bubbleFramesList() {
       const list = Array.isArray(state.bubbleFrames) ? state.bubbleFrames.filter((f) => f && typeof f === 'object' && f.id) : [];
       if (list.length) return list;
@@ -1051,6 +1067,10 @@ export function buildInjectScript({
         dy: clampNumber(raw.dy, -700, 700, 0),
         scale: clampNumber(raw.scale, 0.2, 4, 1),
         on: kind === 'big' ? true : (raw.on === false ? false : true),
+        kind: raw.kind === 'image' ? 'image' : 'svg',
+        imgId: typeof raw.imgId === 'string' ? raw.imgId : '',
+        imgScale: clampNumber(raw.imgScale, 0.1, 6, 1),
+        imgOpacity: clampNumber(raw.imgOpacity, 0, 1, 1),
       };
     }
     function frameSlotTransform(kind, slot) {
@@ -1058,6 +1078,32 @@ export function buildInjectScript({
       const dx = slot.dx, dy = slot.dy, sc = slot.scale;
       if (!dx && !dy && sc === 1) return '';
       return 'translate(' + dx + ' ' + dy + ') translate(' + base[0] + ' ' + base[1] + ') scale(' + sc + ') translate(' + (-base[0]) + ' ' + (-base[1]) + ')';
+    }
+    function frameImageGeom(box, dx, dy, sc, slot) {
+      const s = Number(sc) > 0 ? Number(sc) : 1;
+      const k = clampNumber(slot && slot.imgScale, 0.1, 6, 1);
+      const w = box.w * s * k;
+      const h = box.h * s * k;
+      const x = box.x * s + (box.x + box.w / 2) * (1 - s) + (Number(dx) || 0) + (box.w * s * (1 - k)) / 2;
+      const y = box.y * s + (box.y + box.h / 2) * (1 - s) + (Number(dy) || 0) + (box.h * s * (1 - k)) / 2;
+      return { x, y, w, h, opacity: clampNumber(slot && slot.imgOpacity, 0, 1, 1) };
+    }
+    function frameImageRect(f, kind) {
+      const slot = frameSlotOf(f, kind);
+      if (slot.kind !== 'image' || !slot.imgId) return null;
+      const uri = bubbleImageUri(slot.imgId);
+      if (!uri) return null;
+      if (kind === 'big') return { uri, slot, rect: frameImageGeom(FRAME_BOX, 0, 0, 1, slot), transform: frameSlotTransform('big', slot) };
+      return { uri, slot, rect: frameImageGeom(FRAME_SMALL_BOX[kind], slot.dx, slot.dy, slot.scale, slot), transform: '' };
+    }
+    function frameImageMarkup(img, hit) {
+      if (!img) return '';
+      const r = img.rect;
+      const x = r.x.toFixed(2), y = r.y.toFixed(2), w = r.w.toFixed(2), h = r.h.toFixed(2);
+      const image = '<image href="' + escHtml(img.uri) + '" x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" preserveAspectRatio="xMidYMid meet"' + (r.opacity < 1 ? ' opacity="' + r.opacity + '"' : '') + '/>';
+      if (!hit) return image;
+      // 命中形状：极低不透明度白矩形，透明边框仍穿透，整张图片区域可点（点击推进气泡）。
+      return image + '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="#FFFFFF" fill-opacity="0.004" stroke="none"/>';
     }
     function measureFrameSafe(f) {
       try {
@@ -1105,6 +1151,66 @@ export function buildInjectScript({
         return { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
       } catch { return null; }
     }
+    function measureImageOpaque(uri) {
+      return new Promise((resolve) => {
+        try {
+          const im = new Image();
+          im.onload = () => {
+            try {
+              const w = im.naturalWidth, h = im.naturalHeight;
+              if (!w || !h) { resolve(null); return; }
+              const scale = Math.min(1, 256 / Math.max(w, h));
+              const cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
+              const canvas = document.createElement('canvas');
+              canvas.width = cw; canvas.height = ch;
+              const ctx = canvas.getContext('2d', { willReadFrequently: true });
+              if (!ctx) { resolve(null); return; }
+              ctx.drawImage(im, 0, 0, cw, ch);
+              const data = ctx.getImageData(0, 0, cw, ch).data;
+              let minX = cw, minY = ch, maxX = -1, maxY = -1, count = 0;
+              for (let y = 0; y < ch; y++) {
+                for (let x = 0; x < cw; x++) {
+                  if (data[(y * cw + x) * 4 + 3] >= 24) {
+                    count += 1;
+                    if (x < minX) minX = x; if (x > maxX) maxX = x;
+                    if (y < minY) minY = y; if (y > maxY) maxY = y;
+                  }
+                }
+              }
+              if (count < 16) { resolve(null); return; }
+              resolve({ fx: minX / cw, fy: minY / ch, fw: (maxX - minX + 1) / cw, fh: (maxY - minY + 1) / ch, ar: w / h });
+            } catch { resolve(null); }
+          };
+          im.onerror = () => resolve(null);
+          im.src = uri;
+        } catch { resolve(null); }
+      });
+    }
+    async function measureFrameAutoSafe(f) {
+      const big = frameSlotOf(f, 'big');
+      const img = frameImageRect(f, 'big');
+      if (big.kind === 'image' && img) {
+        const ob = await measureImageOpaque(img.uri);
+        if (ob) {
+          const g = img.rect;
+          const dw = ob.ar > g.w / g.h ? g.w : g.h * ob.ar;
+          const dh = dw / ob.ar;
+          const ox = g.x + (g.w - dw) / 2, oy = g.y + (g.h - dh) / 2;
+          const pad = 0.01;
+          let x = ox + dw * ob.fx + dw * ob.fw * pad;
+          let y = oy + dh * ob.fy + dh * ob.fh * pad;
+          let w = Math.max(40, dw * ob.fw * (1 - pad * 2));
+          let h = Math.max(40, dh * ob.fh * (1 - pad * 2));
+          const sc = big.scale, cx = 454, cy = 247;
+          x = cx + (x - cx) * sc + big.dx; y = cy + (y - cy) * sc + big.dy;
+          w *= sc; h *= sc;
+          w = Math.min(1026, w); h = Math.min(700, h);
+          x = clampNumber(x, 0, 1026 - w, 0); y = clampNumber(y, 0, 700 - h, 0);
+          return { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
+        }
+      }
+      return measureFrameSafe(f);
+    }
     function applyFrame(frameId) {
       const f = frameById(frameId || state.bubbleFrameId);
       const svg = ovalEl.querySelector('.hj-shapewrap svg');
@@ -1119,7 +1225,10 @@ export function buildInjectScript({
       const join = ['miter', 'bevel', 'round'].includes(f.join) ? f.join : 'round';
       const dash = typeof f.dash === 'string' ? f.dash.trim() : '';
       const shape = svg.querySelector('.hj-bshape');
+      const bigImg = frameImageRect(f, 'big');
+      let imgMarkup = '';
       if (shape) {
+        shape.style.display = bigImg ? 'none' : '';
         shape.setAttribute('d', d);
         shape.setAttribute('fill', fill);
         shape.setAttribute('stroke', stroke);
@@ -1132,11 +1241,15 @@ export function buildInjectScript({
         const bigT = frameSlotTransform('big', frameSlotOf(f, 'big'));
         if (bigT) shape.setAttribute('transform', bigT); else shape.removeAttribute('transform');
       }
+      if (bigImg) {
+        imgMarkup += '<g' + (bigImg.transform ? ' transform="' + escHtml(bigImg.transform) + '"' : '') + '>' + frameImageMarkup(bigImg, true) + '</g>';
+      }
       [['.hj-b1', 'small1'], ['.hj-b2', 'small2']].forEach(([sel, kind]) => {
         const el = svg.querySelector(sel);
         if (!el) return;
         const slot = frameSlotOf(f, kind);
-        el.style.display = slot.on ? '' : 'none';
+        const img = slot.on ? frameImageRect(f, kind) : null;
+        el.style.display = slot.on && !img ? '' : 'none';
         el.setAttribute('fill', fill);
         el.setAttribute('stroke', stroke);
         el.setAttribute('stroke-width', lineW);
@@ -1145,7 +1258,15 @@ export function buildInjectScript({
         if (dash) el.setAttribute('stroke-dasharray', dash); else el.removeAttribute('stroke-dasharray');
         const t = frameSlotTransform(kind, slot);
         if (t) el.setAttribute('transform', t); else el.removeAttribute('transform');
+        if (img) imgMarkup += frameImageMarkup(img, true);
       });
+      let imgGroup = svg.querySelector('.hj-fimgs');
+      if (!imgGroup) {
+        imgGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        imgGroup.setAttribute('class', 'hj-fimgs');
+        svg.appendChild(imgGroup);
+      }
+      imgGroup.innerHTML = imgMarkup;
       const safe = frameSafeOf(f);
       ovalEl.style.setProperty('--hj-safe-x', ((safe.x + safe.w / 2) / 1026 * 100).toFixed(3) + '%');
       ovalEl.style.setProperty('--hj-safe-y', ((safe.y + safe.h / 2) / 700 * 100).toFixed(3) + '%');
@@ -1168,10 +1289,16 @@ export function buildInjectScript({
       const bigT = frameSlotTransform('big', frameSlotOf(f, 'big'));
       const s1 = frameSlotOf(f, 'small1'), s2 = frameSlotOf(f, 'small2');
       const t1 = frameSlotTransform('small1', s1), t2 = frameSlotTransform('small2', s2);
+      const bigImg = frameImageRect(f, 'big');
+      const img1 = s1.on ? frameImageRect(f, 'small1') : null;
+      const img2 = s2.on ? frameImageRect(f, 'small2') : null;
+      const bigMarkup = bigImg
+        ? '<g' + (bigImg.transform ? ' transform="' + escHtml(bigImg.transform) + '"' : '') + '>' + frameImageMarkup(bigImg, false) + '</g>'
+        : '<path d="' + escHtml(d) + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + lineW + '" fill-opacity="' + fa + '" stroke-opacity="' + la + '" stroke-linejoin="' + join + '" stroke-linecap="' + cap + '"' + dashAttr + (bigT ? ' transform="' + escHtml(bigT) + '"' : '') + '/>';
       return '<svg viewBox="0 0 1026 700" width="' + width + '" height="' + height + '" style="flex:0 0 auto;display:block;" xmlns="http://www.w3.org/2000/svg">' +
-        '<path d="' + escHtml(d) + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + lineW + '" fill-opacity="' + fa + '" stroke-opacity="' + la + '" stroke-linejoin="' + join + '" stroke-linecap="' + cap + '"' + dashAttr + (bigT ? ' transform="' + escHtml(bigT) + '"' : '') + '/>' +
-        (s1.on ? '<ellipse cx="352" cy="561" rx="37.5" ry="26" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + lineW + '" fill-opacity="' + fa + '" stroke-opacity="' + la + '"' + dashAttr + (t1 ? ' transform="' + escHtml(t1) + '"' : '') + '/>' : '') +
-        (s2.on ? '<ellipse cx="442" cy="646" rx="24.5" ry="18" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + lineW + '" fill-opacity="' + fa + '" stroke-opacity="' + la + '"' + dashAttr + (t2 ? ' transform="' + escHtml(t2) + '"' : '') + '/>' : '') +
+        bigMarkup +
+        (s1.on ? (img1 ? frameImageMarkup(img1, false) : '<ellipse cx="352" cy="561" rx="37.5" ry="26" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + lineW + '" fill-opacity="' + fa + '" stroke-opacity="' + la + '"' + dashAttr + (t1 ? ' transform="' + escHtml(t1) + '"' : '') + '/>') : '') +
+        (s2.on ? (img2 ? frameImageMarkup(img2, false) : '<ellipse cx="442" cy="646" rx="24.5" ry="18" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + lineW + '" fill-opacity="' + fa + '" stroke-opacity="' + la + '"' + dashAttr + (t2 ? ' transform="' + escHtml(t2) + '"' : '') + '/>') : '') +
         '</svg>';
     }
     function readLocal(key) {
@@ -1460,6 +1587,8 @@ export function buildInjectScript({
       resourcesIndex = sanitizeResourceIndex(bundle.resources || []);
       const liveKeys = new Set();
       for (const r of resourcesIndex) liveKeys.add(resourceAssetKey(r.kind, r.id));
+      for (const b of BUILTIN_BUBBLE_IMAGES) liveKeys.add('bubble:' + b.id);
+      for (const r of BUILTIN_ROLES) if (r.asset && r.asset !== 'mascot') liveKeys.add(r.asset);
       for (const key of Array.from(assetCache.keys())) {
         if ((key.indexOf('role:') === 0 || key.indexOf('gif:') === 0 || key.indexOf('clip:') === 0 || key.indexOf('bubble:') === 0) && !liveKeys.has(key)) assetCache.delete(key);
       }
@@ -1506,6 +1635,7 @@ export function buildInjectScript({
         refreshRoleSelect();
         if (openModalRefresh) openModalRefresh();
         applyPos();
+        applyFrame(activeFrameId || state.bubbleFrameId);
       }
     }
     function loadRes() {
@@ -1991,6 +2121,22 @@ export function buildInjectScript({
       return \`\${hh}:\${mm}:\${ss}\`;
     }
 
+    // 桌面窗口控件带（Electron titleBarOverlay）不进入挂件可移动范围，对齐原版 widgetTopMin。
+    function desktopTitlebarBottom() {
+      let wco = null;
+      try { wco = navigator.windowControlsOverlay; } catch { wco = null; }
+      if (!wco || wco.visible === false) return 0;
+      try {
+        if (typeof wco.getTitlebarAreaRect === 'function') {
+          const r = wco.getTitlebarAreaRect();
+          if (r && Number.isFinite(r.y) && Number.isFinite(r.height) && r.height > 0) return Math.max(0, Math.round(r.y + r.height));
+        }
+      } catch {}
+      return 44;
+    }
+    function widgetTopMin() {
+      try { return Math.max(0, desktopTitlebarBottom()); } catch { return 0; }
+    }
     function applyPos() {
       const w = Math.max(120, Math.min(260, Number(state.width) || 196));
       const fallbackH = Math.round(w * 1.12);
@@ -2003,7 +2149,7 @@ export function buildInjectScript({
       root.style.setProperty('--hj-img-h', renderedH + 'px');
 
       const maxRight = Math.max(0, window.innerWidth - base - 14);
-      const maxBottom = Math.max(0, window.innerHeight - base);
+      const maxBottom = Math.max(0, window.innerHeight - base - widgetTopMin());
       state.right = clampNumber(state.right, 0, maxRight, Math.min(14, maxRight));
       state.bottom = clampNumber(state.bottom, 0, maxBottom, 0);
       const rightPad = state.avoidScrollbar ? Math.max(0, Number(state.scrollbarWidth) || 0) : 0;
@@ -2589,7 +2735,7 @@ export function buildInjectScript({
           try { stage.releasePointerCapture(e.pointerId); } catch {}
           menuEl.classList.remove('open');
           toggleMenu();
-        }, 650);
+        }, 1500);
       }
     });
     stage.addEventListener('pointermove', (e) => {
@@ -2605,7 +2751,7 @@ export function buildInjectScript({
       const curW = Math.max(120, Math.min(260, Number(state.width) || 196));
       const curBase = Math.ceil(curW / 0.5945);
       const maxRight = Math.max(0, window.innerWidth - curBase - 14);
-      const maxBottom = Math.max(0, window.innerHeight - curBase);
+      const maxBottom = Math.max(0, window.innerHeight - curBase - widgetTopMin());
       let nextRight = Math.max(0, Math.min(maxRight, startRight - dx));
       let nextBottom = Math.max(0, Math.min(maxBottom, startBottom - dy));
       if (state.snapOn) {
@@ -2642,7 +2788,7 @@ export function buildInjectScript({
         const curW = Math.max(120, Math.min(260, Number(state.width) || 196));
         const curBase = Math.ceil(curW / 0.5945);
         const maxRight = Math.max(0, window.innerWidth - curBase - 14);
-        const maxBottom = Math.max(0, window.innerHeight - curBase);
+        const maxBottom = Math.max(0, window.innerHeight - curBase - widgetTopMin());
         if (state.snapOn) {
           const sd = getSnapDistances();
           const sR = sd.right, sL = sd.left, sB = sd.bottom, sT = sd.top;
@@ -3786,6 +3932,14 @@ export function buildInjectScript({
             const safe = frameSafeOf(f);
             const slots = { big: frameSlotOf(f, 'big'), small1: frameSlotOf(f, 'small1'), small2: frameSlotOf(f, 'small2') };
             const fnum = (attr, label, val, min, max, step) => '<label style="font-size:10.5px;color:#64748b;display:inline-flex;align-items:center;gap:3px;">' + label + '<input class="hj-num" type="number" ' + attr + '="' + id + '" value="' + escHtml(String(val)) + '" min="' + min + '" max="' + max + '" step="' + (step || 1) + '" style="width:54px;"/></label>';
+            const imgOptions = (cur) => '<option value="">（选图）</option>' + images.map((im) => '<option value="' + escHtml(im.id) + '"' + (im.id === cur ? ' selected' : '') + '>' + escHtml(im.name || im.id) + '</option>').join('');
+            const slotImageRow = (kind, label, sl) => '<div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:3px;">' +
+              '<span style="font-size:10.5px;color:#64748b;width:32px;">' + label + '</span>' +
+              '<select class="hj-sel" data-frame-slot-kind="' + id + '" data-slot="' + kind + '" style="width:68px;" title="槽位画法"><option value="svg"' + (sl.kind !== 'image' ? ' selected' : '') + '>SVG 形状</option><option value="image"' + (sl.kind === 'image' ? ' selected' : '') + '>图片</option></select>' +
+              '<select class="hj-sel" data-frame-slot-img="' + id + '" data-slot="' + kind + '" style="width:104px;" title="槽位图片（来自气泡图库）">' + imgOptions(sl.imgId) + '</select>' +
+              '<label style="font-size:10.5px;color:#64748b;display:inline-flex;align-items:center;gap:3px;">图缩放<input class="hj-num" type="number" data-frame-slot-isc="' + id + '" data-slot="' + kind + '" value="' + escHtml(String(sl.imgScale)) + '" min="0.1" max="6" step="0.05" style="width:48px;"/></label>' +
+              '<label style="font-size:10.5px;color:#64748b;display:inline-flex;align-items:center;gap:3px;">透明<input class="hj-num" type="number" data-frame-slot-iop="' + id + '" data-slot="' + kind + '" value="' + escHtml(String(sl.imgOpacity)) + '" min="0" max="1" step="0.05" style="width:44px;"/></label>' +
+              '</div>';
             const cap = ['round', 'butt', 'square'].includes(f.cap) ? f.cap : 'round';
             const join = ['round', 'miter', 'bevel'].includes(f.join) ? f.join : 'round';
             return '<details style="width:100%;margin-top:2px;"><summary style="cursor:pointer;font-size:10.5px;color:#64748b;">高级：样式 / 槽位 / 安全区</summary>' +
@@ -3803,6 +3957,7 @@ export function buildInjectScript({
                 fnum('data-frame-s2-dx', '小2X', slots.small2.dx, -1026, 1026, 1) + fnum('data-frame-s2-dy', '小2Y', slots.small2.dy, -700, 700, 1) + fnum('data-frame-s2-sc', '小2缩放', slots.small2.scale, 0.2, 4, 0.05) +
                 '<label style="font-size:10.5px;color:#64748b;display:inline-flex;align-items:center;gap:3px;"><input class="hj-chk" type="checkbox" data-frame-s2-on="' + id + '"' + (slots.small2.on ? ' checked' : '') + '/>小2显示</label>' +
               '</div>' +
+              slotImageRow('big', '大泡图', slots.big) + slotImageRow('small1', '小1图', slots.small1) + slotImageRow('small2', '小2图', slots.small2) +
               '<div style="margin-top:4px;"><textarea class="hj-textarea" data-frame-path="' + id + '" placeholder="自定义 SVG path（类型=自定义时生效），支持 M/L/H/V/C/S/Q/T/A/Z 指令" style="min-height:38px;font-size:10.5px;">' + escHtml(f.path || '') + '</textarea></div>' +
               '<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px;">' +
                 fnum('data-frame-safe-x', '安全区x', safe.x, 0, 1026, 1) + fnum('data-frame-safe-y', '安全区y', safe.y, 0, 700, 1) + fnum('data-frame-safe-w', '宽', safe.w, 40, 1026, 1) + fnum('data-frame-safe-h', '高', safe.h, 40, 700, 1) +
@@ -3820,7 +3975,7 @@ export function buildInjectScript({
               '<label style="font-size:10.5px;color:#64748b;display:inline-flex;align-items:center;gap:3px;">粗细<input class="hj-num" type="number" min="0" max="60" data-frame-w="' + escHtml(f.id) + '" value="' + escHtml(String(f.lineW == null ? 18 : f.lineW)) + '" style="width:44px;"/></label>' +
               (f.id === state.bubbleFrameId ? '<span style="font-size:10.5px;color:#4f6ef7;font-weight:700;">默认</span>' : '<button class="hj-mbtn ghost" data-frame-use="' + escHtml(f.id) + '">设为默认</button>') +
               (frames.length > 1 ? '<button class="hj-mbtn danger" data-frame-del="' + escHtml(f.id) + '">删</button>' : '') + frameAdvanced(f) + '</div>').join('') + '</div>' +
-            '<div style="font-size:10.5px;color:#64748b;">每步点击序列（含 A/B 每个选项）可单独选框；自定义卡片/提醒卡编辑页也能指定框。高级里可改自定义 SVG path、底色/描边透明度、虚线/端点/连接、槽位位移缩放开关、文字安全区（支持自动测量）。</div></div>';
+            '<div style="font-size:10.5px;color:#64748b;">每步点击序列（含 A/B 每个选项）可单独选框；自定义卡片/提醒卡编辑页也能指定框。高级里可改自定义 SVG path、底色/描边透明度、虚线/端点/连接、槽位位移缩放开关、槽位改为图片（取自下方气泡图库，可单独设图缩放/透明度）、文字安全区（支持按形状或图片不透明范围自动测量）。</div></div>';
           bd.innerHTML = '<div class="hj-card"><div class="hj-card-t"><span>点击序列</span><span><button class="hj-mbtn" id="be-add-card">+ 自定义卡片</button> <button class="hj-mbtn" id="be-add-choice">+ A/B 加权选择</button> <button class="hj-mbtn ghost" id="be-reset">恢复默认</button></span></div>' +
             seqRows +
             '<div style="font-size:11px;color:#64748b;">原版 dsh-whale-widget 交互：点角色时气泡关闭则从第 1 项弹出；正显示语录/卡片则回到第 1 项（额度卡）；已是第 1 项仅续时。点气泡在语录/自定义卡片之间切换（A/B 每轮按权重抽一个且不连续重复），最后一张再点收起。</div></div>' +
@@ -3866,7 +4021,11 @@ export function buildInjectScript({
               fill: '#FFFFFF', stroke: '#203170', lineW: 18, fillAlpha: 1, lineAlpha: 1, dash: '', cap: 'round', join: 'round',
               path: type === 'custom' ? FRAME_CLASSIC_D : '',
               safe: { x: 115.5, y: 28, w: 677, h: 448 },
-              slots: { big: { dx: 0, dy: 0, scale: 1 }, small1: { dx: 0, dy: 0, scale: 1, on: true }, small2: { dx: 0, dy: 0, scale: 1, on: true } },
+              slots: {
+                big: { dx: 0, dy: 0, scale: 1, kind: 'svg', imgId: '', imgScale: 1, imgOpacity: 1 },
+                small1: { dx: 0, dy: 0, scale: 1, on: true, kind: 'svg', imgId: '', imgScale: 1, imgOpacity: 1 },
+                small2: { dx: 0, dy: 0, scale: 1, on: true, kind: 'svg', imgId: '', imgScale: 1, imgOpacity: 1 },
+              },
             });
             state.bubbleFrames = list; save(); renderRoot();
           };
@@ -3933,7 +4092,7 @@ export function buildInjectScript({
           const slotsOfFrame = (f) => {
             if (!f.slots || typeof f.slots !== 'object') f.slots = {};
             for (const k of ['big', 'small1', 'small2']) {
-              if (!f.slots[k] || typeof f.slots[k] !== 'object') f.slots[k] = { dx: 0, dy: 0, scale: 1, on: true };
+              if (!f.slots[k] || typeof f.slots[k] !== 'object') f.slots[k] = { dx: 0, dy: 0, scale: 1, on: true, kind: 'svg', imgId: '', imgScale: 1, imgOpacity: 1 };
             }
             return f.slots;
           };
@@ -3974,6 +4133,18 @@ export function buildInjectScript({
           bindFrameNum('data-frame-s2-sc', (f, v) => { slotsOfFrame(f).small2.scale = clampNumber(v, 0.2, 4, 1); });
           bd.querySelectorAll('[data-frame-s1-on]').forEach((inp) => { inp.onchange = () => mutateFrame(inp.dataset.frameS1On, (f) => { slotsOfFrame(f).small1.on = inp.checked; }); });
           bd.querySelectorAll('[data-frame-s2-on]').forEach((inp) => { inp.onchange = () => mutateFrame(inp.dataset.frameS2On, (f) => { slotsOfFrame(f).small2.on = inp.checked; }); });
+          bd.querySelectorAll('[data-frame-slot-kind]').forEach((sel) => {
+            sel.onchange = () => mutateFrame(sel.dataset.frameSlotKind, (f) => { const sl = slotsOfFrame(f)[sel.dataset.slot]; if (sl) sl.kind = sel.value === 'image' ? 'image' : 'svg'; });
+          });
+          bd.querySelectorAll('[data-frame-slot-img]').forEach((sel) => {
+            sel.onchange = () => mutateFrame(sel.dataset.frameSlotImg, (f) => { const sl = slotsOfFrame(f)[sel.dataset.slot]; if (sl) sl.imgId = /^[a-zA-Z0-9_-]+$/.test(sel.value) ? sel.value : ''; });
+          });
+          bd.querySelectorAll('[data-frame-slot-isc]').forEach((inp) => {
+            inp.onchange = () => mutateFrame(inp.dataset.frameSlotIsc, (f) => { const sl = slotsOfFrame(f)[inp.dataset.slot]; if (sl) sl.imgScale = clampNumber(inp.value, 0.1, 6, 1); });
+          });
+          bd.querySelectorAll('[data-frame-slot-iop]').forEach((inp) => {
+            inp.onchange = () => mutateFrame(inp.dataset.frameSlotIop, (f) => { const sl = slotsOfFrame(f)[inp.dataset.slot]; if (sl) sl.imgOpacity = clampNumber(inp.value, 0, 1, 1); });
+          });
           bd.querySelectorAll('[data-frame-dash]').forEach((inp) => {
             inp.onchange = () => {
               const raw = String(inp.value || '').trim().slice(0, 40);
@@ -4008,10 +4179,14 @@ export function buildInjectScript({
           bindSafe('data-frame-safe-w', 'w', 40, 1026);
           bindSafe('data-frame-safe-h', 'h', 40, 700);
           bd.querySelectorAll('[data-frame-autosafe]').forEach((btn) => {
-            btn.onclick = () => {
+            btn.onclick = async () => {
               const id = btn.dataset.frameAutosafe;
               const f = frameById(id);
-              const safe = measureFrameSafe(f);
+              btn.disabled = true;
+              btn.textContent = '测量中…';
+              const safe = await measureFrameAutoSafe(f);
+              btn.disabled = false;
+              btn.textContent = '自动测量安全区';
               if (!safe) { alert('无法自动测量该框的安全区（形状路径无效或内部空间过小）'); return; }
               mutateFrame(id, (x) => { x.safe = safe; });
             };
@@ -4030,7 +4205,20 @@ export function buildInjectScript({
           bd.querySelectorAll('[data-rem-edit]').forEach((btn) => { btn.onclick = () => { const key = btn.dataset.remEdit; editingReminderKey = key; editingIndex = -1; editingOption = null; const card = state.reminderCards && state.reminderCards[key]; editingCard = cloneJson(card || defaultReminderCard(key)); renderEditor(); }; });
           bd.querySelectorAll('[data-rem-clear]').forEach((btn) => { btn.onclick = () => { const key = btn.dataset.remClear; const cards = Object.assign({ turn: null, alert: null, wait: null }, state.reminderCards || {}); cards[key] = null; state.reminderCards = cards; save(); renderRoot(); }; });
           bd.querySelectorAll('[data-lib-del]').forEach((btn) => { btn.onclick = () => { const idx = Number(btn.dataset.libDel); const lib = (state.moduleLibrary || []).slice(); lib.splice(idx, 1); state.moduleLibrary = lib; save(); renderRoot(); }; });
-          bd.querySelectorAll('[data-del-bubble-img]').forEach((btn) => { btn.onclick = () => { deleteResource(btn.dataset.delBubbleImg); setTimeout(renderRoot, 120); }; });
+          bd.querySelectorAll('[data-del-bubble-img]').forEach((btn) => { btn.onclick = () => {
+            const imgId = btn.dataset.delBubbleImg;
+            deleteResource(imgId);
+            const frames = bubbleFramesList().map((f) => cloneJson(f));
+            let used = false;
+            frames.forEach((f) => {
+              ['big', 'small1', 'small2'].forEach((k) => {
+                const sl = f.slots && f.slots[k];
+                if (sl && sl.imgId === imgId) { sl.imgId = ''; sl.kind = 'svg'; used = true; }
+              });
+            });
+            if (used) { state.bubbleFrames = frames; save(); applyFrame(activeFrameId || state.bubbleFrameId); }
+            setTimeout(renderRoot, 120);
+          }; });
         };
         const renderEditor = () => {
           if (!modalMask.classList.contains('open')) return;
@@ -4448,7 +4636,10 @@ export function buildInjectScript({
             if (summaryError) return '<div class="hj-warn">' + escHtml(summaryError) + '</div>';
             if (!summaryResult) return '<div style="font-size:11.5px;color:#94a3b8;text-align:center;padding:8px;">尚未获取汇总</div>';
             const s = summaryResult;
-            const days = Array.isArray(s.byDay) ? s.byDay : [];
+            const scannedDays = Array.isArray(s.byDay) ? s.byDay : [];
+            const historyDays = s.history && Array.isArray(s.history.days) ? s.history.days : null;
+            const useHistory = Boolean(historyDays && !filterModel && !filterText && !(Number(cutoff) > 0));
+            const days = useHistory ? historyDays : scannedDays;
             const months = Array.isArray(s.byMonth) ? s.byMonth : [];
             const nowDate = new Date(now);
             const todayKey = nowDate.getFullYear() + '-' + String(nowDate.getMonth() + 1).padStart(2, '0') + '-' + String(nowDate.getDate()).padStart(2, '0');
@@ -4484,7 +4675,7 @@ export function buildInjectScript({
               tokenLine('近7天', weekAgg.tokens, weekAgg.records, weekAgg.byModel) +
               tokenLine('累计（活动+归档）', total.tokens, total.records, total.byModel || s.byModel) +
               '<details class="hj-day-group" style="margin-top:4px;"><summary style="cursor:pointer;font-size:11px;color:#64748b;">按月汇总（最近12个月）</summary>' + monthRows + '</details>' +
-              '<details class="hj-day-group" style="margin-top:4px;"><summary style="cursor:pointer;font-size:11px;color:#64748b;">按日汇总（最近30天，共 ' + days.length + ' 天）</summary>' + (dayRows || '<div style="font-size:11px;color:#94a3b8;">暂无日汇总</div>') + '</details>';
+              '<details class="hj-day-group" style="margin-top:4px;"><summary style="cursor:pointer;font-size:11px;color:#64748b;">按日汇总（最近30天，共 ' + days.length + ' 天' + (useHistory ? '，持久化 365 天' : '') + '）</summary>' + (dayRows || '<div style="font-size:11px;color:#94a3b8;">暂无日汇总</div>') + '</details>';
           };
           const archiveHtml = () => {
             if (archiveLoading) return '<div style="font-size:11.5px;color:#64748b;text-align:center;padding:8px;">正在查询归档…</div>';
@@ -5071,6 +5262,13 @@ export function buildInjectScript({
     document.addEventListener('pointerdown', window.__hajimi_doc_pointerdown__);
     window.__hajimi_resize__ = () => applyPos();
     window.addEventListener('resize', window.__hajimi_resize__);
+    try {
+      const wco = navigator.windowControlsOverlay;
+      if (wco && typeof wco.addEventListener === 'function') {
+        window.__hajimi_geometry__ = () => applyPos();
+        wco.addEventListener('geometrychange', window.__hajimi_geometry__);
+      }
+    } catch {}
 
     refreshRoleSelect();
     applyPos();
@@ -5168,6 +5366,11 @@ export function buildInjectScript({
         window.removeEventListener('resize', window.__hajimi_resize__);
         try { delete window.__hajimi_resize__; } catch {}
       }
+      try {
+        const wco = navigator.windowControlsOverlay;
+        if (window.__hajimi_geometry__ && wco && typeof wco.removeEventListener === 'function') wco.removeEventListener('geometrychange', window.__hajimi_geometry__);
+        try { delete window.__hajimi_geometry__; } catch {}
+      } catch {}
       clearTimeout(autoHideTimer);
     };
     window.__hajimi_teardown__ = teardown;

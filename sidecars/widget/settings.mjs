@@ -292,11 +292,17 @@ export function sanitizeBubbleFrames(raw) {
     const rawSlots = item.slots && typeof item.slots === 'object' ? item.slots : {};
     const cleanSlot = (value, kind) => {
       const sl = value && typeof value === 'object' ? value : {};
+      const rawImgId = typeof sl.imgId === 'string' ? sl.imgId.trim().slice(0, 64) : '';
+      const imgId = /^[a-zA-Z0-9_-]+$/.test(rawImgId) ? rawImgId : '';
       return {
         dx: clampNumber(sl.dx, -1026, 1026, 0),
         dy: clampNumber(sl.dy, -700, 700, 0),
         scale: clampNumber(sl.scale, 0.2, 4, 1),
         on: kind === 'big' ? true : (sl.on === undefined ? true : sl.on !== false),
+        kind: sl.kind === 'image' && imgId ? 'image' : 'svg',
+        imgId,
+        imgScale: clampNumber(sl.imgScale, 0.1, 6, 1),
+        imgOpacity: clampNumber(sl.imgOpacity, 0, 1, 1),
       };
     };
     out.push({

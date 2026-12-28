@@ -410,6 +410,107 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   await sync();
   assert.ok(Number(await evalPage(`document.querySelectorAll('.hj-gallery-item img').length`)) >= 2);
 
+  // Image slot frames: use a gallery image as the big bubble, with image scale/opacity and auto safe area.
+  await evalPage(`(() => { const sel = document.querySelector('[data-frame-slot-kind="${customFrameId}"][data-slot="big"]'); sel.value = 'image'; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await evalPage(`(() => { const sel = document.querySelector('[data-frame-slot-img="${customFrameId}"][data-slot="big"]'); sel.value = 'petpet'; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await evalPage(`(() => { const el = document.querySelector('[data-frame-slot-isc="${customFrameId}"][data-slot="big"]'); el.value = '1.25'; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await evalPage(`(() => { const el = document.querySelector('[data-frame-slot-iop="${customFrameId}"][data-slot="big"]'); el.value = '0.8'; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await evalPage(`(() => { const sel = document.querySelector('#be-default-frame'); sel.value = ${JSON.stringify(customFrameId)}; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await sync();
+  await evalPage(`document.querySelector('#hj-modal-close').click(); true`);
+  await roleClick();
+  await sleep(250);
+  const imageFrameView = JSON.parse(await evalPage(`JSON.stringify({
+    frame: document.querySelector('#hj-oval').dataset.frame,
+    shapeDisplay: document.querySelector('.hj-bshape').style.display,
+    images: document.querySelectorAll('.hj-fimgs image').length,
+    href: document.querySelector('.hj-fimgs image')?.getAttribute('href')?.slice(0, 22) || '',
+    imgOpacity: document.querySelector('.hj-fimgs image')?.getAttribute('opacity') || '',
+    hitRects: document.querySelectorAll('.hj-fimgs rect').length,
+    hitFillOpacity: document.querySelector('.hj-fimgs rect')?.getAttribute('fill-opacity') || '',
+    imgWidth: Number(document.querySelector('.hj-fimgs image')?.getAttribute('width') || 0)
+  })`));
+  assert.equal(imageFrameView.frame, customFrameId);
+  assert.equal(imageFrameView.shapeDisplay, 'none', 'SVG big shape is hidden when the big slot is an image');
+  assert.equal(imageFrameView.images, 1);
+  assert.equal(imageFrameView.href, 'data:image/gif;base64,');
+  assert.equal(imageFrameView.imgOpacity, '0.8');
+  assert.equal(imageFrameView.hitRects, 1, 'image slots expose a clickable hit rect');
+  assert.equal(imageFrameView.hitFillOpacity, '0.004');
+  assert.ok(imageFrameView.imgWidth > 900, 'image scale 1.25 enlarges the 746u bubble box');
+  await sync();
+  assert.equal(store.settings.bubbleFrames.find((f) => f.id === customFrameId).slots.big.kind, 'image');
+  assert.equal(store.settings.bubbleFrames.find((f) => f.id === customFrameId).slots.big.imgId, 'petpet');
+
+  // Auto safe area for an image frame follows the opaque part of the image.
+  const safeBeforeImage = store.settings.bubbleFrames.find((f) => f.id === customFrameId).safe;
+  await evalPage(`document.querySelector('#hj-s-bubble-editor').click(); true`);
+  await evalPage(`document.querySelector('[data-frame-autosafe="${customFrameId}"]').click(); true`);
+  await waitFor(async () => {
+    await sync();
+    const safe = store.settings.bubbleFrames.find((f) => f.id === customFrameId).safe;
+    return safe && (safe.x !== safeBeforeImage.x || safe.y !== safeBeforeImage.y || safe.w !== safeBeforeImage.w || safe.h !== safeBeforeImage.h);
+  }, 'image frame auto safe area', 6000);
+  const safeAfterImage = store.settings.bubbleFrames.find((f) => f.id === customFrameId).safe;
+  assert.ok(safeAfterImage.w >= 40 && safeAfterImage.h >= 40 && safeAfterImage.x + safeAfterImage.w <= 1026);
+
+  // Restore the classic default and SVG big slot before the remaining checks.
+  await evalPage(`(() => { const kind = document.querySelector('[data-frame-slot-kind="${customFrameId}"][data-slot="big"]'); kind.value = 'svg'; kind.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await evalPage(`(() => { const sel = document.querySelector('#be-default-frame'); sel.value = 'frame_classic'; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await sync();
+  await evalPage(`document.querySelector('#hj-modal-close').click(); true`);
+  assert.equal(store.settings.bubbleFrameId, 'frame_classic');
+  assert.equal(store.settings.bubbleFrames.find((f) => f.id === customFrameId).slots.big.kind, 'svg');
+
+  // Desktop titlebar overlay (windowControlsOverlay) is excluded from the widget's movable range.
+  await evalPage(`(() => {
+    Object.defineProperty(navigator, 'windowControlsOverlay', { configurable: true, value: { visible: true, getTitlebarAreaRect: () => ({ x: 0, y: 0, width: window.innerWidth, height: 60 }) } });
+    window.dispatchEvent(new Event('resize'));
+    return true;
+  })()`);
+  await evalPage(`(() => {
+    const el = document.querySelector('#hj-stage'); const r = el.getBoundingClientRect();
+    const base = { bubbles: true, cancelable: true, button: 0, pointerId: 90, pointerType: 'mouse', clientX: r.left + 15 };
+    el.dispatchEvent(new PointerEvent('pointerdown', Object.assign({}, base, { clientY: r.top + 15 })));
+    el.dispatchEvent(new PointerEvent('pointermove', Object.assign({}, base, { clientY: r.top - 900 })));
+    el.dispatchEvent(new PointerEvent('pointerup', Object.assign({}, base, { clientY: r.top - 900 })));
+    return true;
+  })()`);
+  const titlebarClamp = JSON.parse(await evalPage(`JSON.stringify({ innerH: window.innerHeight, bottom: window.__hajimi_widget_snapshot__().settings.bottom, width: document.querySelector('#hj-img').getBoundingClientRect().width || 196 })`));
+  const titlebarBase = Math.ceil(titlebarClamp.width / 0.5945);
+  assert.ok(titlebarClamp.bottom <= Math.max(0, titlebarClamp.innerH - titlebarBase - 60), 'top drag stops below the 60px titlebar overlay');
+  await evalPage(`(() => { Object.defineProperty(navigator, 'windowControlsOverlay', { configurable: true, value: { visible: false } }); window.dispatchEvent(new Event('resize')); return true; })()`);
+  await sync();
+
+  // Touch long-press with the menu button hidden opens the menu after 1.5s (not earlier).
+  await evalPage(`document.querySelector('#hj-burger').click(); true`);
+  await evalPage(`(() => { const cb = document.querySelector('#hj-s-hideb'); cb.checked = true; cb.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await sync();
+  assert.equal(store.settings.hideBurger, true);
+  await evalPage(`document.querySelector('#hj-menu').classList.remove('open'); true`);
+  await evalPage(`(() => {
+    const el = document.querySelector('#hj-stage'); const r = el.getBoundingClientRect();
+    const init = { bubbles: true, cancelable: true, button: 0, pointerId: 91, pointerType: 'touch', clientX: r.left + 15, clientY: r.top + 15 };
+    window.__lpInit = init; el.dispatchEvent(new PointerEvent('pointerdown', init));
+    return true;
+  })()`);
+  await sleep(800);
+  assert.equal(await evalPage(`document.querySelector('#hj-menu').classList.contains('open')`), false, 'long press does not fire before 1.5s');
+  await sleep(900);
+  assert.equal(await evalPage(`document.querySelector('#hj-menu').classList.contains('open')`), true, 'long press opens the menu at 1.5s');
+  await evalPage(`(() => {
+    const el = document.querySelector('#hj-stage'); const init = Object.assign({}, window.__lpInit, { clientY: window.__lpInit.clientY + 900 });
+    el.dispatchEvent(new PointerEvent('pointerup', init));
+    delete window.__lpInit;
+    return true;
+  })()`);
+  await evalPage(`(() => { const cb = document.querySelector('#hj-s-hideb'); cb.checked = false; cb.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await evalPage(`document.querySelector('#hj-burger').click(); true`);
+  await sync();
+  assert.equal(store.settings.hideBurger, false);
+
+  await evalPage(`document.querySelector('#hj-s-bubble-editor').click(); true`);
+
   // Choice A/B, module library, link/font, split/merge and reminder cards.
   await evalPage(`document.querySelector('#be-add-choice').click(); true`);
   assert.match(await evalPage(`document.querySelector('#hj-modal-bd').textContent`), /A\/B 加权选择/);

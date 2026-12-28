@@ -461,7 +461,9 @@ test('audio manager, bubble editor, manual refresh, guarded approval, snap/mobil
     el.dispatchEvent(new PointerEvent('pointerdown', window.__touchInit));
     return true;
   })()`);
-  await sleep(780);
+  await sleep(800);
+  assert.equal(await evalPage(`document.querySelector('#hj-menu').classList.contains('open')`), false, 'long press does not fire before 1.5s');
+  await sleep(850);
   assert.equal(await evalPage(`document.querySelector('#hj-menu').classList.contains('open')`), true, 'long press opens menu');
   await evalPage(`document.querySelector('#hj-stage').dispatchEvent(new PointerEvent('pointerup', window.__touchInit)); document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); true`);
   assert.equal(await evalPage(`document.querySelector('#hj-menu').classList.contains('open')`), false);

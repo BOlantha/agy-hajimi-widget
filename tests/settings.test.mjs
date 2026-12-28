@@ -44,7 +44,11 @@ test('bubble frames sanitize colors, stroke width and per-step frame ids', () =>
       id: 'frame_custom2', name: '自定义路径', type: 'custom', path: 'M 10 10 L 90 10 L 90 90 Z',
       fillAlpha: 2, lineAlpha: -1, dash: '18 10', cap: 'flat', join: 'miter',
       safe: { x: -5, y: 660, w: 2000, h: 10 },
-      slots: { big: { dx: 9999, dy: 0, scale: 0 }, small1: { on: false, dx: 5, dy: 6, scale: 2 }, small2: { on: true } },
+      slots: {
+        big: { dx: 9999, dy: 0, scale: 0, kind: 'image', imgId: 'petpet', imgScale: 9, imgOpacity: -1 },
+        small1: { on: false, dx: 5, dy: 6, scale: 2, kind: 'image', imgId: '../bad' },
+        small2: { on: true },
+      },
     },
     { id: 'frame_badpath', type: 'custom', path: '<script>alert(1)</script>', dash: '18;url(x)' },
   ];
@@ -66,7 +70,12 @@ test('bubble frames sanitize colors, stroke width and per-step frame ids', () =>
   assert.deepEqual(frames[3].safe, { x: 0, y: 660, w: 1026, h: 40 });
   assert.equal(frames[3].slots.big.dx, 1026);
   assert.equal(frames[3].slots.big.scale, 0.2);
-  assert.deepEqual(frames[3].slots.small1, { dx: 5, dy: 6, scale: 2, on: false });
+  assert.equal(frames[3].slots.big.kind, 'image');
+  assert.equal(frames[3].slots.big.imgId, 'petpet');
+  assert.equal(frames[3].slots.big.imgScale, 6);
+  assert.equal(frames[3].slots.big.imgOpacity, 0);
+  assert.deepEqual(frames[3].slots.small1, { dx: 5, dy: 6, scale: 2, on: false, kind: 'svg', imgId: '', imgScale: 1, imgOpacity: 1 });
+  assert.equal(frames[3].slots.small2.kind, 'svg');
   assert.equal(frames[4].path, '');
   assert.equal(frames[4].dash, '');
   assert.deepEqual(sanitizeBubbleFrames([]).map((f) => f.id), ['frame_classic', 'frame_roundrect', 'frame_zigzag']);

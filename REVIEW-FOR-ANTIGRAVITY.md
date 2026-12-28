@@ -5,7 +5,7 @@
 - **日期**：2026-12-28
 - **基线**：第二轮提交 `61225e8`；第三轮提交 `6772610` / `0bd96e9`；补充轮提交见 `git log -1`
 - **版本/协议**：插件版本保持 **0.1.0**；更新协议 `WIDGET_PROTOCOL=3`
-- **运行态**：实机 Antigravity 已加载按原版 `dsh-whale-widget` 重做、放大字号、修正打开时序并去掉 5h 内联“缓存”后缀的挂件代码，并补上气泡框库（含自定义 path/槽位/安全区编辑与自动测量、A/B 选项选框）、音频波形裁剪、逐模型费用/汇率（含归档日/月/总汇总逐模型计价）、原版内置角色 DSniang/rua、对话名/保留长度与角色透明像素穿透（records 11、resources 0、outbox 最终 0、无 signal error，rev 随运行更新）；当前由宿主 sidecar（工作区 junction；15:28:24 重启加载最新代码）独占维护，独立 Node sidecar 已停止以避免双写回弹（详见 3.2）
+- **运行态**：实机 Antigravity 已加载按原版 `dsh-whale-widget` 重做、放大字号、修正打开时序并去掉 5h 内联“缓存”后缀的挂件代码，并补上气泡框库（含自定义 path、槽位图片/位移/缩放/安全区编辑与自动测量、A/B 选项选框）、音频波形裁剪、逐模型费用/汇率（含归档日/月/总汇总逐模型计价）、原版内置角色 DSniang/rua、对话名/保留长度、角色透明像素穿透、365 天持久化日汇总表、桌面标题栏避让与 1.5s 触摸长按（records 11、resources 0、outbox 最终 0、无 signal error，rev 随运行更新）；当前由宿主 sidecar（工作区 junction；18:28:53 重启加载最新代码）独占维护，独立 Node sidecar 已停止以避免双写回弹（详见 3.2）
 
 按用户“把昨天列出的全部做完”的要求，本轮完成剩余优化与功能。以下只记录当前状态；前两轮旧文档中“审批未做、音频/气泡未做、200 条上限、60s 心跳、5000 观测”等描述均已被本轮取代。
 
@@ -22,7 +22,7 @@
 | 5. 模块化气泡编辑器 | ✅ | 点击序列（12 项上限）、卡片 6×6、文本/随机语录/加权随机文本/额度/5h/今日/会话/tokens/图片/加权随机图片；字号 8–40、粗斜下划线、纯色/14 套渐变/底色；GIF 图库上传/删除；拖拽行与模块重排；恢复默认；模板占位符；同一气泡会话随机值稳定 |
 | 6. 长期账本、按模型 token、费用估算、筛选、3P | ✅ | 2000 活动 + JSONL 归档 + 90 天；`modelUsage` 按轮内模型累计；账本按模型聚合 token/占比/轮数；日期（今天/本月/7/30 天/累计）、模型、文本搜索；可选自填单价费用估算（不内置厂商价）；3P 周展示 |
 | 7. 比例吸附/预览、移动端长按、等待角色关闭、子代理提示、诊断实时/脱敏/错误 | ✅ | 吸附 px/ratio + 四边可视化预览；触摸长按 650ms 菜单；`waitCharClose` 开关；`subagentNotify` opt-in（无 USER_INPUT 的会话）；诊断打开时自动刷新、`checkedAt`、`liveError`、warnings、账号打码、手动刷新按钮 |
-| 8. 测试、实机、README/交接、Git | ✅ | 73/73（70 逻辑 + 3 Edge E2E）；实机真实鼠标、原版 SVG 弹出/压弹联动/点击序列与内椭圆文字边界核对；README/本稿更新；提交见 git |
+| 8. 测试、实机、README/交接、Git | ✅ | 74/74（71 逻辑 + 3 Edge E2E）；实机真实鼠标、原版 SVG 弹出/压弹联动/点击序列与内椭圆文字边界核对；README/本稿更新；提交见 git |
 
 ### 0.1 同日补充轮（完整性审计与优化）
 
@@ -79,6 +79,9 @@
 | 实机双 sidecar 抢写修复 | ✅ | 定位到旧宿主 sidecar（PID 7152/16532）与独立 Node sidecar（15868）同时处理同一页面 outbox，交替用旧/新 store bundle（rev 29↔31/33）覆盖设置导致框切换回弹；停掉独立 Node sidecar 与旧宿主进程后由宿主 sidecar（PID 9020，14:56:13 起，junction 指向工作区）独占维护，切换/恢复均持久化且 outbox 归零 |
 | 对话名 / 保留长度 | ✅ | `sessionLabel()` 读取 `document.title` 并去掉 ` - Antigravity`，泛化标题回退短会话 ID；`sessionNameKeep` 默认 12（0–120，0=不截断）；`{session}` 占位符/`session` 模块/提醒卡/诊断统一使用；诊断面板新增 `#md-session-keep`；E2E 验证标题显示与保留 2 字截断为“打磨…” |
 | 透明像素穿透 | ✅ | `updateRoleHitMask()` 对当前角色图 alpha≥24 像素求凸包并设置 `#hj-stage` `clip-path: polygon(...)`；全不透明/异常时自动不加裁剪；角色切换/加载时重算；实机哈基米娘 197 字符 polygon、DSniang 610×610 为 263 字符 polygon，切回默认恢复 197 字符 |
+| 槽位图片框 | ✅ | `bubbleFrames[].slots.{big,small1,small2}` 新增 `kind:'svg'|'image'`、`imgId`、`imgScale`（0.1–6）、`imgOpacity`（0–1）；图片来自气泡图库（内置 petpet/money1 + 上传），imgId 白名单 `[a-zA-Z0-9_-]{1,64}`、kind=image 但无效 imgId 回退 svg；渲染用原版几何（大泡 FRAME_BOX 81/15/746/464、小泡椭圆外接盒、`xMidYMid meet`、槽位 dx/dy/scale），图片槽位隐藏对应 `.hj-bshape/.hj-b1/.hj-b2`，图片 pointer-events:none + `fill-opacity="0.004"` 命中矩形（透明区穿透）；编辑器每槽位新增画法/图片/图缩放/透明度（3 槽均可用），预览同步图片；删除图片清理帧引用；自动安全区对图片大泡按不透明像素包围盒映射进 meet 显示矩形再内缩 1%；内置资产缓存不再被 store bundle 刷新误删 |
+| 365 天持久化日汇总表 | ✅ | `daily-summary.json` 存 `{version,updatedAt,days:{日期:{key,records,tokens,byModel}}}`；`addRecord()` 增量累加；按 `now-365 天` 裁剪更早桶（原归档 JSONL 不裁剪）；`deleteRecord()/clearRecords()` 从活动+归档重建；启动时缺失/损坏/旧数据重建；`summarizeLedger()` 增加 `history:{updatedAt,days}`；账本按日汇总在无筛选时使用持久化表并标注“持久化 365 天”，今日/本月/近7天同源，月/总累计仍全量扫描并逐模型计价；诊断新增 `dailySummaryDays`；E2E/单测覆盖落盘、重启读取、裁剪、删除/清空重建、损坏恢复 |
+| 标题栏避让 / 触摸长按 | ✅ | `desktopTitlebarBottom()/widgetTopMin()` 检测 `navigator.windowControlsOverlay` 并用 `getTitlebarAreaRect()`（异常回退 44px），监听 `geometrychange`；applyPos/拖动/磁吸顶部钳制始终保留顶带（无叠层时 0）；触摸长按菜单统一 1500ms（>4px 取消并转拖拽），不再区分 hideBurger；E2E 以 60px 模拟顶带验证上拖钳制、800ms 不触发 / 1700ms 触发长按 |
 
 ---
 
@@ -154,7 +157,7 @@ tests/*.test.mjs + 新 settings/integration-features 测试
 
 ### 3.1 自动测试
 
-`node --test tests/*.test.mjs`：**73/73 通过**（70 纯逻辑 + 3 无头 Edge E2E）。
+`node --test tests/*.test.mjs`：**74/74 通过**（71 纯逻辑 + 3 无头 Edge E2E）。
 
 新增/更新测试覆盖：
 
@@ -183,7 +186,8 @@ tests/*.test.mjs + 新 settings/integration-features 测试
 - 补充轮只读核对：诊断 `#diag-store` 包含“归档账本 / 轮询：/sidecar 最近错误”且邮箱仍打码；音效面板存在 8 个模板输入与 3 个音量跟随开关；账本存在归档卡与查询按钮（实机 11 条旧记录无 turnKey/opId，故没有单条删/校正按钮，新记录才有）；快照 settings 已补默认模板/跟随字段且 rev 保持 23，outbox=0、signalError=null。
 - 去掉内联缓存后缀后核对：页面 `v0.1.0 / protocol=3`、records=11、resources=0、outbox 最终 0、error 空、signalError=null（rev 随观测/交互更新，核对时 29）；用户设置保留（`width=196`、`bubbleOn=true`、`bubbleSequence=[quota,card]`；旧持久化 `clickQueueOn=true` 仍被忽略）。实机 5h 实时请求会随网络在 `live` 与 `cache`（`LS HTTP 401`/`fetch failed`）之间波动；去掉气泡内 `· 缓存` 后缀后，实机 5h 行稳定显示 `100.0% · 04:59:26`，`#hj-timer` 不含“缓存”，`#hj-oval.title` 仍显示当前来源（如 `5h 实时` / `5h 缓存`）。打开时序保持上一版验证：`.hj-shapewrap` 点击后 20ms 已开始、210ms 完全成形，文字层 260ms 前为 0、260ms 起淡入至 400ms 完成；按压时 `.hj-body` 整体压扁回弹；已显示额度时再点角色只续时不重播；点气泡（命中 SVG path）120ms 后切到随机语录卡片并保持形状打开，最后一张收起；点角色从语录可切回额度。气泡实测 329.7×224.9px（基准 `--hj-base = 196px/0.5945`）；字号保持放大版：标题 19.92px、大数字 40.17px、今日 14.46px、3P 11.25px、5h 行 11.57px、标签约 9.3px；按原版内椭圆计算真实文字与 `5h`/计时 span 四角：普通文案 0.822；E2E 以合成最坏串 `100.0% · 04:59:12 · 缓存` 做布局压力测试仍低于 0.96 阈值；语录卡片与 `.hj-quick-edit`（pointer-events:auto）在新气泡层正常显示。原有持久化 `doneSoundKey=cost` 保留（仅新安装默认 exp），`doneVolumeFollow` 已为 true；独立 sidecar（PID 4380）存活。
 - 差距审计补充后核对（2026-12-28 14:52 注入、14:57 完成）：页面 `v0.1.0 / protocol=3`、records=11、resources=0、outbox 0、error 空、signalError=null。快照设置含 `bubbleFrames=[classic,roundrect,zigzag]`、`bubbleFrameId=frame_classic`、`usdRate=7.2`、`modelPrices={}`；角色下拉为 `default, dsniang, rua`。实机打开气泡编辑器：默认框下拉 3 项、3 个类型选择、3 个 SVG 预览、2 个按步选框；将默认框切至 `frame_roundrect` 后，`.hj-oval.dataset.frame=frame_roundrect`、`.hj-bshape` 的 `d` 以 `M 146 15 H 762` 开头，点击角色打开圆角气泡（opacity 1）；再切回 `frame_classic` 并在页面与磁盘 settings.json 均确认 `bubbleFrameId=frame_classic`、outbox 0、rev 35。账本费用面板 `#ml-rate=7.2`、币种下拉 `[CNY, USD]`、当前记录无 token 时逐模型单价行显示提示。验证过程中发现双 sidecar 抢写（旧宿主 7152/16532 与独立 node 15868）导致设置回弹，停掉独立侧车并清理旧宿主进程后由宿主 9020 独占，问题不再出现；**以后不要在宿主 sidecar 之外再并行启动独立 Node sidecar**。
-- 打磨补充后核对（2026-12-28 15:06）：宿主 sidecar 重启加载最新代码（sidecar.log: started at 15:06:14；`--once` 注入新渲染器，独立 Node sidecar 保持停止）。页面 `v0.1.0 / protocol=3`，`bubbleFrameId=frame_classic`、`sessionNameKeep=12`、`activeRoleId=default`、outbox 0、error 空、signalError=null。临时设 `document.title='打磨测试对话 - Antigravity'` 后诊断面板“当前会话：打磨测试对话”正确且 `#md-session-keep=12`；未保存设置改动并还原标题。角色切到 DSniang（610×610，asset 按需加载）后 `#hj-stage.style.clipPath` 为 263 字符 polygon，切回默认角色恢复 197 字符 polygon、默认角色与 outbox 0 恢复。`node --test tests/*.test.mjs`：**73/73 通过**。
+- 打磨补充后核对（2026-12-28 15:06）：宿主 sidecar 重启加载最新代码（sidecar.log: started at 15:06:14；`--once` 注入新渲染器，独立 Node sidecar 保持停止）。页面 `v0.1.0 / protocol=3`，`bubbleFrameId=frame_classic`、`sessionNameKeep=12`、`activeRoleId=default`、outbox 0、error 空、signalError=null。临时设 `document.title='打磨测试对话 - Antigravity'` 后诊断面板“当前会话：打磨测试对话”正确且 `#md-session-keep=12`；未保存设置改动并还原标题。角色切到 DSniang（610×610，asset 按需加载）后 `#hj-stage.style.clipPath` 为 263 字符 polygon，切回默认角色恢复 197 字符 polygon、默认角色与 outbox 0 恢复。`node --test tests/*.test.mjs`：**74/74 通过**。
+- 第四轮打磨后核对（2026-12-28 18:28）：宿主 sidecar 重启（sidecar.log: started at 18:28:53；页面上连 CDP 的宿主嵌入式 sidecar 已换新，独立 Node sidecar 未启动）并 `--once` 注入成功（`HAJIMI_INJECTED_PAGES=1`）。Antigravity 页面 `http://127.0.0.1:3063/c/c5cc09df-...`：root=true、`v0.1.0 / protocol=3`、`bubbleFrameId=frame_classic`、`activeRoleId=default`、`sessionNameKeep=12`、records=11、resources=0、error 空、`signalError=null`，outbox 最终 0（打开编辑器会按需请求内置气泡图，约 1 秒内回落 0）。快照 `bubbleFrames[].slots.big` 字段为 `["dx","dy","scale","on","kind","imgId","imgScale","imgOpacity"]`，默认 `kind=svg`、`imgId=''`。打开气泡编辑器：槽位画法/图片/图缩放/透明度控件各 9 个（3 框 × 3 槽）、自动安全区按钮 3 个、新建框类型含 `custom`、槽位图片下拉含 `petpet`；未保存任何改动并关闭。实机 `plugin_data/hajimi-widget/daily-summary.json` 已生成：`days=1`、2026-12-28 桶 `records=11`、`tokens.total=0`、1 个模型键（旧记录无 token），与快照一致。图片槽位实际渲染/自动安全区、A/B 选框在 Edge E2E 中以临时 profile 验证；未改动用户实机设置。`node --test tests/*.test.mjs`：**74/74 通过**。
 
 ### 3.3 未在实机验证/边界
 
@@ -192,7 +196,7 @@ tests/*.test.mjs + 新 settings/integration-features 测试
 3. 未在实机修改用户气泡/音频/费用设置（避免污染用户数据）；这些由临时 profile 的 Edge E2E 验证。
 4. 已完成非 GIF 图片降采样/重编码/去 EXIF、settings/resources 与二进制 `.bak`、归档查询/导出、批量 meta、归档 `turnKey` 去重、账本按日/月汇总与模型占比条；仍未做独立缩略图资源、GIF 重编码、充值/赠金/余额校正分类。
 5. 归档记录只读，不可单条校正/删除；活动记录可单条删/校正并撤销，但撤销只在账本模态框打开期间有效。
-6. 第三轮最终收尾后仍未对齐原版的细节：检查更新按要求暂不接入（尚未上 GitHub）；账本日/月汇总为按需聚合（非持久化 365 天日汇总表）；对话名只显示短会话 ID（无稳定会话标题字段）；当前内置角色是哈基米娘（未搬原版鲸鱼/DSniang/rua 全套视觉资产）；宿主差异项按要求未做（DeepSeek 余额/充值/赠金/余额校正、34 厂商、Codex、峰谷/节假日、DSH 真实 usage/审批事件）。
+6. 仍与原版有差距的细节（截至 2026-12-28 18:28）：检查更新按要求暂不接入（尚未上 GitHub）；对话名只读当前页 `document.title`，后台/非当前会话的真实标题获取仍不如原版；角色列表的置顶/收藏等管理细节未做；审批/子代理仍是启发式（原版在 DSH 有真实事件）；宿主差异项按要求未做（DeepSeek 余额/充值/赠金/余额校正、34 厂商、Codex、峰谷/节假日、DSH 真实 usage/审批事件）。365 天日汇总表、槽位图片框、标题栏避让与 1.5s 长按已完成。
 
 ---
 

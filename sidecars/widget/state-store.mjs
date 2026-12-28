@@ -17,12 +17,64 @@ const RECORD_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 const MAX_RESOURCES = 64;
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
 const MAX_OBSERVATIONS = 20000;
+const DAILY_SUMMARY_DAYS = 365;
 const FIVE_HOUR_WINDOW_MAX_MS = 6 * 60 * 60 * 1000;
 const RESOURCE_ID = /^[a-zA-Z0-9_-]{1,80}$/;
 const DATA_URI = /^data:((?:image|audio)\/[a-z0-9.+-]+);base64,([a-zA-Z0-9+/=\s]+)$/i;
 const IMAGE_MIME = /^image\/(png|jpeg|jpg|webp|gif)$/i;
 const AUDIO_MIME = /^audio\/(mpeg|mp3|wav|ogg|webm|mp4|x-m4a)$/i;
 const RESOURCE_KIND = new Set(['role', 'gif', 'audio', 'bubble']);
+
+function dailyKeyOf(ts) {
+  const d = new Date(Number(ts) || 0);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function emptyTokens() {
+  return { input: 0, cache: 0, output: 0, total: 0 };
+}
+function addTokenCounts(target, src) {
+  for (const key of ['input', 'cache', 'output', 'total']) target[key] += Number(src && src[key]) || 0;
+}
+function recordDayMix(rec) {
+  let tokens = rec.tokens || null;
+  if (!tokens && rec.modelUsage) {
+    tokens = emptyTokens();
+    for (const usage of Object.values(rec.modelUsage)) addTokenCounts(tokens, usage.tokens || {});
+  }
+  if (!tokens) tokens = emptyTokens();
+  const mix = rec.modelUsage && Object.keys(rec.modelUsage).length
+    ? Object.entries(rec.modelUsage).map(([name, usage]) => [name, usage.tokens || {}])
+    : (rec.model ? [[rec.model, tokens]] : []);
+  return { tokens, mix };
+}
+function sanitizeDailyTokens(raw) {
+  const out = {};
+  for (const key of ['input', 'cache', 'output', 'total']) {
+    const n = Math.round(Number(raw && raw[key]) || 0);
+    out[key] = Math.max(0, Number.isFinite(n) ? n : 0);
+  }
+  return out;
+}
+function sanitizeDailySummary(raw) {
+  const out = { version: 1, updatedAt: Math.max(0, Number(raw && raw.updatedAt) || 0), days: {} };
+  const src = raw && raw.days && typeof raw.days === 'object' ? raw.days : {};
+  for (const key of Object.keys(src).slice(0, DAILY_SUMMARY_DAYS + 60)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) continue;
+    const bucket = src[key] && typeof src[key] === 'object' ? src[key] : {};
+    const byModel = {};
+    const models = bucket.byModel && typeof bucket.byModel === 'object' ? bucket.byModel : {};
+    for (const model of Object.keys(models).slice(0, 60)) {
+      byModel[model] = sanitizeDailyTokens(models[model]);
+    }
+    out.days[key] = {
+      key,
+      records: Math.max(0, Math.round(Number(bucket.records) || 0)),
+      tokens: sanitizeDailyTokens(bucket.tokens),
+      byModel,
+    };
+  }
+  return out;
+}
 
 export function atomicWriteFile(filePath, data, options = {}) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
@@ -194,6 +246,7 @@ export class StateStore {
     this.settingsBackupPath = path.join(this.dataDir, 'settings.json.bak');
     this.recordsPath = path.join(this.dataDir, 'records.jsonl');
     this.recordsArchivePath = path.join(this.dataDir, 'records-archive.jsonl');
+    this.dailySummaryPath = path.join(this.dataDir, 'daily-summary.json');
     this.resourcesIndexPath = path.join(this.dataDir, 'resources.json');
     this.resourcesIndexBackupPath = path.join(this.dataDir, 'resources.json.bak');
     this.resourcesDir = path.join(this.dataDir, 'resources');
@@ -208,6 +261,7 @@ export class StateStore {
     this.observations = [];
     this.archivedTurnKeys = new Set();
     this.archiveCount = 0;
+    this.dailySummary = { version: 1, updatedAt: 0, days: {} };
     this._batchDepth = 0;
     this._batchDirty = false;
     this.migratedLegacy = false;
@@ -343,6 +397,17 @@ export class StateStore {
         }
       } catch {}
     }
+
+    // 365 天持久化日汇总：优先读表；缺失/损坏/旧版本数据则在启动时从活动 + 归档重建一次。
+    let summaryLoaded = false;
+    if (this._exists(this.dailySummaryPath)) {
+      const summaryRead = readJsonFile(this.dailySummaryPath);
+      if (summaryRead.ok && summaryRead.value && summaryRead.value.days && typeof summaryRead.value.days === 'object') {
+        this.dailySummary = sanitizeDailySummary(summaryRead.value);
+        summaryLoaded = true;
+      }
+    }
+    if (!summaryLoaded) this._rebuildDailySummary();
   }
 
   _migrateLegacy() {
@@ -443,6 +508,61 @@ export class StateStore {
     );
   }
 
+  _accumulateDailyRecord(rec) {
+    if (!rec) return;
+    const key = dailyKeyOf(rec.ts);
+    const days = this.dailySummary.days;
+    if (!days[key]) days[key] = { key, records: 0, tokens: emptyTokens(), byModel: {} };
+    const bucket = days[key];
+    const { tokens, mix } = recordDayMix(rec);
+    bucket.records += 1;
+    addTokenCounts(bucket.tokens, tokens);
+    for (const [model, modelTokens] of mix) {
+      if (!bucket.byModel[model]) bucket.byModel[model] = emptyTokens();
+      addTokenCounts(bucket.byModel[model], modelTokens);
+    }
+  }
+
+  _pruneDailySummary() {
+    const cutoffKey = dailyKeyOf(this.now() - DAILY_SUMMARY_DAYS * 24 * 60 * 60 * 1000);
+    const days = this.dailySummary.days;
+    for (const key of Object.keys(days)) {
+      if (key < cutoffKey) delete days[key];
+    }
+    const keys = Object.keys(days).sort();
+    for (let i = 0; i < keys.length - (DAILY_SUMMARY_DAYS + 1); i += 1) delete days[keys[i]];
+  }
+
+  _writeDailySummary() {
+    this._pruneDailySummary();
+    this.dailySummary.version = 1;
+    this.dailySummary.updatedAt = this.now();
+    try {
+      atomicWriteFile(
+        this.dailySummaryPath,
+        JSON.stringify(this.dailySummary),
+        { encoding: 'utf8', mode: 0o600 }
+      );
+    } catch {}
+  }
+
+  _rebuildDailySummary() {
+    this.dailySummary = { version: 1, updatedAt: 0, days: {} };
+    for (const rec of this.records) this._accumulateDailyRecord(rec);
+    if (this._exists(this.recordsArchivePath)) {
+      try {
+        const lines = fs.readFileSync(this.recordsArchivePath, 'utf8').split(/\r?\n/).filter(Boolean);
+        for (const line of lines) {
+          try {
+            const rec = sanitizeRecord(JSON.parse(line));
+            if (rec) this._accumulateDailyRecord(rec);
+          } catch {}
+        }
+      } catch {}
+    }
+    this._writeDailySummary();
+  }
+
   _bump() {
     this.rev += 1;
     if (this._batchDepth > 0) {
@@ -518,6 +638,8 @@ export class StateStore {
         this._writeRecords();
       }
     }
+    this._accumulateDailyRecord(rec);
+    this._writeDailySummary();
     this._bump();
     return rec;
   }
@@ -525,6 +647,7 @@ export class StateStore {
   clearRecords() {
     this.records = [];
     this._writeRecords();
+    this._rebuildDailySummary();
     this._bump();
   }
 
@@ -535,6 +658,7 @@ export class StateStore {
     if (idx < 0) return { ok: true, missing: true };
     const removed = this.records.splice(idx, 1)[0];
     this._writeRecords();
+    this._rebuildDailySummary();
     this._bump();
     return { ok: true, removed };
   }
@@ -649,7 +773,11 @@ export class StateStore {
       totals,
       byDay: Array.from(byDay.values()).sort((a, b) => b.key.localeCompare(a.key)),
       byMonth: Array.from(byMonth.values()).sort((a, b) => b.key.localeCompare(a.key)),
-      byModel: Array.from(byModel.values()).sort((a, b) => b.tokens.total - a.tokens.total)
+      byModel: Array.from(byModel.values()).sort((a, b) => b.tokens.total - a.tokens.total),
+      history: {
+        updatedAt: this.dailySummary.updatedAt,
+        days: Object.values(this.dailySummary.days).slice().sort((a, b) => b.key.localeCompare(a.key)),
+      },
     };
   }
 
@@ -843,6 +971,7 @@ export class StateStore {
       recordsFile: path.basename(this.recordsPath),
       recordCount: this.records.length,
       archiveCount: this.archiveCount,
+      dailySummaryDays: Object.keys(this.dailySummary.days).length,
       resourceCount: this.resources.length,
       observationCount: this.observations.length,
     };

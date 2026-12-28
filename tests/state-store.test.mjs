@@ -322,6 +322,10 @@ test('ledger summary aggregates active and archived records by day/month/model a
   assert.equal(summary.byDay[0].byModel.m3.total, 40);
   assert.equal(summary.byMonth[0].byModel.m1.total, 390);
   assert.equal(summary.byMonth[0].byModel.m3.total, 40);
+  assert.equal(summary.history.days.length, 3, '365-day persisted table covers active and archived days');
+  assert.equal(summary.history.days[0].key, '2026-12-28');
+  assert.equal(summary.history.days[0].byModel.m3.total, 40);
+  assert.ok(fs.existsSync(path.join(dir, 'daily-summary.json')));
 
   const filtered = store.summarizeLedger({ model: 'm2' });
   assert.equal(filtered.totals.records, 1);
@@ -333,4 +337,40 @@ test('ledger summary aggregates active and archived records by day/month/model a
   assert.equal(exported.ok, true);
   assert.equal(exported.count, 2);
   assert.equal(exported.jsonl, archiveBody);
+});
+
+test('365-day daily summary persists across restarts, prunes old buckets and rebuilds after corrections', (t) => {
+  const dir = tempDir(t);
+  const now = new Date(2026, 11, 28, 12, 0, 0).getTime();
+  const store = new StateStore({ dataDir: dir, now: () => now });
+  store.addRecord({ ts: now, turnKey: 'ds-today1', model: 'm1', tokens: { input: 80, cache: 0, output: 20, total: 100 } });
+  store.addRecord({ ts: now - 400 * 86400_000, turnKey: 'ds-old', model: 'm1', tokens: { input: 10, cache: 0, output: 0, total: 10 } });
+  const file = path.join(dir, 'daily-summary.json');
+  let saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.equal(saved.days['2026-12-28'].records, 1);
+  assert.equal(Object.keys(saved.days).length, 1, 'buckets older than 365 days are pruned from the table');
+
+  store.addRecord({
+    ts: now, turnKey: 'ds-today2', model: 'm2',
+    modelUsage: { m2: { tokens: { input: 5, cache: 0, output: 5, total: 10 }, steps: 1 } },
+    tokens: { input: 5, cache: 0, output: 5, total: 10 },
+  });
+  const reloaded = new StateStore({ dataDir: dir, now: () => now });
+  let day = reloaded.summarizeLedger({}).history.days.find((d) => d.key === '2026-12-28');
+  assert.equal(day.records, 2);
+  assert.equal(day.tokens.total, 110);
+  assert.equal(day.byModel.m2.total, 10);
+
+  reloaded.deleteRecord('ds-today1');
+  day = reloaded.summarizeLedger({}).history.days.find((d) => d.key === '2026-12-28');
+  assert.equal(day.records, 1, 'deleting a record rebuilds the daily table');
+  assert.equal(day.tokens.total, 10);
+  assert.equal(day.byModel.m1, undefined);
+
+  reloaded.clearRecords();
+  assert.equal(Object.keys(JSON.parse(fs.readFileSync(file, 'utf8')).days).length, 0, 'clearing active records rebuilds from archive');
+
+  fs.writeFileSync(file, '{broken', 'utf8');
+  const recovered = new StateStore({ dataDir: dir, now: () => now });
+  assert.deepEqual(recovered.summarizeLedger({}).history.days, [], 'a corrupt table is rebuilt instead of crashing');
 });
