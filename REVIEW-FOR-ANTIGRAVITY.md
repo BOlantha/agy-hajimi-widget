@@ -69,6 +69,7 @@
 | 关于/更新文案 | ✅ | 按用户要求暂不接检查更新，提示改为“尚未发布到 GitHub，更新检查暂未接入”，不联网假检查 |
 | 点击交互修正 | ✅ | 点角色固定显示额度卡并弹出气泡（连续点角色不会进入语录）；只有点气泡才在随机语录/自定义卡片间切换，最后一张再点收起；旧 `clickQueueOn` 保留兼容但不再改变该交互（默认 false） |
 | 气泡/动效对齐原版 | ✅ | 以本机原版 `dsh-whale-widget\assets\whale-widget.js` 为参考重做：经典 SVG 气泡框（1026×700 viewBox、`.hj-bshape/.hj-b1/.hj-b2`、`#203170` 18 描边）、`.hj-body` 包住角色+气泡并统一压弹（`scaleY(.88) scaleX(1.05)` + `cubic-bezier(.34,1.56,.64,1)`）、文字层复刻原版 44.25%/36% 66%×64% 居中盒、字号/间距全部按 `--hj-u = --hj-base/1026` 缩放（`--hj-base = --hj-img-w/0.5945`，默认 329.7×224.9px）；打开时序按用户反馈修正：整层 `.hj-shapewrap` 合成层 transition（点击即 0→1 弹出，0.2s 成形，不再逐 SVG 元素错峰以免繁忙时滞后），文字层等气泡成形后延迟 0.26s 淡入（0.14s），保证气泡先出、文字后显 |
+| 安全区文字换行 | ✅ | 对齐原版 `.dshwv-textsafe`：非经典框（或改过安全区的经典框）在 `#hj-oval` 加 `hj-textsafe`；文字层 `height:auto`、`overflow:visible` 以安全区中心上下生长；额度/语录/模板/等待文字 `white-space:normal; word-break:normal; overflow-wrap:normal; max-width:100%`（词间/标点换行、不拆数字），info/status/tpl 行 `flex-wrap:wrap`；默认经典框保持旧固定盒 + nowrap 不变；E2E 断言收窄 safe 后宽度=安全区、高度超出安全区、标题/计时器/模板条目正确换行，恢复经典后类移除且回到 nowrap |
 | 原版点击序列/切换 | ✅ | 复刻 `whaleClick()/bubbleNext()/sceneOpen()`：关闭时点角色从第 1 项额度弹出；语录/卡片状态点角色回到第 1 项并 120ms 淡出→淡入文字（形状保持打开）；已是第 1 项点角色只续时 5 秒、不重播；点气泡切到下一语录/自定义卡片，最后一张收起；仅 SVG 可见形状接点击（`visiblePainted`），拖尾圆点/透明区穿透；旧的 WAAPI 重播（`hj-pop-replay`）已移除 |
 | 额度气泡防溢出/字号 | ✅ | 内椭圆几何取原版经典框（中心 454u/247u、内 rx 364u / ry 223u）；按用户反馈放大字号：“今日已用”与“3P 周剩余”合并为一行（圆点分隔）以腾出空间，标题 62u（约19.9px）、大数字 125u（约40.2px）、今日 45u、3P 35u、5h 行 36u、标签 29u；实机实测普通文案角点比例 0.822，E2E 用合成最坏串 `100.0% · 04:59:12 · 缓存` 做布局压力测试仍低于 0.96 阈值，文字与下划线完全在内椭圆内；字号随大小滑块等比缩放 |
 | 5h 来源后缀防跳 | ✅ | live/cache 随网络波动时不再在 `#hj-timer` 内拼接/移除 `· 缓存`；5h 行固定为 `百分比 · 倒计时`（无 reset 时仅百分比），来源/警告仅保留在 `#hj-oval.title` 与诊断面板；E2E 断言 cache 回退时 timer 不含“缓存”且格式正确、tooltip 含“5h 缓存” |
@@ -252,3 +253,9 @@ tests/*.test.mjs + 新 settings/integration-features 测试
 - **内置气泡图移除收尾**：保留工作区未提交改动（移除 `bubble:petpet`/`bubble:money1` 与空 `BUILTIN_BUBBLE_IMAGES`）；高级 E2E 改为画布上传 128×128 PNG 作为槽位图片与预警卡图片，features E2E 缩略图断言改为上传后 ≥1；README/本稿同步。
 - **5h 修复补充**：`c88c513` 基础上，auto 模式下只要存在重置时间未过的 `gemini-5h` 样本且实时只返回第三方桶，就保留该样本（不受 30 分钟新鲜度限制；仍要求重置未过期）；新增 `tests/quota.test.mjs` 回归用例。
 - **验证**：`node --test tests/*.test.mjs` → **78/78 通过**（75 纯逻辑 + 3 Edge E2E）；注入脚本约 345KB，测试上限调为 380KB。Antigravity 当前未运行、CDP 3060 不可达，本轮未实机重新注入；P4、上传图库、标题栏避让与 1.5s 长按均由无头 Edge E2E 覆盖。
+
+## 2026-12-28 20:15 安全区换行对齐（DSH）
+
+- **改动**：`renderer.mjs` 增加 `.hj-oval.hj-textsafe` 样式与 `applyFrame()` 类切换（默认经典框 safe 保持 stock 时不加类，保留原固定 66%×64% + nowrap 外观）；文字层 `height:auto/overflow:visible`，额度、语录、模板、等待文案统一允许 normal 换行且不拆数字，info/status/tpl 行允许 flex-wrap；模板条目不再被固定 188/192px 限制在窄安全区内溢出。
+- **测试**：`tests/integration-advanced.test.mjs` 新增安全区换行 E2E（收窄 safe `{363,250,300,200}` 后标题多行、计时器换到 5h 标签下方、文字层高度自动超出安全区、卡片条目宽度不超安全区；恢复经典框后 `hj-textsafe` 移除且 `.hj-info-row` 为 nowrap）。
+- **验证**：`node --test tests/*.test.mjs` → **78/78 通过**；`node --check` 与注入脚本编译通过。Antigravity 仍未运行，本轮未实机注入。

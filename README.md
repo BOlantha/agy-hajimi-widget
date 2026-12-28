@@ -264,3 +264,10 @@ node --test tests/*.test.mjs
 - **5h 额度修复复核（`c88c513` + 本轮调整）**：`quota-service.mjs` 在 auto 模式下，若实时 `GetUserStatus` 选出的 5h 桶不是 Gemini（只有第三方模型），且有重置时间仍在未来的 `gemini-5h` 样本，则保留该 Gemini 样本（来源标 `cache`）而不写入第三方 100%；此前实现要求样本 30 分钟内，会在 sidecar 空闲超过 30 分钟后让第三方桶再次覆盖，本轮去掉 30 分钟门槛（仍要求重置时间未过）。实时接口确实返回 Gemini 模型时仍以实时为准。`ANTIGRAVITY_LS_ADDRESS` 带 `http://` 前缀不再拼成 `http://http://…`。`tests/quota.test.mjs` 新增回归用例（第三方实时 100% 不覆盖 60% Gemini 样本、45 分钟前但仍未重置的样本继续有效、Gemini 实时 30% 胜出、地址规范化）。
 - **0px 贴边复核（`d9dae94`）**：左右磁吸、`maxRight` 与重置默认均改为 0px；仅当 `avoidScrollbar` 开启时 `effectiveRight` 仍按滚动条宽度留让。
 - **验证**：`node --test tests/*.test.mjs` → **78/78 通过**；`node --check` 与 `vm.Script` 注入编译通过。Antigravity 当前未运行（CDP 3060 不可达），本轮未做实机重新注入；P4 渲染/覆盖、上传图库、标题栏避让与 1.5s 长按均由临时 profile 的无头 Edge E2E 验证。
+
+## 2026-12-28 20:15 安全区换行对齐（原版 `.textsafe`）
+
+- **启用条件**：对齐原版 `frameTextStyleOf()/applyBubbleTextFrame()`——非内置经典框（或经典框安全区被改动）时，`applyFrame()` 给 `#hj-oval` 加 `hj-textsafe` 类；默认经典框（safe 仍为 stock `115.5/28/677/448`）不加类，保持原固定 66%×64% + 不换行外观，不影响已确认的气泡排版。`hj-safe-x/y/w/h` 仍按所选框的 safe 写入（宽度为硬约束、中心定位不变）。
+- **CSS**：`.hj-oval.hj-textsafe > .hj-bubble-layer` 改为 `height: auto`（`max-height: none; overflow: visible`），行数变多时以安全区中心上下对称生长；`.hj-title/.hj-big/.hj-sub/#hj-third/.hj-info-row/.hj-status-row/.hj-timer/.hj-bubble-quote/.hj-tpl-row/.hj-tpl-item/.hj-tpl-text/.hj-wait-title/.hj-wait-text` 统一 `white-space: normal; word-break: normal; overflow-wrap: normal; max-width: 100%`（只在词间/标点换行，不拆数字）；`.hj-info-row/.hj-status-row/.hj-tpl-row` 允许 `flex-wrap: wrap`；模板条目不因固定 188/192px 宽度溢出安全区。
+- **测试**：`tests/integration-advanced.test.mjs` 新增断言：自定义框安全区收窄到 `{x:363,y:250,w:300,h:200}` 后，`#hj-oval` 带 `hj-textsafe`、文字层宽=安全区宽、高度 auto 超出安全区高度、标题换行为多行、5h 状态行把计时器换到标签下方、卡片 `.hj-tpl-item` 使用 normal 换行且宽度不超过安全区；恢复经典默认框后 `hj-textsafe` 移除、`.hj-info-row` 回到 `nowrap`。
+- **验证**：`node --test tests/*.test.mjs` → **78/78 通过**；`node --check` 与注入脚本 `vm.Script` 编译通过。Antigravity 仍未运行（CDP 3060 不可达），本轮未做实机注入；由无头 Edge E2E 验证。

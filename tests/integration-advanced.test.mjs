@@ -554,6 +554,64 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   })()`);
   await sync();
 
+  // Safe-area wrapping (original .dshwv-textsafe): narrow custom frame wraps text and grows vertically.
+  await evalPage(`(() => {
+    const put = (attr, value) => { const el = document.querySelector('[data-frame-' + attr + '="${customFrameId}"]'); el.value = String(value); el.dispatchEvent(new Event('change', { bubbles: true })); };
+    put('safe-h', 200); put('safe-w', 300); put('safe-x', 363); put('safe-y', 250);
+    return true;
+  })()`);
+  await sync();
+  const narrowSafe = store.settings.bubbleFrames.find((f) => f.id === customFrameId).safe;
+  assert.deepEqual(narrowSafe, { x: 363, y: 250, w: 300, h: 200 });
+  await evalPage(`document.querySelector('#hj-modal-close').click(); true`);
+  await roleClick();
+  await sleep(250);
+  const wrapView = JSON.parse(await evalPage(`JSON.stringify((() => {
+    const oval = document.querySelector('#hj-oval');
+    const layer = document.querySelector('#hj-bubble-quota');
+    const ovalR = oval.getBoundingClientRect(), layerR = layer.getBoundingClientRect();
+    const title = document.querySelector('#hj-title'), info = document.querySelector('.hj-info-row');
+    const status = document.querySelector('.hj-status-row'), timer = document.querySelector('#hj-timer');
+    return {
+      textsafe: oval.classList.contains('hj-textsafe'),
+      whiteSpace: getComputedStyle(info).whiteSpace,
+      flexWrap: getComputedStyle(info).flexWrap,
+      layerOverflow: getComputedStyle(layer).overflow,
+      layerH: layerR.height, safeHpx: ovalR.height * (200 / 700),
+      layerW: layerR.width, safeWpx: ovalR.width * (300 / 1026),
+      titleH: title.getBoundingClientRect().height, titleFont: parseFloat(getComputedStyle(title).fontSize),
+      statusH: status.getBoundingClientRect().height, timerH: timer.getBoundingClientRect().height,
+      timerWhite: getComputedStyle(timer).whiteSpace
+    };
+  })())`));
+  assert.equal(wrapView.textsafe, true);
+  assert.equal(wrapView.whiteSpace, 'normal');
+  assert.equal(wrapView.flexWrap, 'wrap');
+  assert.equal(wrapView.layerOverflow, 'visible');
+  assert.equal(wrapView.timerWhite, 'normal');
+  assert.ok(Math.abs(wrapView.layerW - wrapView.safeWpx) < 2, 'text layer width equals the safe width');
+  assert.ok(wrapView.layerH > wrapView.safeHpx, 'text layer height is auto and grows beyond the safe box');
+  assert.ok(wrapView.titleH > wrapView.titleFont * 1.8, 'quota title wraps onto multiple lines');
+  assert.ok(wrapView.statusH > wrapView.timerH * 1.4, 'status row wraps the timer below the 5h tag');
+  // Card modules inherit the same wrap rules; then close the bubble again.
+  await evalPage(`document.querySelector('#hj-oval').click(); true`);
+  await sleep(260);
+  const tplWrapView = JSON.parse(await evalPage(`JSON.stringify({
+    open: document.querySelector('#hj-thought').classList.contains('open'),
+    itemWhite: getComputedStyle(document.querySelector('.hj-tpl-item')).whiteSpace,
+    itemMaxW: getComputedStyle(document.querySelector('.hj-tpl-item')).maxWidth,
+    rowWrap: getComputedStyle(document.querySelector('.hj-tpl-row')).flexWrap,
+    itemW: document.querySelector('.hj-tpl-item').getBoundingClientRect().width,
+    layerW: document.querySelector('#hj-bubble-template').getBoundingClientRect().width
+  })`));
+  assert.equal(tplWrapView.open, true, 'card step opened');
+  assert.equal(tplWrapView.itemWhite, 'normal');
+  assert.equal(tplWrapView.rowWrap, 'wrap');
+  assert.ok(tplWrapView.itemW <= tplWrapView.layerW + 1, 'card item stays within the safe width');
+  await evalPage(`document.querySelector('#hj-oval').click(); true`);
+  await sleep(260);
+  assert.equal(await evalPage(`document.querySelector('#hj-thought').classList.contains('open')`), false, 'last non-quota card closes the bubble');
+
   // Restore the classic default and SVG big slot before the remaining checks.
   await evalPage(`(() => { const kind = document.querySelector('[data-frame-slot-kind="${customFrameId}"][data-slot="big"]'); kind.value = 'svg'; kind.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
   await evalPage(`(() => { const sel = document.querySelector('#be-default-frame'); sel.value = 'frame_classic'; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
@@ -561,6 +619,22 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   await evalPage(`document.querySelector('#hj-modal-close').click(); true`);
   assert.equal(store.settings.bubbleFrameId, 'frame_classic');
   assert.equal(store.settings.bubbleFrames.find((f) => f.id === customFrameId).slots.big.kind, 'svg');
+  // Stock classic frame keeps the legacy nowrap / fixed-height look.
+  await roleClick();
+  await sleep(250);
+  const classicWrapView = JSON.parse(await evalPage(`JSON.stringify({
+    textsafe: document.querySelector('#hj-oval').classList.contains('hj-textsafe'),
+    whiteSpace: getComputedStyle(document.querySelector('.hj-info-row')).whiteSpace,
+    flexWrap: getComputedStyle(document.querySelector('.hj-info-row')).flexWrap
+  })`));
+  assert.equal(classicWrapView.textsafe, false);
+  assert.equal(classicWrapView.whiteSpace, 'nowrap');
+  assert.equal(classicWrapView.flexWrap, 'nowrap');
+  await evalPage(`document.querySelector('#hj-oval').click(); true`);
+  await sleep(260);
+  await evalPage(`document.querySelector('#hj-oval').click(); true`);
+  await sleep(260);
+  assert.equal(await evalPage(`document.querySelector('#hj-thought').classList.contains('open')`), false);
 
   // Desktop titlebar overlay (windowControlsOverlay) is excluded from the widget's movable range.
   await evalPage(`(() => {

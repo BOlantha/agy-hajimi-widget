@@ -490,6 +490,42 @@ export function buildInjectScript({
       @media (hover: none) { #\${ROOT_ID} .hj-quick-edit { opacity: .7; } }
       #\${ROOT_ID} .hj-tpl-text { display: inline-block; white-space: normal; word-break: normal; overflow-wrap: break-word; }
       #\${ROOT_ID} .hj-tpl-img { display: block; max-width: 150px; max-height: 80px; border-radius: 8px; object-fit: contain; }
+      /* 安全区文字层（对齐原版 .dshwv-textsafe）：只在非经典框或改过经典框安全区时启用；
+         宽度由 --hj-safe-w 决定，高度 auto（以安全区中心上下对称生长），可换行、不拆数字。 */
+      #\${ROOT_ID} .hj-oval.hj-textsafe > .hj-bubble-layer {
+        height: auto !important;
+        max-height: none;
+        white-space: normal;
+        overflow: visible;
+      }
+      #\${ROOT_ID} .hj-oval.hj-textsafe .hj-title,
+      #\${ROOT_ID} .hj-oval.hj-textsafe .hj-big,
+      #\${ROOT_ID} .hj-oval.hj-textsafe .hj-sub,
+      #\${ROOT_ID} .hj-oval.hj-textsafe #hj-third,
+      #\${ROOT_ID} .hj-oval.hj-textsafe .hj-info-row,
+      #\${ROOT_ID} .hj-oval.hj-textsafe .hj-status-row,
+      #\${ROOT_ID} .hj-oval.hj-textsafe .hj-timer,
+      #\${ROOT_ID} .hj-oval.hj-textsafe .hj-bubble-quote,
+      #\${ROOT_ID} .hj-oval.hj-textsafe .hj-tpl-row,
+      #\${ROOT_ID} .hj-oval.hj-textsafe .hj-tpl-item,
+      #\${ROOT_ID} .hj-oval.hj-textsafe .hj-tpl-text,
+      #\${ROOT_ID} .hj-oval.hj-textsafe .hj-wait-title,
+      #\${ROOT_ID} .hj-oval.hj-textsafe .hj-wait-text {
+        white-space: normal;
+        word-break: normal;
+        overflow-wrap: normal;
+        max-width: 100%;
+      }
+      #\${ROOT_ID} .hj-oval.hj-textsafe .hj-info-row,
+      #\${ROOT_ID} .hj-oval.hj-textsafe .hj-status-row,
+      #\${ROOT_ID} .hj-oval.hj-textsafe .hj-tpl-row {
+        flex-wrap: wrap;
+      }
+      #\${ROOT_ID} .hj-oval.hj-textsafe .hj-sub,
+      #\${ROOT_ID} .hj-oval.hj-textsafe #hj-third,
+      #\${ROOT_ID} .hj-oval.hj-textsafe .hj-tpl-item {
+        flex: 0 1 auto;
+      }
       #\${ROOT_ID} .hj-rgb {
         background-size: 200% auto; -webkit-background-clip: text; background-clip: text;
         color: transparent; -webkit-text-fill-color: transparent; text-shadow: none;
@@ -1364,6 +1400,10 @@ export function buildInjectScript({
       }
       imgGroup.innerHTML = imgMarkup;
       const safe = frameSafeOf(f);
+      const stockClassicSafe = Math.abs(safe.x - 115.5) < 0.01 && Math.abs(safe.y - 28) < 0.01 && Math.abs(safe.w - 677) < 0.01 && Math.abs(safe.h - 448) < 0.01;
+      // 对齐原版 applyBubbleTextFrame：只有自定义安全框（或改了安全区的经典框）才开启换行；
+      // 默认经典框保持原样（不换行、固定 66%×64%），避免回归用户已确认的气泡排版。
+      ovalEl.classList.toggle('hj-textsafe', !(f.id === 'frame_classic' && stockClassicSafe));
       ovalEl.style.setProperty('--hj-safe-x', ((safe.x + safe.w / 2) / 1026 * 100).toFixed(3) + '%');
       ovalEl.style.setProperty('--hj-safe-y', ((safe.y + safe.h / 2) / 700 * 100).toFixed(3) + '%');
       ovalEl.style.setProperty('--hj-safe-w', (safe.w / 1026 * 100).toFixed(3) + '%');
