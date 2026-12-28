@@ -114,7 +114,9 @@ export async function getQuotaInfo(options = {}) {
     out.account = preferredAccount === 'default' ? '' : preferredAccount;
     out.accountLabel = out.account || '默认账号';
   }
-  const third = buildSimpleWindowQuota(augmented, nowMs, '3p-weekly', preferredAccount);
+  const third =
+    buildSimpleWindowQuota(records, nowMs, '3p-weekly', preferredAccount) ||
+    buildSimpleWindowQuota(augmented, nowMs, '3p-weekly', preferredAccount);
   if (third) {
     out.thirdParty = {
       window: '3p-weekly',
