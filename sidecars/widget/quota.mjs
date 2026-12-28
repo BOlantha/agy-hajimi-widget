@@ -459,4 +459,35 @@ export function extractLiveFiveHour(data, nowMs = Date.now(), preferredModel = '
   };
 }
 
+export function extractLiveWeekly(data, nowMs = Date.now()) {
+  const configs =
+    data?.userStatus?.cascadeModelConfigData?.clientModelConfigs || [];
+  if (!Array.isArray(configs)) return { gemini: null, thirdParty: null };
+
+  let gemini = null;
+  let thirdParty = null;
+  for (const config of configs) {
+    const info = config?.quotaInfo;
+    if (!info || info.remainingFraction == null) continue;
+    const fraction = Number(info.remainingFraction);
+    if (!Number.isFinite(fraction) || fraction < 0 || fraction > 1) continue;
+    const resetMs = asEpochMs(info.resetTime);
+    if (!Number.isFinite(resetMs) || resetMs <= nowMs) continue;
+    // Weekly windows reset strictly beyond the 5h horizon.
+    if (resetMs - nowMs <= FIVE_HOUR_WINDOW_MAX_MS) continue;
+    const model = String(config?.modelOrAlias?.model || config?.model || config?.id || '').trim();
+    const label = String(config?.label || config?.displayName || config?.modelOrAlias?.displayName || model || '').trim();
+    const name = (model + ' ' + label).toLowerCase();
+    if (/image|imagen|embedding/.test(name)) continue;
+    const raw = Number((fraction * 100).toFixed(6));
+    const entry = { remainingRaw: raw, remainingPct: formatPct(raw), resetMs };
+    if (name.includes('gemini')) {
+      if (!gemini) gemini = entry;
+    } else if (!thirdParty) {
+      thirdParty = entry;
+    }
+  }
+  return { gemini, thirdParty };
+}
+
 export const __test = { asEpochMs, DAY_MS };

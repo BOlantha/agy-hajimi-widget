@@ -135,9 +135,9 @@ node sidecars/widget/main.mjs --once
 ## ❓ 常见问题（FAQ）
 
 <details>
-<summary><b>为什么「Gemini 周额度」显示 <code>--%</code>？</b></summary>
+<summary><b>需要安装 <code>agy-max</code> 才能使用吗？</b></summary>
 
-5h 实时额度直接读取 Antigravity 本地 Language Server，开箱即用；周额度与第三方周额度依赖 `agy-max` 写入的本机采样文件（`~/.gemini/antigravity/plugin_data/agy-max/quota-samples.json`）。安装并启用 `agy-max` 后即可自动同步。
+**不需要！** `agy-hajimi-widget` 已支持 **100% 独立运行**：周额度与 5h 额度均可直接从 Antigravity 本地 Language Server 实时读取，并通过插件自带的本地观测表累计今日已用与 7 天柱状图。如果你同时安装了 `agy-max`，插件会自动兼容复用其历史采样数据。
 
 </details>
 

@@ -590,3 +590,28 @@ test('auto 5h keeps a valid gemini-5h sample when live status only returns third
   assert.equal(geminiLive.fiveHourSource, 'live');
   assert.equal(geminiLive.model, 'gemini-3-pro');
 });
+
+test('standalone mode extracts live weekly Gemini and 3P quotas directly from GetUserStatus without agy-max', async () => {
+  const nowMs = Date.parse('2026-12-29T02:00:00Z');
+  const q = await getQuotaInfo({
+    nowMs,
+    samplesPath: '/nonexistent/quota-samples.json',
+    observations: [],
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => ({
+        userStatus: {
+          cascadeModelConfigData: {
+            clientModelConfigs: [
+              { label: 'Gemini Neon (High)', quotaInfo: { remainingFraction: 0.425, resetTime: '2026-12-31T00:00:00Z' } },
+              { label: 'Claude Opus 5.5 (High)', quotaInfo: { remainingFraction: 0.123, resetTime: '2026-12-31T00:00:00Z' } },
+            ],
+          },
+        },
+      }),
+    }),
+  });
+  assert.equal(q.remainingPct, '42.5%');
+  assert.equal(q.weeklySource, 'live');
+  assert.equal(q.thirdParty?.remainingPct, '12.3%');
+});

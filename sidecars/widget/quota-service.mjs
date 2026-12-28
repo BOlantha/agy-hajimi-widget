@@ -6,6 +6,7 @@ import {
   buildSimpleWindowQuota,
   buildWeeklyQuota,
   extractLiveFiveHour,
+  extractLiveWeekly,
   formatPct,
   getFiveHourFallback,
   listQuotaAccounts,
@@ -174,6 +175,29 @@ export async function getQuotaInfo(options = {}) {
       );
       if (res && res.ok === false) throw new Error('LS HTTP ' + res.status);
       const data = await res.json();
+      const liveWeekly = extractLiveWeekly(data, nowMs);
+      if (liveWeekly.gemini && (out.remainingRaw == null || (out.weeklySampledAt != null && nowMs - out.weeklySampledAt > 10 * 1000))) {
+        const prevRaw = out.remainingRaw;
+        out.remainingRaw = liveWeekly.gemini.remainingRaw;
+        out.remainingPct = liveWeekly.gemini.remainingPct;
+        out.weeklySampledAt = nowMs;
+        out.weeklySource = 'live';
+        if (prevRaw == null) {
+          out.usedTodayRaw = 0;
+          out.usedTodayPct = '0.0%';
+        }
+      }
+      if (liveWeekly.thirdParty && !out.thirdParty) {
+        out.thirdParty = {
+          window: '3p-weekly',
+          remainingPct: liveWeekly.thirdParty.remainingPct,
+          remainingRaw: liveWeekly.thirdParty.remainingRaw,
+          sampledAt: nowMs,
+          account: activeAccount || '',
+          accountLabel: activeAccount || '默认账号',
+          fallback: false,
+        };
+      }
       const live = extractLiveFiveHour(data, nowMs, preferredModel);
       if (live) {
         const useCachedGemini =
