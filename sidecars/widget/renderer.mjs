@@ -2843,10 +2843,10 @@ export function buildInjectScript({
               </div>
             </details>
             <details class="hj-card hj-fold" open>
-              <summary class="hj-card-t"><span>等待回答 / 授权提示 · 等待\${d.waitSound ? '响' : '静'} · 授权\${d.approvalSound ? '响' : '静'}</span><span style="font-weight:500;color:#64748b;">点击展开/收起</span></summary>
+              <summary class="hj-card-t"><span>提问提示 · 等待\${d.waitSound ? '响' : '静'} · 关闭 \${d.waitAutoCloseSec === 0 ? '常驻' : d.waitAutoCloseSec + 's'}</span><span style="font-weight:500;color:#64748b;">点击展开/收起</span></summary>
               <div class="hj-mrow">
                 <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
-                  <input class="hj-chk" id="m-wait-bubble" type="checkbox" \${checked(d.waitBubbleOn)} /> 冒泡提示
+                  <input class="hj-chk" id="m-wait-bubble" type="checkbox" \${checked(d.waitBubbleOn)} /> 冒泡提示（提问/授权共用）
                 </label>
               </div>
               <div class="hj-mrow">
@@ -2863,6 +2863,13 @@ export function buildInjectScript({
                 <span id="m-wvol-v" style="min-width:34px;text-align:right;">\${d.waitVolumeFollow ? d.volume : d.waitVolume}%</span>
                 <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;font-size:11px;color:#64748b;"><input class="hj-chk" id="m-wfollow" type="checkbox" \${checked(d.waitVolumeFollow)} /> 跟随全局</label>
               </div>
+              <div class="hj-mrow">
+                <span class="hj-mlbl">等待自动关闭</span>
+                <input class="hj-num" id="m-wait-ttl" type="number" min="0" max="3600" step="0.5" style="width:60px;" /><span style="font-size:11px;color:#64748b;">秒（0=常驻）</span>
+              </div>
+            </details>
+            <details class="hj-card hj-fold" open>
+              <summary class="hj-card-t"><span>授权提示 · 授权\${d.approvalSound ? '响' : '静'} · 音量 \${d.approvalVolumeFollow ? d.volume : d.approvalVolume}%</span><span style="font-weight:500;color:#64748b;">点击展开/收起</span></summary>
               <div class="hj-mrow">
                 <span class="hj-mlbl">授权等待音</span>
                 <input class="hj-chk" id="m-approval" type="checkbox" \${checked(d.approvalSound)} />
@@ -2890,7 +2897,6 @@ export function buildInjectScript({
               <div class="hj-mrow"><span class="hj-mlbl">周额度预警</span><input class="hj-textarea" id="m-tpl-weekly" style="min-height:0;padding:4px 7px;" /></div>
               <div class="hj-mrow"><span class="hj-mlbl">今日预算提醒</span><input class="hj-textarea" id="m-tpl-today" style="min-height:0;padding:4px 7px;" /></div>
               <div class="hj-mrow"><span class="hj-mlbl">预警关闭秒</span><input class="hj-num" id="m-alert-ttl" type="number" min="0" max="3600" step="0.5" style="width:60px;" /><span style="font-size:11px;color:#64748b;">秒（0=不自动关闭）</span></div>
-              <div class="hj-mrow"><span class="hj-mlbl">等待关闭秒</span><input class="hj-num" id="m-wait-ttl" type="number" min="0" max="3600" step="0.5" style="width:60px;" /><span style="font-size:11px;color:#64748b;">秒（0=常驻）</span></div>
               <div style="font-size:10.5px;color:#64748b;">消耗 / 预警 / 等待也可以改成模块化气泡：气泡编辑器 → 模块化提醒。</div>
             </details>
           \`;
@@ -3161,6 +3167,7 @@ export function buildInjectScript({
               const options = Array.isArray(item.options) ? item.options : [];
               label = 'A/B 加权选择：' + options.map((opt) => (opt.type === 'quota' ? '额度' : '卡片:' + (opt.name || '未命名')) + '(' + (opt.weight || 1) + ')').join(' / ');
               editButtons = options.map((opt, oi) => (opt.type === 'card' ? '<button class="hj-mbtn" data-seq-option-edit="' + i + ':' + oi + '">编辑 ' + String.fromCharCode(65 + oi) + '</button>' : '') +
+                '<button class="hj-mbtn ghost" data-choice-toggle="' + i + ':' + oi + '">' + (opt.type === 'quota' ? '改卡片' : '改额度') + '</button>' +
                 '<input class="hj-num" type="number" min="1" max="100" value="' + (opt.weight || 1) + '" data-choice-w="' + i + ':' + oi + '" title="A/B 权重" style="width:46px;"/>').join('');
             }
             return '<div class="hj-seq-item"><b style="width:22px;">' + (i + 1) + '</b><span style="flex:1;">' + escHtml(label) + '</span>' +
@@ -3226,6 +3233,7 @@ export function buildInjectScript({
           bd.querySelectorAll('[data-seq-edit]').forEach((btn) => { btn.onclick = () => { editingIndex = Number(btn.dataset.seqEdit); editingOption = null; editingReminderKey = null; editingCard = cloneJson(bubbleSequence()[editingIndex]); renderEditor(); }; });
           bd.querySelectorAll('[data-seq-option-edit]').forEach((btn) => { btn.onclick = () => { const [si, oi] = btn.dataset.seqOptionEdit.split(':').map(Number); const choice = bubbleSequence()[si]; if (!choice || !choice.options[oi]) return; editingIndex = si; editingOption = oi; editingReminderKey = null; editingCard = cloneJson(choice.options[oi]); renderEditor(); }; });
           bd.querySelectorAll('[data-choice-w]').forEach((inp) => { inp.onchange = () => { const [si, oi] = inp.dataset.choiceW.split(':').map(Number); const arr = bubbleSequence().slice(); const choice = cloneJson(arr[si]); if (!choice.options[oi]) return; choice.options[oi].weight = clampNumber(inp.value, 1, 100, 1); arr[si] = choice; state.bubbleSequence = arr; save(); renderRoot(); }; });
+          bd.querySelectorAll('[data-choice-toggle]').forEach((btn) => { btn.onclick = () => { const [si, oi] = btn.dataset.choiceToggle.split(':').map(Number); const arr = bubbleSequence().slice(); const choice = cloneJson(arr[si]); const opt = choice && choice.options[oi]; if (!opt) return; const weight = opt.weight || 1; if (opt.type === 'quota') { const label = String.fromCharCode(65 + oi); choice.options[oi] = { id: newId('card_'), type: 'card', name: '选项 ' + label, weight, rows: [{ items: [Object.assign(blankBubbleModule('text', '新选项 ' + label), { size: 16 })] }] }; } else { choice.options[oi] = { id: newId('opt_'), type: 'quota', weight }; } arr[si] = choice; state.bubbleSequence = arr; save(); renderRoot(); }; });
           bd.querySelectorAll('[data-rem-edit]').forEach((btn) => { btn.onclick = () => { const key = btn.dataset.remEdit; editingReminderKey = key; editingIndex = -1; editingOption = null; const card = state.reminderCards && state.reminderCards[key]; editingCard = cloneJson(card || defaultReminderCard(key)); renderEditor(); }; });
           bd.querySelectorAll('[data-rem-clear]').forEach((btn) => { btn.onclick = () => { const key = btn.dataset.remClear; const cards = Object.assign({ turn: null, alert: null, wait: null }, state.reminderCards || {}); cards[key] = null; state.reminderCards = cards; save(); renderRoot(); }; });
           bd.querySelectorAll('[data-lib-del]').forEach((btn) => { btn.onclick = () => { const idx = Number(btn.dataset.libDel); const lib = (state.moduleLibrary || []).slice(); lib.splice(idx, 1); state.moduleLibrary = lib; save(); renderRoot(); }; });
@@ -3320,21 +3328,43 @@ export function buildInjectScript({
           bd.querySelectorAll('[data-row-down]').forEach((b) => { b.onclick = () => { const i = Number(b.dataset.rowDown); if (i >= editingCard.rows.length - 1) return; [editingCard.rows[i + 1], editingCard.rows[i]] = [editingCard.rows[i], editingCard.rows[i + 1]]; renderEditor(); }; });
           bd.querySelectorAll('[data-row-add]').forEach((b) => { b.onclick = () => { const i = Number(b.dataset.rowAdd); if (editingCard.rows[i].items.length >= 6) return; editingCard.rows[i].items.push(blankBubbleModule('text', '新模块')); renderEditor(); }; });
           bd.querySelectorAll('[data-row-del]').forEach((b) => { b.onclick = () => { const i = Number(b.dataset.rowDel); editingCard.rows.splice(i, 1); renderEditor(); }; });
-          bd.querySelectorAll('[data-row-merge-up]').forEach((b) => { b.onclick = () => { const i = Number(b.dataset.rowMergeUp); if (i <= 0) return; const prev = editingCard.rows[i - 1].items; const cur = editingCard.rows[i].items; if (prev.length + cur.length > 6) { alert('合并后超过每行 6 个模块'); return; } prev.push(...cur); editingCard.rows.splice(i, 1); renderEditor(); }; });
           bd.querySelectorAll('[data-mod-up]').forEach((b) => { b.onclick = () => { const [r, i] = b.dataset.modUp.split(':').map(Number); if (i <= 0) return; const arr = editingCard.rows[r].items; [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]]; renderEditor(); }; });
           bd.querySelectorAll('[data-mod-down]').forEach((b) => { b.onclick = () => { const [r, i] = b.dataset.modDown.split(':').map(Number); const arr = editingCard.rows[r].items; if (i >= arr.length - 1) return; [arr[i + 1], arr[i]] = [arr[i], arr[i + 1]]; renderEditor(); }; });
           bd.querySelectorAll('[data-mod-del]').forEach((b) => { b.onclick = () => { const [r, i] = b.dataset.modDel.split(':').map(Number); editingCard.rows[r].items.splice(i, 1); renderEditor(); }; });
           bd.querySelectorAll('[data-mod-split]').forEach((b) => { b.onclick = () => { const [r, i] = b.dataset.modSplit.split(':').map(Number); if (editingCard.rows.length >= 6) { alert('卡片最多 6 行'); return; } const item = editingCard.rows[r].items.splice(i, 1)[0]; if (!item) return; editingCard.rows.splice(r + 1, 0, { items: [item] }); renderEditor(); }; });
-          bd.querySelectorAll('[data-mod-merge-up]').forEach((b) => { b.onclick = () => { const [r, i] = b.dataset.modMergeUp.split(':').map(Number); if (r <= 0) return; const target = editingCard.rows[r - 1].items; if (target.length >= 6) { alert('上一行已满 6 个模块'); return; } const item = editingCard.rows[r].items.splice(i, 1)[0]; if (!item) return; target.push(item); if (!editingCard.rows[r].items.length) editingCard.rows.splice(r, 1); renderEditor(); }; });
+          bd.querySelectorAll('[data-row-merge-up]').forEach((b) => { b.onclick = () => { const i = Number(b.dataset.rowMergeUp); if (i <= 0) return; const prev = editingCard.rows[i - 1].items; const cur = editingCard.rows[i].items; if (prev.some((m) => isImageModule(m)) || cur.some((m) => isImageModule(m))) { alert('图片模块必须独占一行，不能合并到其它行'); return; } if (prev.length + cur.length > 6) { alert('合并后超过每行 6 个模块'); return; } prev.push(...cur); editingCard.rows.splice(i, 1); renderEditor(); }; });
+          bd.querySelectorAll('[data-mod-merge-up]').forEach((b) => { b.onclick = () => { const [r, i] = b.dataset.modMergeUp.split(':').map(Number); if (r <= 0) return; const target = editingCard.rows[r - 1].items; const item = findItem(r, i); if (!item) return; if (isImageModule(item) || target.some((m) => isImageModule(m))) { alert('图片模块必须独占一行，不能并入其它行'); return; } if (target.length >= 6) { alert('上一行已满 6 个模块'); return; } editingCard.rows[r].items.splice(i, 1); target.push(item); if (!editingCard.rows[r].items.length) editingCard.rows.splice(r, 1); renderEditor(); }; });
           bd.querySelectorAll('[data-mod-lib]').forEach((b) => { b.onclick = () => { const [r, i] = b.dataset.modLib.split(':').map(Number); const mod = findItem(r, i); if (!mod) return; const lib = (state.moduleLibrary || []).slice(); if (lib.length >= 40) { alert('模块库最多 40 项'); return; } const baseName = String(mod.text || mod.type || '常用模块').replace(/\\s+/g, ' ').trim().slice(0, 48) || '常用模块'; lib.push(Object.assign(cloneJson(mod), { id: newId('m_'), moduleName: baseName })); state.moduleLibrary = lib; save(); renderEditor(); }; });
-          bd.querySelectorAll('[data-lib-insert]').forEach((b) => { b.onclick = () => { const idx = Number(b.dataset.libInsert); const lib = state.moduleLibrary || []; const src = lib[idx]; if (!src) return; if (!editingCard.rows.length) editingCard.rows.push({ items: [] }); const sel = bd.querySelector('#be-lib-row'); let row = sel ? Number(sel.value) : 0; if (!Number.isInteger(row) || row < 0 || row >= editingCard.rows.length) row = editingCard.rows.length - 1; if (editingCard.rows[row].items.length >= 6) { alert('该行已满 6 个模块'); return; } const mod = Object.assign(cloneJson(src), { id: newId('m_') }); delete mod.moduleName; editingCard.rows[row].items.push(mod); renderEditor(); }; });
+          bd.querySelectorAll('[data-lib-insert]').forEach((b) => { b.onclick = () => { const idx = Number(b.dataset.libInsert); const lib = state.moduleLibrary || []; const src = lib[idx]; if (!src) return; const mod = Object.assign(cloneJson(src), { id: newId('m_') }); delete mod.moduleName; if (isImageModule(mod)) { if (editingCard.rows.some((row) => row.items.some((m) => isImageModule(m)))) { alert('每个气泡只允许一个图片模块'); return; } if (editingCard.rows.length >= 6) { alert('图片模块需要独占一行，卡片最多 6 行'); return; } const sel = bd.querySelector('#be-lib-row'); let row = sel ? Number(sel.value) : 0; if (!Number.isInteger(row) || row < 0 || row >= editingCard.rows.length) row = editingCard.rows.length - 1; editingCard.rows.splice(row + 1, 0, { items: [mod] }); renderEditor(); return; } if (!editingCard.rows.length) editingCard.rows.push({ items: [] }); const sel = bd.querySelector('#be-lib-row'); let row = sel ? Number(sel.value) : 0; if (!Number.isInteger(row) || row < 0 || row >= editingCard.rows.length) row = editingCard.rows.length - 1; if (editingCard.rows[row].items.length >= 6) { alert('该行已满 6 个模块'); return; } editingCard.rows[row].items.push(mod); renderEditor(); }; });
+          const isImageModule = (mod) => Boolean(mod && (mod.type === 'image' || mod.type === 'randomImage'));
+          const cardHasOtherImage = (skipR, skipI) => editingCard.rows.some((row, r) => row.items.some((mod, i) => (r !== skipR || i !== skipI) && isImageModule(mod)));
           bd.querySelectorAll('.hj-edit-item').forEach((el) => {
             const r = Number(el.dataset.row), i = Number(el.dataset.item);
             const mod = findItem(r, i);
             el.querySelectorAll('[data-field]').forEach((inp) => {
               const field = inp.dataset.field;
               const handler = () => {
-                if (field === 'type') { mod.type = inp.value; renderEditor(); return; }
+                if (field === 'type') {
+                  const nextType = inp.value;
+                  if (isImageModule({ type: nextType })) {
+                    if (cardHasOtherImage(r, i)) { alert('每个气泡只允许一个图片模块'); inp.value = mod.type; return; }
+                    const row = editingCard.rows[r];
+                    if (row.items.length > 1) {
+                      if (editingCard.rows.length >= 6) { alert('图片模块需要独占一行，卡片最多 6 行'); inp.value = mod.type; return; }
+                      mod.type = nextType;
+                      const [moved] = row.items.splice(i, 1);
+                      let insertAt = r;
+                      if (!row.items.length) { editingCard.rows.splice(r, 1); insertAt = Math.min(r, editingCard.rows.length); }
+                      else insertAt = r + 1;
+                      editingCard.rows.splice(insertAt, 0, { items: [moved] });
+                      renderEditor();
+                      return;
+                    }
+                  }
+                  mod.type = nextType;
+                  renderEditor();
+                  return;
+                }
                 if (field === 'randomText') { mod.randomText = parseWeightedLines(inp.value, 'text'); return; }
                 if (field === 'randomImage') { mod.randomImage = parseWeightedLines(inp.value, 'imageId'); return; }
                 if (field === 'size') mod.size = clampNumber(inp.value, 8, 40, 14);
@@ -3361,6 +3391,10 @@ export function buildInjectScript({
             const dest = editingCard.rows[toRow].items;
             const toItem = overItem ? Number(overItem.dataset.item) : dest.length;
             if (drag.row === toRow && (drag.item === toItem || drag.item + 1 === toItem)) return false;
+            const moving = editingCard.rows[drag.row].items[drag.item];
+            if (moving && (isImageModule(moving) || dest.some((m) => isImageModule(m)))) {
+              if (!(drag.row !== toRow && dest.length === 0 && isImageModule(moving))) return false;
+            }
             const moved = editingCard.rows[drag.row].items.splice(drag.item, 1)[0];
             if (!moved) return false;
             let insertAt = toItem;

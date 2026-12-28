@@ -457,9 +457,10 @@ export async function syncOnce(options = {}) {
   for (const target of eligible) {
     let ts = states.get(target.id);
     if (!ts) {
-      ts = { processed: new Map(), sentStoreRev: -1 };
+      ts = { processed: new Map(), sentStoreRev: -1, deliveredDoneKeys: new Set() };
       states.set(target.id, ts);
     }
+    if (!ts.deliveredDoneKeys) ts.deliveredDoneKeys = new Set();
     const activeSessionId = sessionIdFromUrl(target.url);
     const storeDiag = store.getDiagnostics();
     const runtimeDiag = getRuntimeDiagnostics();
@@ -477,9 +478,13 @@ export async function syncOnce(options = {}) {
       activeTurn: runtimeDiag.activeTurn,
       recentErrors: runtimeDiag.recentErrors,
     };
-    const targetEvents = events.done
-      ? { started: events.started, done: { ...events.done, notify: target.id === notifyTargetId } }
-      : events;
+    const doneKey = events.done?.key || '';
+    const doneAlreadyDelivered = Boolean(doneKey && ts.deliveredDoneKeys.has(doneKey));
+    const targetEvents = doneAlreadyDelivered
+      ? { started: events.started, done: null }
+      : (events.done
+          ? { started: events.started, done: { ...events.done, notify: target.id === notifyTargetId } }
+          : events);
     const hostPayload = {
       quota,
       activeSessionId,
@@ -509,6 +514,13 @@ export async function syncOnce(options = {}) {
         if (updateResult.error) reportError('signal', new Error(updateResult.error));
         if (hostPayload.store && !updateResult.error) ts.sentStoreRev = store.rev;
         const pageResult = updateResult.result;
+        if (events.done && doneKey && !doneAlreadyDelivered && pageResult && pageResult.ok && !updateResult.error) {
+          ts.deliveredDoneKeys.add(doneKey);
+          while (ts.deliveredDoneKeys.size > 200) {
+            const oldest = ts.deliveredDoneKeys.values().next().value;
+            ts.deliveredDoneKeys.delete(oldest);
+          }
+        }
         if (pageResult && Array.isArray(pageResult.ops)) {
           const results = [];
           const requestedKeys = [];
@@ -635,6 +647,7 @@ export async function syncOnce(options = {}) {
         states.set(target.id, {
           processed: new Map(),
           sentStoreRev: out === 'INJECTED_OK' ? store.rev : -1,
+          deliveredDoneKeys: out === 'INJECTED_OK' ? new Set() : (ts?.deliveredDoneKeys || new Set()),
         });
         if (out === 'INJECTED_OK') injected += 1;
       }

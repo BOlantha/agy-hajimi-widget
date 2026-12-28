@@ -174,13 +174,29 @@ function sanitizeBubbleCard(raw, fallbackId, nameFallback = '自定义卡片') {
   if (!raw || typeof raw !== 'object') return null;
   const cardId = cleanId(raw.id, fallbackId) || fallbackId;
   const rows = [];
-  for (const row of (Array.isArray(raw.rows) ? raw.rows : []).slice(0, 6)) {
-    const items = [];
+  let imageSeen = false;
+  const pushRow = (items) => {
+    if (!items.length || rows.length >= 6) return;
+    rows.push({ items });
+  };
+  for (const row of (Array.isArray(raw.rows) ? raw.rows : []).slice(0, 12)) {
+    const plain = [];
     for (const item of (Array.isArray(row?.items) ? row.items : []).slice(0, 6)) {
-      const clean = sanitizeBubbleModule(item, 'm_' + rows.length + '_' + items.length);
-      if (clean) items.push(clean);
+      const clean = sanitizeBubbleModule(item, 'm_' + rows.length + '_' + plain.length);
+      if (!clean) continue;
+      const isImage = clean.type === 'image' || clean.type === 'randomImage';
+      if (isImage) {
+        if (imageSeen) continue;
+        imageSeen = true;
+        if (plain.length) {
+          pushRow(plain.splice(0));
+        }
+        pushRow([clean]);
+      } else {
+        plain.push(clean);
+      }
     }
-    if (items.length) rows.push({ items });
+    if (plain.length) pushRow(plain);
   }
   if (!rows.length) {
     rows.push({ items: [sanitizeBubbleModule({ type: 'text', text: '新模块' }, 'm_text')] });

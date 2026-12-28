@@ -5,7 +5,7 @@
 - **日期**：2026-12-28
 - **基线**：第二轮提交 `61225e8`；第三轮提交 `6772610` / `0bd96e9`；补充轮提交见 `git log -1`
 - **版本/协议**：插件版本保持 **0.1.0**；更新协议 `WIDGET_PROTOCOL=3`
-- **运行态**：实机 Antigravity 已加载高级玩法补全代码（rev 23，outbox 0，无 signal error）；宿主 sidecar 在本次网络/OAuth 失败环境下启动约 3 秒后会被 `sidecar_manager` 停止（见 3.2），当前由独立 Node sidecar（PID 21128，13:23:48 起）保持更新
+- **运行态**：实机 Antigravity 已加载第三轮收尾代码（rev 23，outbox 0，无 signal error）；宿主 sidecar 在本次网络/OAuth 失败环境下启动约 3 秒后会被 `sidecar_manager` 停止（见 3.2），当前由独立 Node sidecar（PID 20032，13:45:46 起）保持更新
 
 按用户“把昨天列出的全部做完”的要求，本轮完成剩余优化与功能。以下只记录当前状态；前两轮旧文档中“审批未做、音频/气泡未做、200 条上限、60s 心跳、5000 观测”等描述均已被本轮取代。
 
@@ -22,7 +22,7 @@
 | 5. 模块化气泡编辑器 | ✅ | 点击序列（12 项上限）、卡片 6×6、文本/随机语录/加权随机文本/额度/5h/今日/会话/tokens/图片/加权随机图片；字号 8–40、粗斜下划线、纯色/14 套渐变/底色；GIF 图库上传/删除；拖拽行与模块重排；恢复默认；模板占位符；同一气泡会话随机值稳定 |
 | 6. 长期账本、按模型 token、费用估算、筛选、3P | ✅ | 2000 活动 + JSONL 归档 + 90 天；`modelUsage` 按轮内模型累计；账本按模型聚合 token/占比/轮数；日期（今天/本月/7/30 天/累计）、模型、文本搜索；可选自填单价费用估算（不内置厂商价）；3P 周展示 |
 | 7. 比例吸附/预览、移动端长按、等待角色关闭、子代理提示、诊断实时/脱敏/错误 | ✅ | 吸附 px/ratio + 四边可视化预览；触摸长按 650ms 菜单；`waitCharClose` 开关；`subagentNotify` opt-in（无 USER_INPUT 的会话）；诊断打开时自动刷新、`checkedAt`、`liveError`、warnings、账号打码、手动刷新按钮 |
-| 8. 测试、实机、README/交接、Git | ✅ | 71/71（68 逻辑 + 3 Edge E2E）；实机只读核对；README/本稿更新；提交见 git |
+| 8. 测试、实机、README/交接、Git | ✅ | 72/72（69 逻辑 + 3 Edge E2E）；实机只读核对；README/本稿更新；提交见 git |
 
 ### 0.1 同日补充轮（完整性审计与优化）
 
@@ -55,6 +55,15 @@
 | 设置/资源面板整理 | ✅ | 音效与提示区域用 `<details>` 折叠并显示当前值摘要；资源管理新增图片/音频总览：数量、内嵌音频试听/删除、打开音频管理/气泡编辑器入口 |
 | 关于/自检 | ✅ | 菜单底部版本号可点开；显示数据目录/rev/记录/归档/资源/观测/轮询/额度/错误；一键复制诊断；“检查更新”明确本地版本/未配置远程更新源（不假联网） |
 | 账本增强 | ✅ | 新增 `records.ledger.summary`：活动+归档按日/月/模型聚合（今日/本月/近7天/累计）；活动明细按日折叠；模型占比进度条；`records.archive.export` 下载完整 JSONL |
+
+### 0.3 第三轮收尾细节
+
+| 收尾项 | 状态 | 落地 |
+|---|---|---|
+| 图片模块布局对齐原版 | ✅ | `sanitizeBubbleCard` 强制图片/随机图片独占一行且每卡只保留第一个；编辑器改类型时自动拆行，拖拽/并入/拆行/模块库插入也会阻止混排 |
+| A/B 选项可切换类型 | ✅ | A/B 每个选项可在额度卡与自定义卡之间切换，权重与既有内容保留；支持两个都卡片或两个都额度 |
+| 等待/授权设置分区 | ✅ | 音效面板拆为 5 个折叠区：按压 / 每轮消耗 / 提问 / 授权 / 提示与预警文案；等待自动关闭秒数放回提问区 |
+| sidecar 投递幂等 | ✅ | 每个 target 维护 `deliveredDoneKeys`（最多200）；同一 done key 重放不再向页面发送 `done`（即使页面 localStorage 被清空）；新 target 重新建立 |
 
 ---
 
@@ -130,7 +139,7 @@ tests/*.test.mjs + 新 settings/integration-features 测试
 
 ### 3.1 自动测试
 
-`node --test tests/*.test.mjs`：**71/71 通过**（68 纯逻辑 + 3 无头 Edge E2E）。
+`node --test tests/*.test.mjs`：**72/72 通过**（69 纯逻辑 + 3 无头 Edge E2E）。
 
 新增/更新测试覆盖：
 
@@ -150,14 +159,14 @@ tests/*.test.mjs + 新 settings/integration-features 测试
 
 最终状态：
 
-- sidecar 宿主于 2026-12-28 09:48:51 启动，约 3 秒后 language_server 的 `sidecar_manager.go:936` 对全部插件 sidecar（包括 agy-max、context-mode、hajimi-widget）记录 `removed from directory, stopping...` 并停止；随后执行 `node sidecars/widget/main.mjs --once` 成功注入（`HAJIMI_INJECTED_PAGES=1`），并以独立 `node sidecars/widget/main.mjs` 进程保持 host tick；第三轮 13:23 强制重注入并重启独立 sidecar（PID 21128，13:23:48 起）；allowed-origins 指向 `http://127.0.0.1:11176`（及 localhost/[::1]）。
-- 主页面：`http://127.0.0.1:11176/c/c5cc09df-c89b-4188-8c9f-06a6d4c5181c` 标题 Antigravity。
+- sidecar 宿主于 2026-12-28 09:48:51 启动，约 3 秒后 language_server 的 `sidecar_manager.go:936` 对全部插件 sidecar（包括 agy-max、context-mode、hajimi-widget）记录 `removed from directory, stopping...` 并停止；随后执行 `node sidecars/widget/main.mjs --once` 成功注入（`HAJIMI_INJECTED_PAGES=1`），并以独立 `node sidecars/widget/main.mjs` 进程保持 host tick；第三轮收尾 13:45 重新启动 Antigravity（新端口 13972）并强制重注入独立 sidecar（PID 20032，13:45:46 起）；allowed-origins 指向 `http://127.0.0.1:13972`（及 localhost/[::1]）。
+- 主页面：`http://127.0.0.1:13972/c/c5cc09df-c89b-4188-8c9f-06a6d4c5181c` 标题 Antigravity。
 - 页面：root=true，`v0.1.0`，`protocol=3`，`__hajimiWidgetBridge__.onHostTick/onHostReply` 为 function，`signalError=null`；snapshot：`rev=23`、records=11、resources=0、outbox=0、error 空。
 - 主气泡：标题 Gemini 周额度，`13.4%`；`#hj-third = "3P 周剩余 0.0%"`；5h `--%`，quota warnings `5h 额度暂无有效数据` / `5h 实时：无有效 5h 实时窗口`。
 - 只读打开核对并关闭：诊断（`he***@gmail.com`，无完整邮箱；`3P周：0.0%`；实时错误显示；刷新按钮/子代理开关存在）、气泡编辑器（2 个序列项，新增/恢复默认/上传入口）、音频管理（导入/新建音效组/空状态）、账本（显示 11/11 条、按模型聚合/费用估算/筛选控件）。未修改任何实机设置（rev 保持 23）。
 - 独立 Node sidecar 启动后再次检查：页面仍 root=true、`v0.1.0 / protocol=3`、rev=23、records=11、resources=0、outbox=0、error 空、`signalError=null`，`#hj-big=13.4%`、`#hj-third=3P 周剩余 0.0%`，进程存活。
 - 补充轮只读核对：诊断 `#diag-store` 包含“归档账本 / 轮询：/sidecar 最近错误”且邮箱仍打码；音效面板存在 8 个模板输入与 3 个音量跟随开关；账本存在归档卡与查询按钮（实机 11 条旧记录无 turnKey/opId，故没有单条删/校正按钮，新记录才有）；快照 settings 已补默认模板/跟随字段且 rev 保持 23，outbox=0、signalError=null。
-- 第三轮只读核对：气泡编辑器出现 A/B 加权选择、模块化提醒、模块库、内置 petpet/money1；音效面板 4 个折叠区与预警/等待自动关闭输入；关于/自检含版本/协议/数据目录/复制/更新说明；账本汇总加载（旧 11 条记录无 token 时显示 0 tokens）且导出按钮存在；原有持久化 `doneSoundKey=cost` 保留（仅新安装默认 exp），`doneVolumeFollow` 已为 true；rev 保持 23，outbox=0、signalError=null，独立 sidecar（PID 21128）存活。
+- 第三轮收尾只读核对：页面 `v0.1.0 / protocol=3`、rev=23、records=11、resources=0、outbox=0、error 空、signalError=null；气泡编辑器出现 A/B、模块化提醒、模块库、内置 petpet/money1；音效面板 5 个折叠区，等待/授权独立、预警/等待自动关闭输入存在；关于/自检含版本/协议/数据目录/复制/更新说明；账本汇总加载（旧 11 条记录无 token 时显示 0 tokens）且导出按钮存在；原有持久化 `doneSoundKey=cost` 保留（仅新安装默认 exp），`doneVolumeFollow` 已为 true；独立 sidecar（PID 20032）存活。
 
 ### 3.3 未在实机验证/边界
 
@@ -166,7 +175,7 @@ tests/*.test.mjs + 新 settings/integration-features 测试
 3. 未在实机修改用户气泡/音频/费用设置（避免污染用户数据）；这些由临时 profile 的 Edge E2E 验证。
 4. 已完成非 GIF 图片降采样/重编码/去 EXIF、settings/resources 与二进制 `.bak`、归档查询/导出、批量 meta、归档 `turnKey` 去重、账本按日/月汇总与模型占比条；仍未做独立缩略图资源、GIF 重编码、充值/赠金/余额校正分类。
 5. 归档记录只读，不可单条校正/删除；活动记录可单条删/校正并撤销，但撤销只在账本模态框打开期间有效。
-6. 第三轮仍未对齐原版的细节：模块化图片模块未强制“独占一行且每泡仅一个”；关于里的“检查更新”只做本地说明（未配置远程更新源）；账本日/月汇总为按需聚合（非持久化 365 天日汇总表）；宿主差异项按要求未做（DeepSeek 余额/充值/赠金/余额校正、34 厂商、Codex、峰谷/节假日、DSH 真实 usage/审批事件）。
+6. 第三轮收尾后仍未对齐原版的细节：关于里的“检查更新”只做本地说明（未配置远程更新源）；账本日/月汇总为按需聚合（非持久化 365 天日汇总表）；宿主差异项按要求未做（DeepSeek 余额/充值/赠金/余额校正、34 厂商、Codex、峰谷/节假日、DSH 真实 usage/审批事件）。
 
 ---
 

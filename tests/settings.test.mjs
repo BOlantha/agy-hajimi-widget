@@ -187,3 +187,23 @@ test('A/B choices, link/font modules, module library and reminder cards sanitize
   assert.equal(out.bubbleSequence[1].options[1].weight, 100);
   assert.equal(out.bubbleSequence[1].options[1].rows[0].items[0].font, 'xy');
 });
+
+test('image modules are normalized to an exclusive row and only one per card', () => {
+  const out = sanitizeBubbleSequence([{
+    id: 'card_img', type: 'card', name: 'img rule',
+    rows: [
+      { items: [{ type: 'text', text: 'before' }, { type: 'image', imageId: 'petpet' }, { type: 'text', text: 'after' }] },
+      { items: [{ type: 'randomImage', randomImage: [{ weight: 1, imageId: 'money1' }] }, { type: 'text', text: 'tail' }] },
+    ],
+  }]);
+  const card = out[0];
+  assert.equal(card.rows.length, 4);
+  assert.deepEqual(card.rows.map((row) => row.items.map((m) => m.type)), [
+    ['text'],
+    ['image'],
+    ['text'],
+    ['text'],
+  ]);
+  assert.equal(card.rows.flatMap((row) => row.items).filter((m) => m.type === 'image' || m.type === 'randomImage').length, 1);
+  assert.equal(card.rows[1].items[0].imageId, 'petpet');
+});

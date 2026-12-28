@@ -201,7 +201,7 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   await evalPage(`(() => {
     const type = document.querySelector('.hj-edit-item[data-row="0"][data-item="1"] [data-field="type"]');
     type.value = 'image'; type.dispatchEvent(new Event('change', { bubbles: true }));
-    const sel = document.querySelector('.hj-edit-item[data-row="0"][data-item="1"] [data-field="imageId"]');
+    const sel = document.querySelector('.hj-edit-item [data-field="imageId"]');
     sel.value = 'petpet'; sel.dispatchEvent(new Event('change', { bubbles: true }));
     return true;
   })()`);
@@ -267,6 +267,10 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   const turnReminder = await evalPage(`document.querySelector('#hj-bubble-template').textContent`);
   assert.match(turnReminder, /本轮消耗 -0\.50%/);
   assert.equal(await evalPage(`document.querySelector('#hj-bubble-template').style.display`), 'flex');
+  // The sidecar suppresses a replayed done key for the same target even if page-local dedupe is gone.
+  await evalPage(`window.__hajimi_last_done_key__ = null; localStorage.removeItem('hajimi_last_notify_v1'); true`);
+  await sync({ events: { started: [], done: { sessionId: SESSION_ID, key: 'adv-done', at: Date.now(), tokenUsage: { input: 1, output: 1, total: 2 }, tokenSteps: 1, model: 'model-a' } } });
+  assert.equal(await evalPage(`window.__hajimi_last_done_key__`), null, 'duplicate done must not be redelivered by sidecar');
 
   // Wait reminder card shows prompt text and can be dismissed by clicking the bubble.
   quotaNow = quota(65, 80);
