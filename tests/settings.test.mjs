@@ -297,3 +297,40 @@ test('pinnedRoleIds and roleOrder sanitize, deduplicate, and cap cleanly', () =>
   assert.deepEqual(sanitizeSettings({ pinnedRoleIds: 'bad', roleOrder: null }).pinnedRoleIds, []);
   assert.deepEqual(sanitizeSettings({ pinnedRoleIds: 'bad', roleOrder: null }).roleOrder, []);
 });
+
+test('slot svgCode strips malicious tags, event handlers, and external refs', async () => {
+  const { sanitizeSvgCode, sanitizeFrameOverride } = await import('../sidecars/widget/settings.mjs');
+  assert.equal(sanitizeSvgCode('<script>alert(1)</script><circle cx="10" cy="10" r="5" onload="evil()"/>'), '<circle cx="10" cy="10" r="5"/>');
+  assert.equal(sanitizeSvgCode('<path d="M0 0 L10 10 Z" fill="url(https://evil.test/x)"/>'), '');
+  assert.equal(sanitizeSvgCode('<foreignObject><div>xss</div></foreignObject><rect x="1" y="2" width="3" height="4" fill="#123456"/>'), '<rect x="1" y="2" width="3" height="4" fill="#123456"/>');
+  assert.equal(sanitizeSvgCode('<image href="javascript:alert(1)"/>'), '');
+
+  const frames = sanitizeBubbleFrames([{
+    id: 'f_slot',
+    type: 'classic',
+    slots: {
+      small1: { svgPreset: 'star', svgCode: '<circle cx="432" cy="562" r="40" onclick="x()"/>' },
+      small2: { svgPreset: 'invalid_preset', svgCode: '<script>bad</script>' },
+    },
+  }]);
+  assert.equal(frames[0].slots.small1.svgPreset, 'star');
+  assert.equal(frames[0].slots.small1.svgCode, '<circle cx="432" cy="562" r="40"/>');
+  assert.equal(frames[0].slots.small2.svgPreset, undefined);
+  assert.equal(frames[0].slots.small2.svgCode, undefined);
+
+  const ov = sanitizeFrameOverride({
+    fill: '#FFEEAA',
+    stroke: 'not-a-color',
+    dash: '6 4',
+    slots: {
+      small1: { fill: '#112233', lineW: 12 },
+      badSlot: { fill: '#000000' },
+    },
+  });
+  assert.deepEqual(ov, {
+    fill: '#FFEEAA',
+    dash: '6 4',
+    slots: { small1: { fill: '#112233', lineW: 12 } },
+  });
+  assert.equal(sanitizeFrameOverride({ fill: 'bad' }), null);
+});

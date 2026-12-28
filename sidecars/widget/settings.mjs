@@ -220,6 +220,7 @@ function sanitizeBubbleCard(raw, fallbackId, nameFallback = '自定义卡片') {
     type: 'card',
     name: cleanString(raw.name, 40, nameFallback),
     frameId: cleanId(raw.frameId, '') || '',
+    ...(sanitizeFrameOverride(raw.frameOverride) ? { frameOverride: sanitizeFrameOverride(raw.frameOverride) } : {}),
     rows,
   };
 }
@@ -230,10 +231,12 @@ export function sanitizeBubbleSequence(raw) {
   for (const seq of raw.slice(0, 12)) {
     if (!seq || typeof seq !== 'object') continue;
     if (seq.type === 'quota') {
+      const ov = sanitizeFrameOverride(seq.frameOverride);
       out.push({
         id: cleanId(seq.id, 'seq_' + out.length) || ('seq_' + out.length),
         type: 'quota',
         frameId: cleanId(seq.frameId, '') || '',
+        ...(ov ? { frameOverride: ov } : {}),
       });
       continue;
     }
@@ -243,18 +246,27 @@ export function sanitizeBubbleSequence(raw) {
         if (!opt || typeof opt !== 'object') continue;
         const weight = clampNumber(opt.weight, 1, 100, 1);
         if (opt.type === 'quota') {
-          options.push({ id: cleanId(opt.id, 'opt_' + options.length) || ('opt_' + options.length), type: 'quota', weight, frameId: cleanId(opt.frameId, '') || '' });
+          const ov = sanitizeFrameOverride(opt.frameOverride);
+          options.push({
+            id: cleanId(opt.id, 'opt_' + options.length) || ('opt_' + options.length),
+            type: 'quota',
+            weight,
+            frameId: cleanId(opt.frameId, '') || '',
+            ...(ov ? { frameOverride: ov } : {}),
+          });
         } else if (opt.type === 'card') {
           const card = sanitizeBubbleCard(opt, 'card_' + options.length, '选项卡');
           if (card) options.push({ ...card, weight });
         }
       }
       if (options.length >= 2) {
+        const ov = sanitizeFrameOverride(seq.frameOverride);
         out.push({
           id: cleanId(seq.id, 'choice_' + out.length) || ('choice_' + out.length),
           type: 'choice',
           name: cleanString(seq.name, 40, 'A/B 加权选择'),
           frameId: cleanId(seq.frameId, '') || '',
+          ...(ov ? { frameOverride: ov } : {}),
           options,
         });
       }
@@ -271,6 +283,99 @@ export function sanitizeBubbleSequence(raw) {
 function cleanFrameColor(value, fallback) {
   const s = cleanString(value, 24, '');
   return /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(s) ? s : fallback;
+}
+
+export const SLOT_SVG_PRESETS = Object.freeze(['', 'classic', 'roundrect', 'star', 'heart', 'diamond']);
+
+const SAFE_SVG_TAGS = new Set(['path', 'circle', 'ellipse', 'rect', 'polygon', 'polyline', 'line', 'g']);
+const SAFE_SVG_ATTRS = new Set([
+  'd', 'cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'width', 'height',
+  'points', 'x1', 'y1', 'x2', 'y2',
+  'fill', 'stroke', 'stroke-width', 'fill-opacity', 'stroke-opacity',
+  'stroke-dasharray', 'stroke-linecap', 'stroke-linejoin', 'opacity', 'transform',
+]);
+
+export function sanitizeSvgCode(raw) {
+  if (typeof raw !== 'string') return '';
+  let src = raw.trim().slice(0, 4000);
+  if (!src) return '';
+  // Reject dangerous protocols / external refs / scripts outright
+  if (/(?:javascript|vbscript|data)\s*:|https?:\/\/|url\s*\(/i.test(src)) return '';
+  src = src.replace(/<!--[\s\S]*?-->/g, '');
+  // Strip any disallowed tags and their contents for script/style/foreignObject
+  src = src.replace(/<\s*(script|style|foreignObject|iframe|object|embed)\b[\s\S]*?<\s*\/\s*\1\s*>/gi, '');
+  const parts = [];
+  const tagRe = /<\s*(\/?)\s*([a-zA-Z][a-zA-Z0-9:-]*)\b([^>]*?)(\/?)\s*>/g;
+  let m;
+  while ((m = tagRe.exec(src)) !== null) {
+    const closing = Boolean(m[1]);
+    const tag = m[2].toLowerCase();
+    const rawAttrs = m[3] || '';
+    const selfClose = Boolean(m[4]);
+    if (!SAFE_SVG_TAGS.has(tag)) continue;
+    if (closing) {
+      parts.push(`</${tag}>`);
+      continue;
+    }
+    const cleanAttrs = [];
+    const attrRe = /([a-zA-Z][a-zA-Z0-9:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
+    let am;
+    while ((am = attrRe.exec(rawAttrs)) !== null) {
+      const k = am[1].toLowerCase();
+      const v = (am[2] != null ? am[2] : am[3] || '').trim();
+      if (!SAFE_SVG_ATTRS.has(k) || k.startsWith('on')) continue;
+      if (/(?:javascript|vbscript|data)\s*:|https?:\/\/|url\s*\(/i.test(v)) continue;
+      if (k === 'd' && !/^[MmLlHhVvCcSsQqTtAaZz0-9eE.,\s+-]+$/.test(v)) continue;
+      if (k === 'transform' && !/^(?:\s*(?:translate|scale|rotate|skewX|skewY|matrix)\s*\([0-9eE.,\s+-]+\))+$/i.test(v)) continue;
+      if ((k === 'fill' || k === 'stroke') && !/^(none|currentColor|#([0-9a-f]{3}|[0-9a-f]{6}))$/i.test(v)) continue;
+      cleanAttrs.push(`${k}="${v.replace(/"/g, '')}"`);
+    }
+    parts.push(`<${tag}${cleanAttrs.length ? ' ' + cleanAttrs.join(' ') : ''}${selfClose ? '/>' : '>'}`);
+  }
+  return parts.join('');
+}
+
+function sanitizePaintPatch(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const out = {};
+  if (typeof raw.fill === 'string') {
+    const c = cleanFrameColor(raw.fill, '');
+    if (c) out.fill = c;
+  }
+  if (typeof raw.stroke === 'string') {
+    const c = cleanFrameColor(raw.stroke, '');
+    if (c) out.stroke = c;
+  }
+  if (raw.lineW !== undefined && raw.lineW !== null && raw.lineW !== '') {
+    out.lineW = clampNumber(raw.lineW, 0, 60, 18);
+  }
+  if (raw.fillAlpha !== undefined && raw.fillAlpha !== null && raw.fillAlpha !== '') {
+    out.fillAlpha = clampNumber(raw.fillAlpha, 0, 1, 1);
+  }
+  if (raw.lineAlpha !== undefined && raw.lineAlpha !== null && raw.lineAlpha !== '') {
+    out.lineAlpha = clampNumber(raw.lineAlpha, 0, 1, 1);
+  }
+  if (typeof raw.dash === 'string') {
+    const d = raw.dash.trim().slice(0, 40);
+    if (d === '' || /^[0-9][0-9.,\s]*$/.test(d)) out.dash = d;
+  }
+  if (['butt', 'square', 'round'].includes(raw.cap)) out.cap = raw.cap;
+  if (['miter', 'bevel', 'round'].includes(raw.join)) out.join = raw.join;
+  return Object.keys(out).length ? out : null;
+}
+
+export function sanitizeFrameOverride(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const base = sanitizePaintPatch(raw) || {};
+  const slots = {};
+  if (raw.slots && typeof raw.slots === 'object' && !Array.isArray(raw.slots)) {
+    for (const k of ['big', 'small1', 'small2']) {
+      const sp = sanitizePaintPatch(raw.slots[k]);
+      if (sp) slots[k] = sp;
+    }
+  }
+  if (Object.keys(slots).length) base.slots = slots;
+  return Object.keys(base).length ? base : null;
 }
 
 export function sanitizeBubbleFrames(raw) {
@@ -296,6 +401,8 @@ export function sanitizeBubbleFrames(raw) {
       const sl = value && typeof value === 'object' ? value : {};
       const rawImgId = typeof sl.imgId === 'string' ? sl.imgId.trim().slice(0, 64) : '';
       const imgId = /^[a-zA-Z0-9_-]+$/.test(rawImgId) ? rawImgId : '';
+      const svgPreset = SLOT_SVG_PRESETS.includes(sl.svgPreset) ? sl.svgPreset : '';
+      const svgCode = sanitizeSvgCode(sl.svgCode);
       return {
         dx: clampNumber(sl.dx, -1026, 1026, 0),
         dy: clampNumber(sl.dy, -700, 700, 0),
@@ -305,6 +412,8 @@ export function sanitizeBubbleFrames(raw) {
         imgId,
         imgScale: clampNumber(sl.imgScale, 0.1, 6, 1),
         imgOpacity: clampNumber(sl.imgOpacity, 0, 1, 1),
+        ...(svgPreset ? { svgPreset } : {}),
+        ...(svgCode ? { svgCode } : {}),
       };
     };
     out.push({

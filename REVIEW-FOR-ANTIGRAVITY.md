@@ -236,3 +236,8 @@ tests/*.test.mjs + 新 settings/integration-features 测试
 - **时间**：2026-12-28 18:41 · **版本/协议**：`v0.1.0 / protocol=3` · **测试**：`76/76`（新增 `pinnedRoleIds`/`roleOrder` 清洗单测与只读工具不误触发审批负样本单测）。
 - **已验证**：宿主 sidecar 重启 + `--once` 实机注入（`HAJIMI_INJECTED_PAGES=1`、`rev=50`、`records=14`、`resources=0`、`error=""`）；侧边栏多会话 `aria-label` 提取实机抽查通过；主气泡 `第三方周` 排版通过 `maxRatio < 0.96` 压力测试。
 - **未实机验证**：真实审批弹窗交互（受限于 Antigravity 无公开审批事件，仍以启发式单测 + E2E 覆盖）。
+
+## 2026-12-28 补充核对（P4）
+
+- **时间**：2026-12-28 18:48 · **版本/协议**：`v0.1.0 / protocol=3` · **测试**：`77/77`（新增槽位级 `svgCode` 恶意标签/事件/外链剥离与 `frameOverride` 清洗单测）。
+- **已验证**：宿主 sidecar 重启 + `--once` 实机注入通过，默认经典框外观无回归。

@@ -250,3 +250,8 @@ node --test tests/*.test.mjs
 - **P3 审批启发式增强**：`transcripts.mjs` 新增 `NON_APPROVAL_TOOLS` 只读/状态工具过滤（如 `read_file`、`update_focus`、`update_steps`、`search_web` 等），避免纯只读工具静默时误触发审批候选；仍标注 `heuristic: true`（未实机触发真实审批）。
 - **文案优化**：主气泡、账本与诊断中的 `3P` 统一改为直观中文 `第三方周` / `第三方`。
 - **实机核对（2026-12-28 18:41）**：全量测试 `76/76` 通过；宿主 sidecar 重启后 `--once` 注入 `HAJIMI_INJECTED_PAGES=1`，`v0.1.0 / protocol=3`，`rev=50`，`records=14`，`resources=0`，`error=""`，用户原有设置完整保留。
+
+- **P4 气泡框深层对齐（2026-12-28 18:48）**：
+  - `settings.mjs` 新增 `sanitizeSvgCode`（严格几何标签/属性白名单，剥离 `<script>`/`<foreignObject>`/`on*` 事件与外链 `http/https/javascript/data/url()`）、槽位级 `svgPreset`（`classic/roundrect/star/heart/diamond`）与 `svgCode`，以及卡片/步骤级 `sanitizeFrameOverride`（支持顶层及逐槽位 paint 覆盖）。
+  - `renderer.mjs` 新增 `mergeSlotPaint` 与 `slotPresetPath`，`applyFrame(frameId, frameOverride)` 按槽位合并覆盖并渲染槽位级预设/自定义 SVG，默认经典框输出保持字节级一致。
+  - 全量测试 **77/77** 通过（含恶意 SVG/非法字段剥离单测），宿主 sidecar 重启 + `--once` 实机注入通过。

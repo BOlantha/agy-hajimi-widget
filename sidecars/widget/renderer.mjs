@@ -1211,35 +1211,79 @@ export function buildInjectScript({
       }
       return measureFrameSafe(f);
     }
-    function applyFrame(frameId) {
+    function mergeSlotPaint(f, override, kind) {
+      const ov = override && typeof override === 'object' ? override : null;
+      const so = ov && ov.slots && ov.slots[kind] && typeof ov.slots[kind] === 'object' ? ov.slots[kind] : null;
+      const pick = (k, def) => (so && so[k] !== undefined && so[k] !== '') ? so[k] : ((ov && ov[k] !== undefined && ov[k] !== '') ? ov[k] : (f && f[k] !== undefined ? f[k] : def));
+      return {
+        fill: String(pick('fill', '#FFFFFF') || '#FFFFFF'),
+        stroke: String(pick('stroke', '#203170') || '#203170'),
+        lineW: String(Math.max(0, Math.min(60, Number(pick('lineW', 18)) || 0))),
+        fillAlpha: String(clampNumber(pick('fillAlpha', 1), 0, 1, 1)),
+        lineAlpha: String(clampNumber(pick('lineAlpha', 1), 0, 1, 1)),
+        cap: ['butt', 'square', 'round'].includes(pick('cap', 'round')) ? pick('cap', 'round') : 'round',
+        join: ['miter', 'bevel', 'round'].includes(pick('join', 'round')) ? pick('join', 'round') : 'round',
+        dash: typeof pick('dash', '') === 'string' ? pick('dash', '').trim() : '',
+      };
+    }
+    function slotPresetPath(kind, preset) {
+      if (!preset || preset === 'classic') return '';
+      const box = kind === 'small1' ? { cx: 432, cy: 562, r: 52 } : kind === 'small2' ? { cx: 560, cy: 650, r: 30 } : { cx: 454, cy: 247, r: 220 };
+      const { cx, cy, r } = box;
+      if (preset === 'roundrect') {
+        const w = kind === 'big' ? 740 : r * 2.2, h = kind === 'big' ? 440 : r * 1.4, x = cx - w / 2, y = cy - h / 2, rr = Math.min(w, h) * 0.28;
+        return \`M\${x+rr} \${y} H\${x+w-rr} Q\${x+w} \${y} \${x+w} \${y+rr} V\${y+h-rr} Q\${x+w} \${y+h} \${x+w-rr} \${y+h} H\${x+rr} Q\${x} \${y+h} \${x} \${y+h-rr} V\${y+rr} Q\${x} \${y} \${x+rr} \${y} Z\`;
+      }
+      if (preset === 'diamond') {
+        const rx = kind === 'big' ? 410 : r * 1.2, ry = kind === 'big' ? 235 : r;
+        return \`M\${cx} \${cy-ry} L\${cx+rx} \${cy} L\${cx} \${cy+ry} L\${cx-rx} \${cy} Z\`;
+      }
+      if (preset === 'star') {
+        const pts = [];
+        for (let i = 0; i < 10; i++) {
+          const ang = -Math.PI / 2 + i * Math.PI / 5;
+          const rad = (i % 2 === 0 ? 1 : 0.48) * r;
+          pts.push((i === 0 ? 'M' : 'L') + (cx + Math.cos(ang) * rad).toFixed(1) + ' ' + (cy + Math.sin(ang) * rad).toFixed(1));
+        }
+        return pts.join(' ') + ' Z';
+      }
+      if (preset === 'heart') {
+        return \`M\${cx} \${cy+r*0.85} C\${cx-r*1.25} \${cy+r*0.1} \${cx-r*0.9} \${cy-r*0.95} \${cx} \${cy-r*0.25} C\${cx+r*0.9} \${cy-r*0.95} \${cx+r*1.25} \${cy+r*0.1} \${cx} \${cy+r*0.85} Z\`;
+      }
+      return '';
+    }
+    let activeFrameOverride = null;
+    function applyFrame(frameId, frameOverride) {
       const f = frameById(frameId || state.bubbleFrameId);
+      const ov = frameOverride !== undefined ? frameOverride : null;
+      activeFrameOverride = ov;
       const svg = ovalEl.querySelector('.hj-shapewrap svg');
       if (!svg) return;
       const d = framePathOf(f);
-      const lineW = String(Math.max(0, Math.min(60, Number(f.lineW) || 0)));
-      const fill = f.fill || '#FFFFFF';
-      const stroke = f.stroke || '#203170';
-      const fillAlpha = String(clampNumber(f.fillAlpha, 0, 1, 1));
-      const lineAlpha = String(clampNumber(f.lineAlpha, 0, 1, 1));
-      const cap = ['butt', 'square', 'round'].includes(f.cap) ? f.cap : 'round';
-      const join = ['miter', 'bevel', 'round'].includes(f.join) ? f.join : 'round';
-      const dash = typeof f.dash === 'string' ? f.dash.trim() : '';
+      const bigPaint = mergeSlotPaint(f, ov, 'big');
       const shape = svg.querySelector('.hj-bshape');
+      const bigSlot = frameSlotOf(f, 'big');
       const bigImg = frameImageRect(f, 'big');
+      const bigPresetD = !bigImg && !bigSlot.svgCode ? slotPresetPath('big', bigSlot.svgPreset) : '';
       let imgMarkup = '';
+      let slotSvgMarkup = '';
       if (shape) {
-        shape.style.display = bigImg ? 'none' : '';
-        shape.setAttribute('d', d);
-        shape.setAttribute('fill', fill);
-        shape.setAttribute('stroke', stroke);
-        shape.setAttribute('stroke-width', lineW);
-        shape.setAttribute('fill-opacity', fillAlpha);
-        shape.setAttribute('stroke-opacity', lineAlpha);
-        shape.setAttribute('stroke-linecap', cap);
-        shape.setAttribute('stroke-linejoin', join);
-        if (dash) shape.setAttribute('stroke-dasharray', dash); else shape.removeAttribute('stroke-dasharray');
-        const bigT = frameSlotTransform('big', frameSlotOf(f, 'big'));
+        shape.style.display = (bigImg || bigSlot.svgCode) ? 'none' : '';
+        shape.setAttribute('d', bigPresetD || d);
+        shape.setAttribute('fill', bigPaint.fill);
+        shape.setAttribute('stroke', bigPaint.stroke);
+        shape.setAttribute('stroke-width', bigPaint.lineW);
+        shape.setAttribute('fill-opacity', bigPaint.fillAlpha);
+        shape.setAttribute('stroke-opacity', bigPaint.lineAlpha);
+        shape.setAttribute('stroke-linecap', bigPaint.cap);
+        shape.setAttribute('stroke-linejoin', bigPaint.join);
+        if (bigPaint.dash) shape.setAttribute('stroke-dasharray', bigPaint.dash); else shape.removeAttribute('stroke-dasharray');
+        const bigT = frameSlotTransform('big', bigSlot);
         if (bigT) shape.setAttribute('transform', bigT); else shape.removeAttribute('transform');
+      }
+      if (!bigImg && bigSlot.svgCode) {
+        const bigT = frameSlotTransform('big', bigSlot);
+        slotSvgMarkup += '<g data-slot="big" fill="' + escHtml(bigPaint.fill) + '" stroke="' + escHtml(bigPaint.stroke) + '" stroke-width="' + escHtml(bigPaint.lineW) + '" fill-opacity="' + escHtml(bigPaint.fillAlpha) + '" stroke-opacity="' + escHtml(bigPaint.lineAlpha) + '"' + (bigT ? ' transform="' + escHtml(bigT) + '"' : '') + '>' + bigSlot.svgCode + '</g>';
       }
       if (bigImg) {
         imgMarkup += '<g' + (bigImg.transform ? ' transform="' + escHtml(bigImg.transform) + '"' : '') + '>' + frameImageMarkup(bigImg, true) + '</g>';
@@ -1248,18 +1292,37 @@ export function buildInjectScript({
         const el = svg.querySelector(sel);
         if (!el) return;
         const slot = frameSlotOf(f, kind);
+        const sp = mergeSlotPaint(f, ov, kind);
         const img = slot.on ? frameImageRect(f, kind) : null;
-        el.style.display = slot.on && !img ? '' : 'none';
-        el.setAttribute('fill', fill);
-        el.setAttribute('stroke', stroke);
-        el.setAttribute('stroke-width', lineW);
-        el.setAttribute('fill-opacity', fillAlpha);
-        el.setAttribute('stroke-opacity', lineAlpha);
-        if (dash) el.setAttribute('stroke-dasharray', dash); else el.removeAttribute('stroke-dasharray');
+        const customSvg = slot.on && !img && slot.svgCode ? slot.svgCode : '';
+        const presetD = slot.on && !img && !customSvg ? slotPresetPath(kind, slot.svgPreset) : '';
+        el.style.display = slot.on && !img && !customSvg && !presetD ? '' : 'none';
+        el.setAttribute('fill', sp.fill);
+        el.setAttribute('stroke', sp.stroke);
+        el.setAttribute('stroke-width', sp.lineW);
+        el.setAttribute('fill-opacity', sp.fillAlpha);
+        el.setAttribute('stroke-opacity', sp.lineAlpha);
+        if (sp.dash) el.setAttribute('stroke-dasharray', sp.dash); else el.removeAttribute('stroke-dasharray');
         const t = frameSlotTransform(kind, slot);
         if (t) el.setAttribute('transform', t); else el.removeAttribute('transform');
+        if (customSvg) {
+          slotSvgMarkup += '<g data-slot="' + kind + '" fill="' + escHtml(sp.fill) + '" stroke="' + escHtml(sp.stroke) + '" stroke-width="' + escHtml(sp.lineW) + '" fill-opacity="' + escHtml(sp.fillAlpha) + '" stroke-opacity="' + escHtml(sp.lineAlpha) + '"' + (t ? ' transform="' + escHtml(t) + '"' : '') + '>' + customSvg + '</g>';
+        } else if (presetD) {
+          slotSvgMarkup += '<path data-slot="' + kind + '" d="' + escHtml(presetD) + '" fill="' + escHtml(sp.fill) + '" stroke="' + escHtml(sp.stroke) + '" stroke-width="' + escHtml(sp.lineW) + '" fill-opacity="' + escHtml(sp.fillAlpha) + '" stroke-opacity="' + escHtml(sp.lineAlpha) + '" stroke-linecap="' + escHtml(sp.cap) + '" stroke-linejoin="' + escHtml(sp.join) + '"' + (sp.dash ? ' stroke-dasharray="' + escHtml(sp.dash) + '"' : '') + (t ? ' transform="' + escHtml(t) + '"' : '') + '/>';
+        }
         if (img) imgMarkup += frameImageMarkup(img, true);
       });
+      let slotSvgGroup = svg.querySelector('.hj-fslot-svg');
+      if (slotSvgMarkup) {
+        if (!slotSvgGroup) {
+          slotSvgGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+          slotSvgGroup.setAttribute('class', 'hj-fslot-svg');
+          svg.appendChild(slotSvgGroup);
+        }
+        slotSvgGroup.innerHTML = slotSvgMarkup;
+      } else if (slotSvgGroup) {
+        slotSvgGroup.innerHTML = '';
+      }
       let imgGroup = svg.querySelector('.hj-fimgs');
       if (!imgGroup) {
         imgGroup = document.createElementNS('http://www.w3.org/2000/svg', 'g');
@@ -1921,7 +1984,7 @@ export function buildInjectScript({
     function setBubbleMode(mode, payload, extraVars, waitCard = false, frameId = '') {
       bubbleCurrentMode = mode;
       bubbleWaitShown = (mode === 'wait') || (mode === 'template' && waitCard);
-      applyFrame(frameId || (payload && payload.frameId) || state.bubbleFrameId);
+      applyFrame(frameId || (payload && payload.frameId) || state.bubbleFrameId, payload && payload.frameOverride ? payload.frameOverride : null);
       bubbleWaitEl.style.display = 'none';
       bubbleTemplateEl.style.display = 'none';
       bubbleQuoteEl.style.display = '';
