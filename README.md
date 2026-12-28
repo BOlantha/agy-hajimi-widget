@@ -113,7 +113,7 @@ agy-hajimi-widget/
 │   ├── state-store.mjs             # 单写者持久化存储与 365 天日汇总表
 │   ├── transcripts.mjs             # 会话日志监听（回合完成 / 提问 / 审批启发式）
 │   └── turn-meter.mjs              # 回合额度基线与跨窗重置检测
-└── tests/                          # 77 个单元测试与无头 Edge E2E 测试
+└── tests/                          # 单元测试与端到端测试
 ```
 
 ---
@@ -129,6 +129,41 @@ node sidecars/widget/main.mjs --once
 ```
 
 > **提示**：请勿在宿主 Sidecar 运行时并行启动常驻 `node sidecars/widget/main.mjs`，开发调试仅使用 `--once`。
+
+---
+
+## ❓ 常见问题（FAQ）
+
+<details>
+<summary><b>为什么「Gemini 周额度」显示 <code>--%</code>？</b></summary>
+
+5h 实时额度直接读取 Antigravity 本地 Language Server，开箱即用；周额度与第三方周额度依赖 `agy-max` 写入的本机采样文件（`~/.gemini/antigravity/plugin_data/agy-max/quota-samples.json`）。安装并启用 `agy-max` 后即可自动同步。
+
+</details>
+
+<details>
+<summary><b>安装后右下角没有出现挂件怎么办？</b></summary>
+
+1. 确认本机已安装 **Node.js 20+**（终端运行 `node -v` 检查）。
+2. 在 Antigravity 的 **Plugins Manager** 中确认 **AGY Hajimi Widget** 已启用，并重启一次 Antigravity。
+3. 若仍未出现，可按 `Alt + H` 确认是否处于隐藏状态，或查看运行日志 `~/.gemini/antigravity/sidecar_data/hajimi-widget/widget/logs/sidecar.log`。
+
+</details>
+
+<details>
+<summary><b>切换对话后为什么没有弹出消耗提醒？</b></summary>
+
+默认提示范围为「仅当前会话」。如果习惯在回复生成时切到其他会话，可在右键菜单 → **诊断** 中将「提示范围」切换为 **全部主会话**。
+
+</details>
+
+---
+
+## 🔒 隐私与安全
+
+- **纯本地运行**：仅连接本机 Antigravity 进程与本地日志/数据文件，**不上传**任何账号凭据、API Key 或对话内容。
+- **最小网络访问**：仅在你手动点击「检查更新」时请求 GitHub 公开 API（`api.github.com/repos/BOlantha/agy-hajimi-widget`）。
+- **SVG 安全过滤**：自定义气泡框与槽位 SVG 均经过严格标签与属性白名单清洗，拒绝脚本与外链注入。
 
 ---
 
