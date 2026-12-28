@@ -50,7 +50,7 @@
 | 悬浮快捷编辑 | ✅ | 渲染文本/随机文本/超链接显示悬浮 `✎`（触摸端常显）；快速编辑文本或权重行；随机语录打开语录库；即时更新当前气泡 |
 | 模块化提醒 | ✅ | `reminderCards.{turn,alert,wait}` 可编辑完整模块卡（支持图片/内置 GIF/随机图/随机语录）；本轮 `{spent}{cost}{weekly}{fivehour}{today}{session}{tokens}`，预警 `{weekly}{today}{threshold}{weeklyThreshold}{todayThreshold}`，等待 `{prompt}{kind}{session}`；未配置回退原卡片/文本 |
 | 提醒自动关闭 | ✅ | 新增 `alertAutoCloseSec`（默认 6，0=常驻）与 `waitAutoCloseSec`（默认 0=常驻）；设置面板可改 |
-| 内置气泡图库 | ❌ 已移除 | 用户决定去掉内置 petpet/money1：`BUILTIN_ASSETS` 不再登记 `bubble:petpet`/`bubble:money1`，`BUILTIN_BUBBLE_IMAGES=[]`；图库默认空，仅用户上传（PNG/GIF/WebP/JPEG），槽位图片/预警卡图片从用户图库选。资源文件仍在 `assets/` 但不再被引用。 |
+| 内置气泡图库 | ✅ | 恢复原版内置：`BUILTIN_ASSETS` 重新登记 `bubble:petpet`/`bubble:money1`，`BUILTIN_BUBBLE_IMAGES` 含两项；图库固定显示内置（不可删）+ 用户上传（PNG/GIF/WebP/JPEG），槽位图片/预警卡图片均可选内置或上传图。 |
 | 默认音效/音量语义 | ✅ | 新安装 `doneSoundKey:'exp'`（Minecraft 经验球）；三项音量跟随默认 true，滑块一拖即独立；已有用户持久化值保留（如实机 `cost` 保持） |
 | 设置/资源面板整理 | ✅ | 音效与提示区域用 `<details>` 折叠并显示当前值摘要；资源管理新增图片/音频总览：数量、内嵌音频试听/删除、打开音频管理/气泡编辑器入口 |
 | 关于/自检 | ✅ | 菜单底部版本号可点开；显示数据目录/rev/记录/归档/资源/观测/轮询/额度/错误；一键复制诊断；“检查更新”按当前状态提示尚未发布到 GitHub，不假联网 |
@@ -73,14 +73,14 @@
 | 原版点击序列/切换 | ✅ | 复刻 `whaleClick()/bubbleNext()/sceneOpen()`：关闭时点角色从第 1 项额度弹出；语录/卡片状态点角色回到第 1 项并 120ms 淡出→淡入文字（形状保持打开）；已是第 1 项点角色只续时 5 秒、不重播；点气泡切到下一语录/自定义卡片，最后一张收起；仅 SVG 可见形状接点击（`visiblePainted`），拖尾圆点/透明区穿透；旧的 WAAPI 重播（`hj-pop-replay`）已移除 |
 | 额度气泡防溢出/字号 | ✅ | 内椭圆几何取原版经典框（中心 454u/247u、内 rx 364u / ry 223u）；按用户反馈放大字号：“今日已用”与“3P 周剩余”合并为一行（圆点分隔）以腾出空间，标题 62u（约19.9px）、大数字 125u（约40.2px）、今日 45u、3P 35u、5h 行 36u、标签 29u；实机实测普通文案角点比例 0.822，E2E 用合成最坏串 `100.0% · 04:59:12 · 缓存` 做布局压力测试仍低于 0.96 阈值，文字与下划线完全在内椭圆内；字号随大小滑块等比缩放 |
 | 5h 来源后缀防跳 | ✅ | live/cache 随网络波动时不再在 `#hj-timer` 内拼接/移除 `· 缓存`；5h 行固定为 `百分比 · 倒计时`（无 reset 时仅百分比），来源/警告仅保留在 `#hj-oval.title` 与诊断面板；E2E 断言 cache 回退时 timer 不含“缓存”且格式正确、tooltip 含“5h 缓存” |
-| 气泡框库 / 按步+选项选框 | ✅ | `bubbleFrames`（默认经典/圆角/锯齿/自定义，最多 12 个）+ `bubbleFrameId`；字段含 `fill/stroke/lineW/fillAlpha/lineAlpha/dash/cap/join/path/safe/slots`；自定义 SVG path（字符白名单，4000 上限）、透明度/虚线/端点/连接、大泡/小1/小2 `dx/dy/scale` 与显示开关、文字安全区 `safe{x,y,w,h}` 手填 + canvas 自动测量（最大内接矩形）；文字层 CSS 改读 `--hj-safe-*`；编辑器框库预览/新建/删除/设默认/高级折叠；点击步、**A/B 每个选项**、卡片、提醒卡都可指定 `frameId`；E2E 覆盖自定义框完整渲染（d/dash/fill-opacity/transform/小1隐藏/安全区）与 A/B 选项 frameId 持久化 |
+| 气泡框库 / 按步+选项选框 | ✅ | `bubbleFrames`（内置经典只读 + 最多 50 个自定义框；`pinned/createdAt` 排序，经典固定末位；支持置顶/同组上移下移）+ `bubbleFrameId`；字段含 `fill/stroke/lineW/fillAlpha/lineAlpha/textColor/dash/cap/join/path/safe/slots`；自定义 SVG path、透明度/虚线/端点/连接、槽位 `dx/dy/scale/on/kind/imgId/imgScale/imgOpacity/svgPreset/svgCode/paint`、文字安全区手填 + 自动测量（形状/图片/栅格化 svgCode）；框编辑预览可拖槽位、拖/四角缩放安全区；点击步、A/B 选项、卡片、提醒卡可指定 frameId；E2E 覆盖渲染、持久化与拖拽 |
 | 音频波形裁剪 | ✅ | 裁剪窗口画 `<canvas id="au-wave">` 波形图（600 点峰值、选区高亮）；波形上拖动选裁剪区间并与起止滑块同步；缩放 1–16×、`au-offset`/滚轮平移视窗；E2E 校验 canvas 尺寸、缩放标签与偏移上限 |
 | 逐模型费用 / 汇率 | ✅ | 新设置 `modelPrices`（每模型输入/缓存/输出 + CNY/USD）与 `usdRate`（默认 7.2）；账本费用卡含汇率与逐模型单价行；估算统一折算 ¥，有 `modelUsage` 时按模型分别计价再汇总；归档/日/月/总汇总的 `totals` 与每个 `byDay/byMonth` 桶附 `byModel` token 映射并逐模型计价；E2E 验证全局 USD→CNY 活动 ¥31.6944、model-a CNY 覆盖后活动 ¥4.8944、活动+归档累计 ¥5.5384 |
 | 原版内置角色 | ✅ | 打包 `assets/dsniang.png`（原版 DSniang1.png）与 `assets/rua.gif`；角色下拉/资源管理含 哈基米娘、DSniang、rua；`role:dsniang`/`role:rua` 内置资产键按需请求；资源管理总数 = 上传数 + 3 |
 | 实机双 sidecar 抢写修复 | ✅ | 定位到旧宿主 sidecar（PID 7152/16532）与独立 Node sidecar（15868）同时处理同一页面 outbox，交替用旧/新 store bundle（rev 29↔31/33）覆盖设置导致框切换回弹；停掉独立 Node sidecar 与旧宿主进程后由宿主 sidecar（PID 9020，14:56:13 起，junction 指向工作区）独占维护，切换/恢复均持久化且 outbox 归零 |
 | 对话名 / 保留长度 | ✅ | `sessionLabel()` 读取 `document.title` 并去掉 ` - Antigravity`，泛化标题回退短会话 ID；`sessionNameKeep` 默认 12（0–120，0=不截断）；`{session}` 占位符/`session` 模块/提醒卡/诊断统一使用；诊断面板新增 `#md-session-keep`；E2E 验证标题显示与保留 2 字截断为“打磨…” |
 | 透明像素穿透 | ✅ | `updateRoleHitMask()` 对当前角色图 alpha≥24 像素求凸包并设置 `#hj-stage` `clip-path: polygon(...)`；全不透明/异常时自动不加裁剪；角色切换/加载时重算；实机哈基米娘 197 字符 polygon、DSniang 610×610 为 263 字符 polygon，切回默认恢复 197 字符 |
-| 槽位图片框 | ✅ | `bubbleFrames[].slots.{big,small1,small2}` 的 `kind:'svg'|'image'`、`imgId`、`imgScale`（0.1–6）、`imgOpacity`（0–1）；图片来自用户上传的气泡图库（内置 petpet/money1 已移除），imgId 白名单 `[a-zA-Z0-9_-]{1,64}`、kind=image 但无效 imgId 回退 svg；渲染用原版几何（大泡 FRAME_BOX 81/15/746/464、小泡椭圆外接盒、`xMidYMid meet`、槽位 dx/dy/scale），图片槽位隐藏对应 `.hj-bshape/.hj-b1/.hj-b2`，图片 pointer-events:none + `fill-opacity="0.004"` 命中矩形（透明区穿透）；编辑器每槽位新增画法/图片/图缩放/透明度（3 槽均可用），预览同步图片；删除图片清理帧引用；自动安全区对图片大泡按不透明像素包围盒映射进 meet 显示矩形再内缩 1% |
+| 槽位图片框 | ✅ | `bubbleFrames[].slots.{big,small1,small2}` 的 `kind:'svg'|'image'`、`imgId`、`imgScale`（0.1–6）、`imgOpacity`（0–1）；图片来自气泡图库（内置 petpet/money1 + 用户上传），imgId 白名单 `[a-zA-Z0-9_-]{1,64}`、kind=image 但无效 imgId 回退 svg；渲染用原版几何（大泡 FRAME_BOX 81/15/746/464、小泡椭圆外接盒、`xMidYMid meet`、槽位 dx/dy/scale），图片槽位隐藏对应 `.hj-bshape/.hj-b1/.hj-b2`，图片 pointer-events:none + `fill-opacity="0.004"` 命中矩形（透明区穿透）；编辑器每槽位画法/图片/图缩放/透明度/预设/SVG 代码，预览同步；删除图片清理帧引用；自动安全区对图片大泡按不透明像素包围盒映射进 meet 显示矩形再内缩 1% |
 | 365 天持久化日汇总表 | ✅ | `daily-summary.json` 存 `{version,updatedAt,days:{日期:{key,records,tokens,byModel}}}`；`addRecord()` 增量累加；按 `now-365 天` 裁剪更早桶（原归档 JSONL 不裁剪）；`deleteRecord()/clearRecords()` 从活动+归档重建；启动时缺失/损坏/旧数据重建；`summarizeLedger()` 增加 `history:{updatedAt,days}`；账本按日汇总在无筛选时使用持久化表并标注“持久化 365 天”，今日/本月/近7天同源，月/总累计仍全量扫描并逐模型计价；诊断新增 `dailySummaryDays`；E2E/单测覆盖落盘、重启读取、裁剪、删除/清空重建、损坏恢复 |
 | 标题栏避让 / 触摸长按 | ✅ | `desktopTitlebarBottom()/widgetTopMin()` 检测 `navigator.windowControlsOverlay` 并用 `getTitlebarAreaRect()`（异常回退 44px），监听 `geometrychange`；applyPos/拖动/磁吸顶部钳制始终保留顶带（无叠层时 0）；触摸长按菜单统一 1500ms（>4px 取消并转拖拽），不再区分 hideBurger；E2E 以 60px 模拟顶带验证上拖钳制、800ms 不触发 / 1700ms 触发长按 |
 
@@ -273,4 +273,12 @@ tests/*.test.mjs + 新 settings/integration-features 测试
 - **svgCode/预设自动安全区**：`bigSlotShapeSvg()` + `measureRasterSafe()` 将大泡实际形状（含槽位 paint 与 dx/dy/scale）栅格化到 canvas，按 alpha 掩码求最大内接矩形并内缩 1%；仅对 `big.kind='svg' && (svgCode||svgPreset)` 启用，失败回退 Path2D。E2E 断言 rect 型 svgCode（dx=25）安全区落在 x≥200、x+w≤650、y≥75、y+h≤425。
 - **每框默认文字色**：`textColor` 清洗/持久化；编辑器框库高级新增“文字色”；`--hj-frame-text` 驱动 `.hj-title/.hj-bubble-quote/.hj-tpl-text/.hj-wait-text` 默认色，模块自带颜色/彩虹渐变仍优先；经典框强制 `textColor=''`。
 - **P1/P2 E2E**：P1 用侧边栏 `aria-label` 验证后台会话标题（去 “ - Antigravity”）与未知会话短 ID 回退；P2 验证资源管理置顶、同组上移、下拉顺序与 `pinnedRoleIds`/`roleOrder` 持久化及取消置顶。
-- **验证**：**79/79 通过**；`node --check`/注入编译通过。Antigravity 仍未运行（CDP 3060 不可达），本轮未实机注入。内置 petpet/money1 去留保持现状（空图库）。
+- **验证**：**79/79 通过**；`node --check`/注入编译通过。Antigravity 仍未运行（CDP 3060 不可达），本轮未实机注入。（内置 petpet/money1 已于下一节恢复。）
+
+## 2026-12-28 21:20 恢复内置图库 / 框库置顶排序上限 50 / 预览拖拽（DSH）
+
+- **内置气泡图恢复**：`main.mjs` 重新登记 `bubble:petpet`/`bubble:money1`，`renderer.mjs` `BUILTIN_BUBBLE_IMAGES` 恢复；高级 E2E 恢复两个内置缩略图断言，上传画布 PNG 后画廊 3 项，仍使用上传的 `bi_*` 作为槽位/预警卡图片；features E2E 断言 ≥3。
+- **框库管理**：`sanitizeBubbleFrames` 保留 `pinned/createdAt`，按 pinned 降序、createdAt 降序排序，经典框固定末尾只读，自定义框上限 50；`sanitizeSettings` 无效默认框回退优先 `frame_classic`。编辑器新增 ☆/★ 置顶与同组 ↑/↓（移动后重写 createdAt 保证顺序），新建框带 `pinned/createdAt/textColor`，满 50 拦截。
+- **预览 WYSIWYG**：`framePreviewSvg(f,w,h,true)` 叠加槽位拖拽命中区（尊重槽位 dx/dy/scale 与图片矩形）、安全区虚框与四角把手；`[data-frame-stage]` 事件委托实现 pointer 拖槽位/平移安全区/四角缩放（最小 40），拖动中只重绘预览、松开写回 state 并保存，取消重渲染还原。
+- **测试**：新增 settings 排序/50 上限用例；advanced E2E 新增框库置顶/同组移动/取消置顶顺序、预览拖拽 dx 25→125、安全区平移 +40/+25、SE 缩小 60×40。全量 **80/80 通过**（77 纯逻辑 + 3 Edge E2E）。
+- **验证**：`node --check`/注入编译通过；Antigravity 仍未运行（CDP 3060 不可达），本轮未实机注入。

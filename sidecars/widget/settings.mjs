@@ -405,24 +405,22 @@ function classicBubbleFrame() {
 }
 
 export function sanitizeBubbleFrames(raw) {
-  const list = Array.isArray(raw) ? raw.slice(0, 12) : [];
+  const list = Array.isArray(raw) ? raw.slice(0, 60) : [];
   if (!list.length) return cloneJson(DEFAULT_BUBBLE_FRAMES);
-  const out = [];
+  const customs = [];
+  let classic = null;
   const used = new Set();
-  let seenClassic = false;
   for (const item of list) {
     if (!item || typeof item !== 'object') continue;
-    const rawId = cleanId(item.id, 'frame_' + out.length) || ('frame_' + out.length);
+    const rawId = cleanId(item.id, 'frame_' + customs.length) || ('frame_' + customs.length);
     if (rawId === 'frame_classic') {
-      if (seenClassic) continue;
-      seenClassic = true;
-      used.add('frame_classic');
-      out.push(classicBubbleFrame());
+      if (!classic) classic = classicBubbleFrame();
       continue;
     }
+    if (customs.length >= 50) continue;
     const type = BUBBLE_FRAME_TYPES.includes(item.type) ? item.type : 'classic';
     let id = rawId;
-    while (used.has(id)) id = 'frame_' + out.length + '_' + (used.size + 1);
+    while (used.has(id)) id = 'frame_' + customs.length + '_' + (used.size + 1);
     used.add(id);
     const fallbackName = (DEFAULT_BUBBLE_FRAMES.find((f) => f.type === type) || DEFAULT_BUBBLE_FRAMES[0]).name;
     const rawPath = typeof item.path === 'string' ? item.path.trim().slice(0, 4000) : '';
@@ -454,10 +452,12 @@ export function sanitizeBubbleFrames(raw) {
         ...(paint ? { paint } : {}),
       };
     };
-    out.push({
+    customs.push({
       id,
       name: cleanString(item.name, 24, fallbackName),
       type,
+      pinned: Math.round(clampNumber(item.pinned, 0, 9999, 0)),
+      createdAt: Math.round(clampNumber(item.createdAt, 0, 1e15, 0)),
       fill: cleanFrameColor(item.fill, '#FFFFFF'),
       stroke: cleanFrameColor(item.stroke, '#203170'),
       lineW: clampNumber(item.lineW, 0, 60, 18),
@@ -481,11 +481,9 @@ export function sanitizeBubbleFrames(raw) {
       },
     });
   }
-  if (!seenClassic) {
-    if (out.length >= 12) out.pop();
-    out.push(classicBubbleFrame());
-  }
-  return out.length ? out : cloneJson(DEFAULT_BUBBLE_FRAMES);
+  // 对齐原版 framesNorm：置顶优先(pinned 降序)，其次新建时间倒序；内置经典框固定排最后只读。
+  customs.sort((a, b) => (b.pinned - a.pinned) || (b.createdAt - a.createdAt));
+  return customs.concat([classic || classicBubbleFrame()]);
 }
 
 export function sanitizeModuleLibrary(raw) {
@@ -574,7 +572,9 @@ export function sanitizeSettings(raw, fallback = DEFAULT_SETTINGS) {
   merged.reminderCards = sanitizeReminderCards(merged.reminderCards);
   merged.bubbleFrames = sanitizeBubbleFrames(merged.bubbleFrames);
   if (!merged.bubbleFrames.some((f) => f.id === merged.bubbleFrameId)) {
-    merged.bubbleFrameId = merged.bubbleFrames[0].id;
+    merged.bubbleFrameId = merged.bubbleFrames.some((f) => f.id === 'frame_classic')
+      ? 'frame_classic'
+      : merged.bubbleFrames[0].id;
   }
   merged.bubbleTitle = cleanString(merged.bubbleTitle, 80, 'Gemini 周额度');
   merged.turnSpentTitle = cleanString(merged.turnSpentTitle, 80, '本次 5h 额度花费');

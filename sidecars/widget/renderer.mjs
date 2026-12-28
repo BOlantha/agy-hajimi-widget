@@ -1508,7 +1508,7 @@ export function buildInjectScript({
       if (f && f.textColor) ovalEl.style.setProperty('--hj-frame-text', f.textColor);
       else ovalEl.style.removeProperty('--hj-frame-text');
     }
-    function framePreviewSvg(f, width, height) {
+    function framePreviewSvg(f, width, height, interactive = false) {
       const d = framePathOf(f);
       const bigSlot = frameSlotOf(f, 'big');
       const bigT = frameSlotTransform('big', bigSlot);
@@ -1534,7 +1534,27 @@ export function buildInjectScript({
           body += '<ellipse cx="' + rb[0] + '" cy="' + rb[1] + '" rx="' + rb[2] + '" ry="' + rb[3] + '"' + slotPaintAttrs(paint) + (t ? ' transform="' + escHtml(t) + '"' : '') + '/>';
         }
       }
-      return '<svg viewBox="0 0 1026 700" width="' + width + '" height="' + height + '" style="flex:0 0 auto;display:block;" xmlns="http://www.w3.org/2000/svg">' + body + '</svg>';
+      let overlays = '';
+      if (interactive) {
+        const slotOverlay = (kind, box) => {
+          const s = frameSlotOf(f, kind);
+          if (kind !== 'big' && !s.on) return '';
+          if (s.kind === 'image') {
+            const img = frameImageRect(f, kind);
+            if (img) return '<g' + (img.transform ? ' transform="' + escHtml(img.transform) + '"' : '') + '><rect x="' + img.rect.x.toFixed(1) + '" y="' + img.rect.y.toFixed(1) + '" width="' + img.rect.w.toFixed(1) + '" height="' + img.rect.h.toFixed(1) + '" fill="transparent" stroke="none" data-drag-slot="' + kind + '" style="cursor:move;pointer-events:all"/></g>';
+          }
+          const t = frameSlotTransform(kind, s);
+          return '<g' + (t ? ' transform="' + escHtml(t) + '"' : '') + '><rect x="' + box.x + '" y="' + box.y + '" width="' + box.w + '" height="' + box.h + '" fill="transparent" stroke="none" data-drag-slot="' + kind + '" style="cursor:move;pointer-events:all"/></g>';
+        };
+        overlays += slotOverlay('big', { x: 81, y: 15, w: 746, h: 464 });
+        overlays += slotOverlay('small1', { x: 352 - 37.5, y: 561 - 26, w: 75, h: 52 });
+        overlays += slotOverlay('small2', { x: 442 - 24.5, y: 646 - 18, w: 49, h: 36 });
+        const safe = frameSafeOf(f);
+        const handle = (mode, hx, hy) => '<rect x="' + (hx - 8) + '" y="' + (hy - 8) + '" width="16" height="16" rx="3" fill="#4f6ef7" stroke="#ffffff" stroke-width="1.5" data-drag-safe="' + mode + '" style="cursor:' + (mode === 'nw' || mode === 'se' ? 'nwse-resize' : 'nesw-resize') + ';pointer-events:all"/>';
+        overlays += '<rect x="' + safe.x + '" y="' + safe.y + '" width="' + safe.w + '" height="' + safe.h + '" fill="rgba(79,110,247,0.10)" stroke="#4f6ef7" stroke-width="2" stroke-dasharray="8 5" data-drag-safe="move" style="cursor:move;pointer-events:all"/>';
+        overlays += handle('nw', safe.x, safe.y) + handle('ne', safe.x + safe.w, safe.y) + handle('sw', safe.x, safe.y + safe.h) + handle('se', safe.x + safe.w, safe.y + safe.h);
+      }
+      return '<svg viewBox="0 0 1026 700" width="' + width + '" height="' + height + '" style="flex:0 0 auto;display:block;" xmlns="http://www.w3.org/2000/svg">' + body + overlays + '</svg>';
     }
     function readLocal(key) {
       try { return localStorage.getItem(key); } catch { return null; }
@@ -2695,7 +2715,10 @@ export function buildInjectScript({
       if (value) lastWeightedChoice[moduleId] = value;
       return value;
     }
-    const BUILTIN_BUBBLE_IMAGES = [];
+    const BUILTIN_BUBBLE_IMAGES = [
+      { id: 'petpet', name: 'petpet（内置）', kind: 'bubble', builtin: true },
+      { id: 'money1', name: 'money1（内置）', kind: 'bubble', builtin: true }
+    ];
     function bubbleImageResources() {
       return BUILTIN_BUBBLE_IMAGES.concat(resourcesIndex.filter((r) => r.kind === 'bubble'));
     }
@@ -4312,6 +4335,8 @@ export function buildInjectScript({
               return '<div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:3px;"><b style="font-size:10.5px;color:#475569;min-width:40px;">' + label + '</b>' + fld('fill', '底色 #hex', 72) + fld('stroke', '描边 #hex', 72) + fld('lineW', '粗细', 42) + fld('fillAlpha', '底色α 0-1', 56) + fld('lineAlpha', '描边α 0-1', 56) + fld('dash', '虚线 6 4', 62) + sel('cap', ['round', 'butt', 'square']) + sel('join', ['round', 'miter', 'bevel']) + chk('bgOn', '底色开') + chk('lineOn', '描边开') + '</div>';
             };
             return '<details style="width:100%;margin-top:2px;"><summary style="cursor:pointer;font-size:10.5px;color:#64748b;">高级：样式 / 槽位 / 安全区</summary>' +
+              '<div style="font-size:10.5px;color:#64748b;margin-top:4px;">实时预览：拖动大泡/小1/小2可移动；拖蓝色安全框移动、拖四角缩放（松开即保存）</div>' +
+              '<div data-frame-stage="' + id + '" style="width:300px;max-width:100%;margin-top:2px;">' + framePreviewSvg(f, 300, 205, true) + '</div>' +
               '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;">' +
                 fnum('data-frame-fa', '底色α', clampNumber(f.fillAlpha, 0, 1, 1), 0, 1, 0.05) +
                 fnum('data-frame-la', '描边α', clampNumber(f.lineAlpha, 0, 1, 1), 0, 1, 0.05) +
@@ -4335,6 +4360,7 @@ export function buildInjectScript({
                 '<button class="hj-mbtn ghost" data-frame-autosafe="' + id + '" style="padding:2px 7px;">自动测量安全区</button>' +
               '</div></details>';
           };
+          const customFrames = frames.filter((f) => f.id !== 'frame_classic');
           const framesHtml = '<div class="hj-card"><div class="hj-card-t"><span>气泡框库（' + frames.length + '）</span><span><select class="hj-sel" id="be-new-frame-type" style="width:84px;"><option value="classic">经典</option><option value="roundrect">圆角</option><option value="zigzag">锯齿</option><option value="custom">自定义</option></select> <button class="hj-mbtn" id="be-add-frame">+ 新建框</button></span></div>' +
             '<div class="hj-mrow"><span class="hj-mlbl">默认气泡框</span><select class="hj-sel" id="be-default-frame">' + frames.map((f) => '<option value="' + escHtml(f.id) + '"' + (f.id === state.bubbleFrameId ? ' selected' : '') + '>' + escHtml(f.name || '气泡框') + ' · ' + escHtml(FRAME_TYPE_LABEL[f.type] || f.type) + '</option>').join('') + '</select></div>' +
             '<div style="display:flex;flex-direction:column;gap:6px;">' + frames.map((f) => {
@@ -4345,10 +4371,17 @@ export function buildInjectScript({
                   (f.id === state.bubbleFrameId ? '<span style="font-size:10.5px;color:#4f6ef7;font-weight:700;">默认</span>' : '<button class="hj-mbtn ghost" data-frame-use="frame_classic">设为默认</button>') +
                   '</div>';
               }
+              const fi = customFrames.findIndex((x) => x.id === f.id);
+              const pinnedVal = Number(f.pinned) || 0;
+              const canUp = fi > 0 && (Number(customFrames[fi - 1].pinned) || 0) === pinnedVal;
+              const canDown = fi >= 0 && fi < customFrames.length - 1 && (Number(customFrames[fi + 1].pinned) || 0) === pinnedVal;
               return '<div class="hj-row-item" style="flex-wrap:wrap;gap:6px;">' +
                 framePreviewSvg(f, 72, 49) +
                 '<input class="hj-num" data-frame-name="' + escHtml(f.id) + '" value="' + escHtml(f.name || '') + '" style="width:84px;" title="框名称"/>' +
                 '<select class="hj-sel" data-frame-type="' + escHtml(f.id) + '" style="width:74px;" title="框类型">' + ['classic', 'roundrect', 'zigzag', 'custom'].map((t) => '<option value="' + t + '"' + (t === f.type ? ' selected' : '') + '>' + FRAME_TYPE_LABEL[t] + '</option>').join('') + '</select>' +
+                '<button class="hj-mbtn ghost" data-frame-pin="' + escHtml(f.id) + '" title="' + (pinnedVal ? '取消置顶' : '置顶') + '" style="padding:2px 6px;">' + (pinnedVal ? '★' : '☆') + '</button>' +
+                '<button class="hj-mbtn ghost" data-frame-up="' + escHtml(f.id) + '" title="同组上移"' + (canUp ? '' : ' disabled') + ' style="padding:2px 6px;">↑</button>' +
+                '<button class="hj-mbtn ghost" data-frame-down="' + escHtml(f.id) + '" title="同组下移"' + (canDown ? '' : ' disabled') + ' style="padding:2px 6px;">↓</button>' +
                 '<label style="font-size:10.5px;color:#64748b;display:inline-flex;align-items:center;gap:3px;">底色<input type="color" data-frame-fill="' + escHtml(f.id) + '" value="' + escHtml(f.fill || '#FFFFFF') + '" style="width:24px;height:20px;padding:0;border:none;background:none;"/></label>' +
                 '<label style="font-size:10.5px;color:#64748b;display:inline-flex;align-items:center;gap:3px;">描边<input type="color" data-frame-stroke="' + escHtml(f.id) + '" value="' + escHtml(f.stroke || '#203170') + '" style="width:24px;height:20px;padding:0;border:none;background:none;"/></label>' +
                 '<label style="font-size:10.5px;color:#64748b;display:inline-flex;align-items:center;gap:3px;">粗细<input class="hj-num" type="number" min="0" max="60" data-frame-w="' + escHtml(f.id) + '" value="' + escHtml(String(f.lineW == null ? 18 : f.lineW)) + '" style="width:44px;"/></label>' +
@@ -4364,7 +4397,7 @@ export function buildInjectScript({
             '<div style="font-size:10.5px;color:#64748b;">卡片可自由排版文字、图片、随机语录等；占位符支持 {spent} {weekly} {today} {fivehour} {threshold} {prompt} {session} {tokens}。</div></div>' +
             '<div class="hj-card"><div class="hj-card-t"><span>模块库（' + lib.length + '）</span></div>' + libRows + '</div>' +
             '<div class="hj-card"><div class="hj-card-t"><span>气泡图库（PNG / GIF / WebP）</span><button class="hj-mbtn" id="be-add-img">+ 上传图片</button></div>' + galleryRows +
-            '<div style="font-size:10.5px;color:#64748b;">图片模块和随机图片模块从图库取图，按权重随机且不连续重复。</div></div>';
+            '<div style="font-size:10.5px;color:#64748b;">内置 petpet / money1（不可删）+ 用户上传；图片模块和随机图片模块从图库取图，按权重随机且不连续重复。</div></div>';
           bd.querySelector('#be-add-card').onclick = () => {
             const nowSeq = bubbleSequence();
             if (nowSeq.length >= 12) { alert('点击序列最多 12 项'); return; }
@@ -4395,10 +4428,11 @@ export function buildInjectScript({
             const typeSel = bd.querySelector('#be-new-frame-type');
             const type = ['classic', 'roundrect', 'zigzag', 'custom'].includes(typeSel.value) ? typeSel.value : 'classic';
             const list = bubbleFramesList().map((f) => Object.assign({}, f));
-            if (list.length >= 12) { alert('气泡框最多 12 个'); return; }
-            list.push({
+            if (list.filter((f) => f.id !== 'frame_classic').length >= 50) { alert('气泡框最多 50 个'); return; }
+            list.unshift({
               id: newId('frame_'), name: FRAME_TYPE_LABEL[type] + '框 ' + (list.length + 1), type,
-              fill: '#FFFFFF', stroke: '#203170', lineW: 18, fillAlpha: 1, lineAlpha: 1, dash: '', cap: 'round', join: 'round',
+              pinned: 0, createdAt: Date.now(),
+              fill: '#FFFFFF', stroke: '#203170', lineW: 18, fillAlpha: 1, lineAlpha: 1, textColor: '', dash: '', cap: 'round', join: 'round',
               path: type === 'custom' ? FRAME_CLASSIC_D : '',
               safe: { x: 115.5, y: 28, w: 677, h: 448 },
               slots: {
@@ -4432,6 +4466,35 @@ export function buildInjectScript({
           bd.querySelectorAll('[data-frame-use]').forEach((btn) => {
             btn.onclick = () => { state.bubbleFrameId = btn.dataset.frameUse; activeFrameId = ''; save(); applyFrame(state.bubbleFrameId); renderRoot(); };
           });
+          bd.querySelectorAll('[data-frame-pin]').forEach((btn) => {
+            btn.onclick = () => {
+              const list = bubbleFramesList().map((f) => cloneJson(f));
+              const f = list.find((x) => x.id === btn.dataset.framePin);
+              if (!f) return;
+              const on = !(Number(f.pinned) || 0);
+              f.pinned = on ? 1 : 0;
+              if (on) f.createdAt = Date.now();
+              const classic = list.find((x) => x.id === 'frame_classic');
+              const customs = list.filter((x) => x.id !== 'frame_classic').sort((a, b) => (b.pinned - a.pinned) || (b.createdAt - a.createdAt));
+              state.bubbleFrames = customs.concat(classic ? [classic] : []);
+              save(); renderRoot();
+            };
+          });
+          const moveFrame = (id, delta) => {
+            const list = bubbleFramesList().filter((f) => f.id !== 'frame_classic').map((f) => cloneJson(f));
+            const i = list.findIndex((f) => f.id === id);
+            const j = i + delta;
+            if (i < 0 || j < 0 || j >= list.length) return;
+            if ((Number(list[i].pinned) || 0) !== (Number(list[j].pinned) || 0)) return;
+            const moved = list[i]; list[i] = list[j]; list[j] = moved;
+            const base = Date.now() + list.length + 1;
+            list.forEach((fr, idx) => { fr.createdAt = base - idx; });
+            const classic = bubbleFramesList().find((x) => x.id === 'frame_classic');
+            state.bubbleFrames = list.concat(classic ? [cloneJson(classic)] : []);
+            save(); renderRoot();
+          };
+          bd.querySelectorAll('[data-frame-up]').forEach((btn) => { btn.onclick = () => moveFrame(btn.dataset.frameUp, -1); });
+          bd.querySelectorAll('[data-frame-down]').forEach((btn) => { btn.onclick = () => moveFrame(btn.dataset.frameDown, 1); });
           bd.querySelectorAll('[data-frame-del]').forEach((btn) => {
             btn.onclick = () => {
               const id = btn.dataset.frameDel;
@@ -4622,6 +4685,109 @@ export function buildInjectScript({
               if (!safe) { alert('无法自动测量该框的安全区（形状路径无效或内部空间过小）'); return; }
               mutateFrame(id, (x) => { x.safe = safe; });
             };
+          });
+          // 框编辑预览：拖槽位 / 拖安全区 / 四角缩放安全区（松开即保存，拖动中仅重画预览）。
+          bd.querySelectorAll('[data-frame-stage]').forEach((stage) => {
+            const frameId = stage.dataset.frameStage;
+            const pointFromEvent = (ev) => {
+              const svg = stage.querySelector('svg');
+              if (!svg) return null;
+              const r = svg.getBoundingClientRect();
+              return { x: (ev.clientX - r.left) / Math.max(1, r.width) * 1026, y: (ev.clientY - r.top) / Math.max(1, r.height) * 700 };
+            };
+            let drag = null;
+            const clampSafeRect = (r) => {
+              const w = Math.round(clampNumber(r.w, 40, 1026, 40));
+              const h = Math.round(clampNumber(r.h, 40, 700, 40));
+              return {
+                x: Math.round(clampNumber(r.x, 0, 1026 - w, 0)),
+                y: Math.round(clampNumber(r.y, 0, 700 - h, 0)),
+                w, h
+              };
+            };
+            const paintDraft = () => {
+              if (!drag) return;
+              stage.innerHTML = framePreviewSvg(drag.draft, 300, 205, true);
+            };
+            const finishDrag = (ev, commit) => {
+              if (!drag) return;
+              const current = drag;
+              drag = null;
+              window.removeEventListener('pointermove', onDragMove);
+              window.removeEventListener('pointerup', onDragUp);
+              window.removeEventListener('pointercancel', onDragCancel);
+              try { if (current.el && current.el.releasePointerCapture) current.el.releasePointerCapture(ev.pointerId); } catch {}
+              if (commit && current.moved) {
+                mutateFrame(frameId, (f) => {
+                  if (current.type === 'slot') {
+                    const sl = slotsOfFrame(f)[current.kind];
+                    const ds = current.draft.slots && current.draft.slots[current.kind];
+                    if (sl && ds) { sl.dx = ds.dx; sl.dy = ds.dy; }
+                  } else if (current.type === 'safe') {
+                    f.safe = frameSafeOf(current.draft);
+                  }
+                });
+              }
+            };
+            const onDragMove = (ev) => {
+              if (!drag) return;
+              ev.preventDefault();
+              const p = pointFromEvent(ev);
+              if (!p) return;
+              const dx = p.x - drag.start.x, dy = p.y - drag.start.y;
+              if (Math.abs(dx) > 1 || Math.abs(dy) > 1) drag.moved = true;
+              if (drag.type === 'slot') {
+                const sl = drag.draft.slots && drag.draft.slots[drag.kind];
+                if (!sl) return;
+                sl.dx = Math.round(clampNumber(drag.origDx + dx, -1026, 1026, 0));
+                sl.dy = Math.round(clampNumber(drag.origDy + dy, -700, 700, 0));
+              } else {
+                const o = drag.orig;
+                if (drag.mode === 'move') {
+                  drag.draft.safe = {
+                    x: Math.round(clampNumber(o.x + dx, 0, 1026 - o.w, 0)),
+                    y: Math.round(clampNumber(o.y + dy, 0, 700 - o.h, 0)),
+                    w: o.w, h: o.h
+                  };
+                } else {
+                  let x1 = o.x, y1 = o.y, x2 = o.x + o.w, y2 = o.y + o.h;
+                  if (drag.mode === 'nw' || drag.mode === 'sw') x1 = Math.round(clampNumber(o.x + dx, 0, 1026, 0));
+                  if (drag.mode === 'ne' || drag.mode === 'se') x2 = Math.round(clampNumber(o.x + o.w + dx, 0, 1026, 0));
+                  if (drag.mode === 'nw' || drag.mode === 'ne') y1 = Math.round(clampNumber(o.y + dy, 0, 700, 0));
+                  if (drag.mode === 'sw' || drag.mode === 'se') y2 = Math.round(clampNumber(o.y + o.h + dy, 0, 700, 0));
+                  if (x2 - x1 < 40) { if (drag.mode === 'nw' || drag.mode === 'sw') x1 = x2 - 40; else x2 = x1 + 40; }
+                  if (y2 - y1 < 40) { if (drag.mode === 'nw' || drag.mode === 'ne') y1 = y2 - 40; else y2 = y1 + 40; }
+                  drag.draft.safe = clampSafeRect({ x: x1, y: y1, w: x2 - x1, h: y2 - y1 });
+                }
+              }
+              paintDraft();
+            };
+            const onDragUp = (ev) => finishDrag(ev, true);
+            const onDragCancel = (ev) => { finishDrag(ev, false); renderRoot(); };
+            stage.addEventListener('pointerdown', (ev) => {
+              const target = ev.target && ev.target.closest ? ev.target.closest('[data-drag-slot],[data-drag-safe]') : null;
+              if (!target) return;
+              const f = bubbleFramesList().find((x) => x.id === frameId);
+              if (!f) return;
+              const start = pointFromEvent(ev);
+              if (!start) return;
+              ev.preventDefault();
+              ev.stopPropagation();
+              const draft = cloneJson(f);
+              slotsOfFrame(draft);
+              if (target.hasAttribute('data-drag-slot')) {
+                const kind = target.getAttribute('data-drag-slot');
+                const sl = frameSlotOf(f, kind);
+                drag = { type: 'slot', kind, draft, start, origDx: sl.dx, origDy: sl.dy, el: target, moved: false };
+              } else {
+                const mode = target.getAttribute('data-drag-safe') || 'move';
+                drag = { type: 'safe', mode, draft, start, orig: frameSafeOf(f), el: target, moved: false };
+              }
+              try { target.setPointerCapture(ev.pointerId); } catch {}
+              window.addEventListener('pointermove', onDragMove, { passive: false });
+              window.addEventListener('pointerup', onDragUp);
+              window.addEventListener('pointercancel', onDragCancel);
+            });
           });
           bd.querySelector('#be-add-img').onclick = () => pickImageFile((name, uri) => {
             addResource({ id: newId('bi_'), name, kind: 'bubble', uri });

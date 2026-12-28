@@ -35,6 +35,8 @@ const BUILTIN_ASSETS = {
   'done:cost': ['cost-default.wav', 'audio/wav'],
   'done:exp': ['minecraft-exp-orb.wav', 'audio/wav'],
   'done:a': ['task-end-a.wav', 'audio/wav'],
+  'bubble:petpet': ['bubble-petpet.gif', 'image/gif'],
+  'bubble:money1': ['bubble-money1.gif', 'image/gif'],
 };
 const builtinAssetCache = new Map();
 

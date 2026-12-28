@@ -31,7 +31,7 @@ test('new settings default safely and bubble sequence resets to the two-card def
   assert.deepEqual(s.moduleLibrary, []);
   assert.deepEqual(s.reminderCards, { turn: null, alert: null, wait: null });
   assert.equal(s.bubbleFrameId, 'frame_classic');
-  assert.deepEqual(s.bubbleFrames.map((f) => f.type), ['classic', 'roundrect', 'zigzag']);
+  assert.deepEqual(s.bubbleFrames.map((f) => f.type), ['roundrect', 'zigzag', 'classic']);
   assert.equal(s.sessionNameKeep, 12);
 });
 
@@ -54,30 +54,38 @@ test('bubble frames sanitize colors, stroke width and per-step frame ids', () =>
   ];
   const frames = sanitizeBubbleFrames(rawFrames);
   assert.equal(frames.length, 5);
-  assert.equal(frames[1].type, 'classic');
-  assert.equal(frames[1].fill, '#FFFFFF');
-  assert.equal(frames[1].stroke, '#203170');
-  assert.equal(frames[1].lineW, 60);
-  assert.equal(frames[2].type, 'roundrect');
-  assert.equal(frames[2].lineW, 0);
-  assert.equal(frames[3].type, 'custom');
-  assert.equal(frames[3].path, 'M 10 10 L 90 10 L 90 90 Z');
-  assert.equal(frames[3].fillAlpha, 1);
-  assert.equal(frames[3].lineAlpha, 0);
-  assert.equal(frames[3].dash, '18 10');
-  assert.equal(frames[3].cap, 'round');
-  assert.equal(frames[3].join, 'miter');
-  assert.deepEqual(frames[3].safe, { x: 0, y: 660, w: 1026, h: 40 });
-  assert.equal(frames[3].slots.big.dx, 1026);
-  assert.equal(frames[3].slots.big.scale, 0.2);
-  assert.equal(frames[3].slots.big.kind, 'image');
-  assert.equal(frames[3].slots.big.imgId, 'petpet');
-  assert.equal(frames[3].slots.big.imgScale, 6);
-  assert.equal(frames[3].slots.big.imgOpacity, 0);
-  assert.deepEqual(frames[3].slots.small1, { dx: 5, dy: 6, scale: 2, on: false, kind: 'svg', imgId: '', imgScale: 1, imgOpacity: 1 });
-  assert.equal(frames[3].slots.small2.kind, 'svg');
-  assert.equal(frames[4].path, '');
-  assert.equal(frames[4].dash, '');
+  assert.deepEqual(frames.map((f) => f.id), ['frame_bad', 'frame_custom', 'frame_custom2', 'frame_badpath', 'frame_classic']);
+  const bad = frames.find((f) => f.id === 'frame_bad');
+  assert.equal(bad.type, 'classic');
+  assert.equal(bad.fill, '#FFFFFF');
+  assert.equal(bad.stroke, '#203170');
+  assert.equal(bad.lineW, 60);
+  const round = frames.find((f) => f.id === 'frame_custom');
+  assert.equal(round.type, 'roundrect');
+  assert.equal(round.lineW, 0);
+  const custom2 = frames.find((f) => f.id === 'frame_custom2');
+  assert.equal(custom2.type, 'custom');
+  assert.equal(custom2.path, 'M 10 10 L 90 10 L 90 90 Z');
+  assert.equal(custom2.fillAlpha, 1);
+  assert.equal(custom2.lineAlpha, 0);
+  assert.equal(custom2.dash, '18 10');
+  assert.equal(custom2.cap, 'round');
+  assert.equal(custom2.join, 'miter');
+  assert.deepEqual(custom2.safe, { x: 0, y: 660, w: 1026, h: 40 });
+  assert.equal(custom2.slots.big.dx, 1026);
+  assert.equal(custom2.slots.big.scale, 0.2);
+  assert.equal(custom2.slots.big.kind, 'image');
+  assert.equal(custom2.slots.big.imgId, 'petpet');
+  assert.equal(custom2.slots.big.imgScale, 6);
+  assert.equal(custom2.slots.big.imgOpacity, 0);
+  assert.deepEqual(custom2.slots.small1, { dx: 5, dy: 6, scale: 2, on: false, kind: 'svg', imgId: '', imgScale: 1, imgOpacity: 1 });
+  assert.equal(custom2.slots.small2.kind, 'svg');
+  const badpath = frames.find((f) => f.id === 'frame_badpath');
+  assert.equal(badpath.path, '');
+  assert.equal(badpath.dash, '');
+  const classic = frames.find((f) => f.id === 'frame_classic');
+  assert.equal(classic.type, 'classic');
+  assert.equal(classic.lineW, 18);
   assert.deepEqual(sanitizeBubbleFrames([]).map((f) => f.id), ['frame_classic', 'frame_roundrect', 'frame_zigzag']);
   const seq = sanitizeBubbleSequence([
     { id: 's0', type: 'quota', frameId: 'frame_roundrect' },
@@ -373,4 +381,24 @@ test('classic frame is built-in read-only and slot paint sanitizes with bg/line 
   assert.equal(tampered.length, 2, 'tampered classic counts once and is never duplicated');
   const noClassic = sanitizeBubbleFrames([{ id: 'f_only', type: 'roundrect' }]);
   assert.deepEqual(noClassic.map((f) => f.id), ['f_only', 'frame_classic']);
+});
+
+test('frame library sorts pinned/createdAt, keeps classic last and caps 50 custom frames', () => {
+  const frames = sanitizeBubbleFrames([
+    { id: 'f_old', type: 'roundrect', createdAt: 100 },
+    { id: 'f_new', type: 'roundrect', createdAt: 300 },
+    { id: 'f_pin', type: 'roundrect', pinned: 2, createdAt: 50 },
+    { id: 'frame_classic', type: 'custom', fill: '#000000' },
+  ]);
+  assert.deepEqual(frames.map((f) => f.id), ['f_pin', 'f_new', 'f_old', 'frame_classic']);
+  assert.equal(frames[0].pinned, 2);
+  assert.equal(frames[3].fill, '#FFFFFF');
+  const many = [];
+  for (let i = 0; i < 60; i += 1) many.push({ id: 'f_' + i, type: 'roundrect', createdAt: i });
+  const capped = sanitizeBubbleFrames(many);
+  assert.equal(capped.length, 51);
+  assert.equal(capped.filter((f) => f.id !== 'frame_classic').length, 50);
+  assert.equal(capped[50].id, 'frame_classic');
+  const settings = sanitizeSettings({ bubbleFrames: [{ id: 'f_only', type: 'roundrect' }], bubbleFrameId: 'bogus' });
+  assert.equal(settings.bubbleFrameId, 'frame_classic');
 });

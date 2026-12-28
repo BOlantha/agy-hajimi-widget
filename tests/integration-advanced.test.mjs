@@ -406,10 +406,10 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   assert.match(classicRow.text, /内置只读/);
   assert.equal(await evalPage(`Boolean(document.querySelector('[data-seq-ov], [data-opt-ov], #be-card-override'))`), false, 'per-item override UI is removed (data model compatibility only)');
   const customFrameId = await evalPage(`(() => {
+    const before = new Set(Array.from(document.querySelectorAll('[data-frame-type]')).map((e) => e.dataset.frameType));
     const t = document.querySelector('#be-new-frame-type'); t.value = 'custom';
     document.querySelector('#be-add-frame').click();
-    const sels = document.querySelectorAll('[data-frame-type]');
-    return sels[sels.length - 1].dataset.frameType;
+    return Array.from(document.querySelectorAll('[data-frame-type]')).find((e) => !before.has(e.dataset.frameType))?.dataset.frameType || '';
   })()`);
   assert.match(customFrameId, /^frame_/);
   await evalPage(`(() => { const ta = document.querySelector('[data-frame-path="${customFrameId}"]'); ta.value = 'M 100 20 H 900 V 480 H 100 Z'; ta.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
@@ -467,6 +467,65 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   assert.match(customView.transform, /^translate\(25 0\)/);
   assert.equal(customView.s1Display, 'none');
   assert.ok(customView.safeW.endsWith('%') && parseFloat(customView.safeW) > 40 && parseFloat(customView.safeW) < 95);
+  // Interactive frame preview drag: slot, safe-box move and SE-handle resize (commit on pointerup).
+  await evalPage(`document.querySelector('#hj-s-bubble-editor').click(); true`);
+  await evalPage(`(() => {
+    const stage = document.querySelector('[data-frame-stage="${customFrameId}"]');
+    stage.closest('details').open = true;
+    const svg = stage.querySelector('svg');
+    const r = svg.getBoundingClientRect();
+    const pt = (fx, fy) => ({ clientX: r.left + fx / 1026 * r.width, clientY: r.top + fy / 700 * r.height });
+    const el = stage.querySelector('[data-drag-slot="big"]');
+    const a = pt(110, 25), b = pt(210, 25);
+    el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerId: 71, clientX: a.clientX, clientY: a.clientY }));
+    window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, cancelable: true, pointerId: 71, clientX: b.clientX, clientY: b.clientY }));
+    window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 71, clientX: b.clientX, clientY: b.clientY }));
+    return true;
+  })()`);
+  await sync();
+  assert.equal(store.settings.bubbleFrames.find((f) => f.id === customFrameId).slots.big.dx, 125, 'dragging the big slot updates dx');
+  const safeBeforeDrag = store.settings.bubbleFrames.find((f) => f.id === customFrameId).safe;
+  await evalPage(`(() => {
+    const stage = document.querySelector('[data-frame-stage="${customFrameId}"]');
+    stage.closest('details').open = true;
+    const svg = stage.querySelector('svg'); const r = svg.getBoundingClientRect();
+    const pt = (fx, fy) => ({ clientX: r.left + fx / 1026 * r.width, clientY: r.top + fy / 700 * r.height });
+    const safe = ${JSON.stringify(safeBeforeDrag)};
+    const el = stage.querySelector('[data-drag-safe="move"]');
+    const a = pt(safe.x + safe.w / 2, safe.y + safe.h / 2), b = pt(safe.x + safe.w / 2 + 40, safe.y + safe.h / 2 + 25);
+    el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerId: 72, clientX: a.clientX, clientY: a.clientY }));
+    window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, cancelable: true, pointerId: 72, clientX: b.clientX, clientY: b.clientY }));
+    window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 72, clientX: b.clientX, clientY: b.clientY }));
+    return true;
+  })()`);
+  await sync();
+  const safeMoved = store.settings.bubbleFrames.find((f) => f.id === customFrameId).safe;
+  assert.equal(safeMoved.w, safeBeforeDrag.w);
+  assert.equal(safeMoved.h, safeBeforeDrag.h);
+  assert.ok(Math.abs(safeMoved.x - (safeBeforeDrag.x + 40)) <= 2 && Math.abs(safeMoved.y - (safeBeforeDrag.y + 25)) <= 2, 'dragging the safe box moves it');
+  await evalPage(`(() => {
+    const stage = document.querySelector('[data-frame-stage="${customFrameId}"]');
+    stage.closest('details').open = true;
+    const svg = stage.querySelector('svg'); const r = svg.getBoundingClientRect();
+    const pt = (fx, fy) => ({ clientX: r.left + fx / 1026 * r.width, clientY: r.top + fy / 700 * r.height });
+    const safe = ${JSON.stringify(safeMoved)};
+    const el = stage.querySelector('[data-drag-safe="se"]');
+    const a = pt(safe.x + safe.w, safe.y + safe.h), b = pt(safe.x + safe.w - 60, safe.y + safe.h - 40);
+    el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerId: 73, clientX: a.clientX, clientY: a.clientY }));
+    window.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, cancelable: true, pointerId: 73, clientX: b.clientX, clientY: b.clientY }));
+    window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 73, clientX: b.clientX, clientY: b.clientY }));
+    return true;
+  })()`);
+  await sync();
+  const safeResized = store.settings.bubbleFrames.find((f) => f.id === customFrameId).safe;
+  assert.equal(safeResized.x, safeMoved.x);
+  assert.equal(safeResized.y, safeMoved.y);
+  assert.ok(Math.abs(safeResized.w - (safeMoved.w - 60)) <= 2 && Math.abs(safeResized.h - (safeMoved.h - 40)) <= 2, 'dragging the SE handle resizes the safe box');
+  // restore dx=25 through the numeric field for later assertions
+  await evalPage(`(() => { const el = document.querySelector('[data-frame-big-dx="${customFrameId}"]'); el.value = '25'; el.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
+  await sync();
+  assert.equal(store.settings.bubbleFrames.find((f) => f.id === customFrameId).slots.big.dx, 25);
+  await evalPage(`document.querySelector('#hj-modal-close').click(); true`);
   // restore classic default for the rest of the flow
   await evalPage(`document.querySelector('#hj-s-bubble-editor').click(); true`);
   await evalPage(`(() => { const sel = document.querySelector('#be-default-frame'); sel.value = 'frame_classic'; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
@@ -474,17 +533,35 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   await evalPage(`document.querySelector('#hj-modal-close').click(); true`);
   assert.equal(store.settings.bubbleFrameId, 'frame_classic');
 
-  // Bubble gallery starts empty (bundled petpet/money1 were removed) and accepts user uploads.
+  // Frame library pin / same-group reorder / createdAt persistence (50-cap is covered by the settings unit test).
   await evalPage(`document.querySelector('#hj-s-bubble-editor').click(); true`);
-  assert.equal(await evalPage(`document.querySelectorAll('.hj-gallery-item img').length`), 0);
-  assert.equal(await evalPage(`document.querySelector('#hj-modal-bd').textContent.includes('petpet') || document.querySelector('#hj-modal-bd').textContent.includes('money1')`), false);
+  await evalPage(`document.querySelector('[data-frame-pin="frame_zigzag"]').click(); true`);
+  assert.equal(await evalPage(`document.querySelector('[data-frame-type]').dataset.frameType`), 'frame_zigzag', 'pinned frame sorts first among editable frames');
+  await sync();
+  assert.equal(store.settings.bubbleFrames[0].id, 'frame_zigzag');
+  assert.equal(Number(store.settings.bubbleFrames[0].pinned), 1);
+  await evalPage(`document.querySelector('[data-frame-up="frame_roundrect"]').click(); true`);
+  await sync();
+  assert.deepEqual(store.settings.bubbleFrames.map((f) => f.id), ['frame_zigzag', 'frame_roundrect', customFrameId, 'frame_classic']);
+  await evalPage(`document.querySelector('[data-frame-pin="frame_zigzag"]').click(); true`);
+  await sync();
+  assert.deepEqual(store.settings.bubbleFrames.map((f) => f.id), ['frame_zigzag', 'frame_roundrect', customFrameId, 'frame_classic'], 'unpinned frame keeps its createdAt order');
+  assert.equal(Number(store.settings.bubbleFrames[0].pinned), 0);
+  await evalPage(`document.querySelector('#hj-modal-close').click(); true`);
+
+  // Bubble gallery ships built-in petpet/money1 (not deletable) and accepts user uploads.
+  await evalPage(`document.querySelector('#hj-s-bubble-editor').click(); true`);
+  await waitFor(async () => { await sync(); return (await evalPage(`document.querySelectorAll('.hj-gallery-item img').length`)) === 2; }, 'built-in bubble gallery thumbnails');
+  const builtinGalleryText = await evalPage(`document.querySelector('#hj-modal-bd').textContent`);
+  assert.match(builtinGalleryText, /petpet/);
+  assert.match(builtinGalleryText, /money1/);
   await uploadCanvasImage('#be-add-img', 'slot-frame.png', 'image/png', 128, 128);
   const uploadedImgId = await waitFor(async () => {
     await sync();
-    return await evalPage(`document.querySelector('.hj-gallery-item code')?.textContent || ''`);
+    return await evalPage(`Array.from(document.querySelectorAll('.hj-gallery-item code')).map((e) => e.textContent).find((t) => /^bi_/.test(t)) || ''`);
   }, 'bubble gallery user upload');
   assert.match(uploadedImgId, /^bi_/);
-  await waitFor(async () => (await evalPage(`document.querySelectorAll('.hj-gallery-item img').length`)) === 1, 'single gallery thumbnail');
+  await waitFor(async () => (await evalPage(`document.querySelectorAll('.hj-gallery-item img').length`)) === 3, 'gallery thumbnails including built-ins');
 
   // Image slot frames: use a gallery image as the big bubble, with image scale/opacity and auto safe area.
   await evalPage(`(() => { const sel = document.querySelector('[data-frame-slot-kind="${customFrameId}"][data-slot="big"]'); sel.value = 'image'; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
