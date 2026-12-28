@@ -197,10 +197,12 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
     const rx = box.width * (364 / 1026);
     const ry = box.height * (223 / 700);
     let maxRatio = 0;
-    const check = (r) => {
+    let worst = '';
+    const check = (r, label) => {
       if (!r.width || !r.height) return;
-      for (const [x, y] of [[r.left, r.top], [r.right, r.top], [r.left, r.bottom], [r.right, r.bottom]]) {
-        maxRatio = Math.max(maxRatio, ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2);
+      for (const [x, y, corner] of [[r.left, r.top, 'tl'], [r.right, r.top, 'tr'], [r.left, r.bottom, 'bl'], [r.right, r.bottom, 'br']]) {
+        const ratio = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2;
+        if (ratio > maxRatio) { maxRatio = ratio; worst = label + ' ' + corner; }
       }
     };
     const walker = document.createTreeWalker(quota, NodeFilter.SHOW_TEXT);
@@ -208,10 +210,20 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
       if (!node.textContent.trim()) continue;
       const range = document.createRange();
       range.selectNodeContents(node);
-      for (const rect of range.getClientRects()) check(rect);
+      for (const rect of range.getClientRects()) check(rect, node.textContent.trim().slice(0, 24));
     }
-    for (const el of Array.from(quota.querySelectorAll('.hj-tag,.hj-timer'))) check(el.getBoundingClientRect());
-    return JSON.stringify({ maxRatio, width: box.width, height: box.height });
+    for (const el of Array.from(quota.querySelectorAll('.hj-tag,.hj-timer'))) check(el.getBoundingClientRect(), el.id);
+    const rr = (el) => {
+      const b = el.getBoundingClientRect();
+      return { l: +b.left.toFixed(1), t: +b.top.toFixed(1), w: +b.width.toFixed(1), h: +b.height.toFixed(1), r: +b.right.toFixed(1), b: +b.bottom.toFixed(1) };
+    };
+    return JSON.stringify({
+      maxRatio, worst, width: box.width, height: box.height,
+      cx: +cx.toFixed(1), cy: +cy.toFixed(1), rx: +rx.toFixed(1), ry: +ry.toFixed(1),
+      title: rr(quota.querySelector('.hj-title')), big: rr(quota.querySelector('.hj-big')),
+      info: rr(quota.querySelector('.hj-info-row')), sub: rr(quota.querySelector('.hj-sub')), third: rr(quota.querySelector('#hj-third')),
+      status: rr(quota.querySelector('.hj-status-row')),
+    });
   })()`));
   assert.ok(quotaFit.maxRatio < 0.96, 'quota text and underline stay inside the speech bubble: ' + JSON.stringify(quotaFit));
   const repeated = JSON.parse(await evalPage(`(() => {

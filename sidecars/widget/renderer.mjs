@@ -173,14 +173,14 @@ export function buildInjectScript({
       }
 
       #\${ROOT_ID} .hj-title {
-        font-size: calc(var(--hj-u) * 50);
+        font-size: calc(var(--hj-u) * 62);
         font-weight: 700;
         color: #536ba9;
         letter-spacing: 0.3px;
         line-height: 1.15;
       }
       #\${ROOT_ID} .hj-big {
-        font-size: calc(var(--hj-u) * 100);
+        font-size: calc(var(--hj-u) * 125);
         font-weight: 800;
         background-image: linear-gradient(90deg, rgb(32, 49, 112), rgb(52, 76, 146), rgb(74, 102, 180), rgb(100, 126, 210), rgb(130, 132, 224), rgb(130, 132, 224), rgb(100, 126, 210), rgb(74, 102, 180), rgb(52, 76, 146), rgb(32, 49, 112));
         background-size: 200% auto;
@@ -198,25 +198,38 @@ export function buildInjectScript({
         100% { background-position: 200% 0; }
       }
       #\${ROOT_ID} .hj-sub {
-        font-size: calc(var(--hj-u) * 40);
+        font-size: calc(var(--hj-u) * 45);
         font-weight: 400;
         color: #9fb0d9;
-        margin-bottom: calc(var(--hj-u) * 3);
+        margin-bottom: 0;
         letter-spacing: 0.2px;
         line-height: 1.15;
       }
       #\${ROOT_ID} #hj-third {
-        font-size: calc(var(--hj-u) * 32);
+        font-size: calc(var(--hj-u) * 35);
         color: #9fb0d9;
         line-height: 1.15;
+        margin-bottom: 0;
+      }
+      #\${ROOT_ID} #hj-third::before {
+        content: '·';
+        margin-right: calc(var(--hj-u) * 6);
+        color: #9fb0d9;
+      }
+      #\${ROOT_ID} .hj-info-row {
+        display: flex;
+        align-items: baseline;
+        justify-content: center;
+        gap: calc(var(--hj-u) * 6);
+        white-space: nowrap;
         margin-bottom: calc(var(--hj-u) * 2);
       }
       #\${ROOT_ID} .hj-status-row {
         display: inline-flex;
         align-items: center;
-        gap: calc(var(--hj-u) * 8);
+        gap: calc(var(--hj-u) * 7);
         max-width: 100%;
-        font-size: calc(var(--hj-u) * 34);
+        font-size: calc(var(--hj-u) * 36);
         font-weight: 800;
         white-space: nowrap;
       }
@@ -228,7 +241,7 @@ export function buildInjectScript({
         border-radius: 6px;
         background: linear-gradient(145deg, #5ee077 0%, #2ec458 55%, #1fa847 100%);
         color: #ffffff;
-        font-size: calc(var(--hj-u) * 28);
+        font-size: calc(var(--hj-u) * 29);
         font-weight: 800;
         line-height: 1.25;
         flex: 0 0 auto;
@@ -838,8 +851,10 @@ export function buildInjectScript({
           <div class="hj-bubble-layer" id="hj-bubble-quota">
             <div class="hj-title" id="hj-title">Gemini 周额度</div>
             <div class="hj-big" id="hj-big">${quota.remainingPct}</div>
-            <div class="hj-sub" id="hj-sub">今日已用 ${quota.usedTodayPct}</div>
-            <div id="hj-third" style="display:none;"></div>
+            <div class="hj-info-row">
+              <div class="hj-sub" id="hj-sub">今日已用 ${quota.usedTodayPct}</div>
+              <div id="hj-third" style="display:none;"></div>
+            </div>
             <div class="hj-status-row">
               <span class="hj-tag" id="hj-tag">5h</span>
               <span class="hj-timer" id="hj-timer">${quota.fiveHourPct}</span>
