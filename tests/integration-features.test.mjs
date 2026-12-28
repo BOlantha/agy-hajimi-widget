@@ -665,6 +665,7 @@ test('audio manager, bubble editor, manual refresh, guarded approval, snap/mobil
   // Non-GIF images are re-encoded to remove metadata and capped at 1024px on the longest edge.
   await evalPage(`document.querySelector('#hj-modal-close').click(); document.querySelector('#hj-s-res-panel').click(); true`);
   assert.equal(await evalPage(`Boolean(document.querySelector('#mr-open-audio') && document.querySelector('#mr-open-bubble-editor'))`), true, 'resource manager exposes unified image/audio entries');
+  assert.equal(await evalPage(`document.querySelectorAll('.hj-res-fold').length`), 2, 'resource manager uses two collapsible image/audio entries');
   await uploadCanvasImage('#mr-add-role', 'large.png', 'image/png', 2048, 1024);
   await waitFor(async () => Number(await evalPage(`window.__hajimi_widget_snapshot__().resources`)) >= 1, 'optimized role resource added locally');
   await sync();

@@ -304,7 +304,7 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   assert.match(aboutText, /protocol 3/);
   assert.match(aboutText, /数据目录/);
   await evalPage(`document.querySelector('#about-copy').click(); document.querySelector('#about-update').click(); true`);
-  assert.match(await evalPage(`document.querySelector('#about-status').textContent`), /未配置远程更新源|已复制|复制失败/);
+  assert.match(await evalPage(`document.querySelector('#about-status').textContent`), /GitHub|已复制|复制失败/);
   await evalPage(`document.querySelector('#hj-modal-close').click(); true`);
 
   // Ledger summary (active + archive), date folding, model share bars and archive export.

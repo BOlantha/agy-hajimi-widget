@@ -5,7 +5,7 @@
 - **日期**：2026-12-28
 - **基线**：第二轮提交 `61225e8`；第三轮提交 `6772610` / `0bd96e9`；补充轮提交见 `git log -1`
 - **版本/协议**：插件版本保持 **0.1.0**；更新协议 `WIDGET_PROTOCOL=3`
-- **运行态**：实机 Antigravity 已加载第三轮收尾代码（rev 23，outbox 0，无 signal error）；宿主 sidecar 在本次网络/OAuth 失败环境下启动约 3 秒后会被 `sidecar_manager` 停止（见 3.2），当前由独立 Node sidecar（PID 20032，13:45:46 起）保持更新
+- **运行态**：实机 Antigravity 已加载第三轮最终收尾代码（rev 23，outbox 0，无 signal error）；宿主 sidecar 在本次网络/OAuth 失败环境下启动约 3 秒后会被 `sidecar_manager` 停止（见 3.2），当前由独立 Node sidecar（PID 22200，13:49:18 起）保持更新
 
 按用户“把昨天列出的全部做完”的要求，本轮完成剩余优化与功能。以下只记录当前状态；前两轮旧文档中“审批未做、音频/气泡未做、200 条上限、60s 心跳、5000 观测”等描述均已被本轮取代。
 
@@ -64,6 +64,9 @@
 | A/B 选项可切换类型 | ✅ | A/B 每个选项可在额度卡与自定义卡之间切换，权重与既有内容保留；支持两个都卡片或两个都额度 |
 | 等待/授权设置分区 | ✅ | 音效面板拆为 5 个折叠区：按压 / 每轮消耗 / 提问 / 授权 / 提示与预警文案；等待自动关闭秒数放回提问区 |
 | sidecar 投递幂等 | ✅ | 每个 target 维护 `deliveredDoneKeys`（最多200）；同一 done key 重放不再向页面发送 `done`（即使页面 localStorage 被清空）；新 target 重新建立 |
+| 资源管理折叠入口 | ✅ | 改为原版式“图片 / 音频”两个 `<details>`，入口行显示角色/气泡图/音效组/片段数量；图片区含角色导入/切换/删除、气泡图上传/删除；音频区内嵌片段试听/删除与音效组摘要；折叠时自动暂停试听 |
+| 模块库拖拽 | ✅ | 模块库条目可拖到目标模块/行插入（非图片插到该位置，图片建独立行），同时保留点击插入所选行 |
+| 关于/更新文案 | ✅ | 按用户要求暂不接检查更新，提示改为“尚未发布到 GitHub，更新检查暂未接入”，不联网假检查 |
 
 ---
 
@@ -159,14 +162,14 @@ tests/*.test.mjs + 新 settings/integration-features 测试
 
 最终状态：
 
-- sidecar 宿主于 2026-12-28 09:48:51 启动，约 3 秒后 language_server 的 `sidecar_manager.go:936` 对全部插件 sidecar（包括 agy-max、context-mode、hajimi-widget）记录 `removed from directory, stopping...` 并停止；随后执行 `node sidecars/widget/main.mjs --once` 成功注入（`HAJIMI_INJECTED_PAGES=1`），并以独立 `node sidecars/widget/main.mjs` 进程保持 host tick；第三轮收尾 13:45 重新启动 Antigravity（新端口 13972）并强制重注入独立 sidecar（PID 20032，13:45:46 起）；allowed-origins 指向 `http://127.0.0.1:13972`（及 localhost/[::1]）。
+- sidecar 宿主于 2026-12-28 09:48:51 启动，约 3 秒后 language_server 的 `sidecar_manager.go:936` 对全部插件 sidecar（包括 agy-max、context-mode、hajimi-widget）记录 `removed from directory, stopping...` 并停止；随后执行 `node sidecars/widget/main.mjs --once` 成功注入（`HAJIMI_INJECTED_PAGES=1`），并以独立 `node sidecars/widget/main.mjs` 进程保持 host tick；第三轮最终收尾 13:49 重新强制注入独立 sidecar（PID 22200，13:49:18 起）；allowed-origins 指向 `http://127.0.0.1:13972`（及 localhost/[::1]）。
 - 主页面：`http://127.0.0.1:13972/c/c5cc09df-c89b-4188-8c9f-06a6d4c5181c` 标题 Antigravity。
 - 页面：root=true，`v0.1.0`，`protocol=3`，`__hajimiWidgetBridge__.onHostTick/onHostReply` 为 function，`signalError=null`；snapshot：`rev=23`、records=11、resources=0、outbox=0、error 空。
 - 主气泡：标题 Gemini 周额度，`13.4%`；`#hj-third = "3P 周剩余 0.0%"`；5h `--%`，quota warnings `5h 额度暂无有效数据` / `5h 实时：无有效 5h 实时窗口`。
 - 只读打开核对并关闭：诊断（`he***@gmail.com`，无完整邮箱；`3P周：0.0%`；实时错误显示；刷新按钮/子代理开关存在）、气泡编辑器（2 个序列项，新增/恢复默认/上传入口）、音频管理（导入/新建音效组/空状态）、账本（显示 11/11 条、按模型聚合/费用估算/筛选控件）。未修改任何实机设置（rev 保持 23）。
 - 独立 Node sidecar 启动后再次检查：页面仍 root=true、`v0.1.0 / protocol=3`、rev=23、records=11、resources=0、outbox=0、error 空、`signalError=null`，`#hj-big=13.4%`、`#hj-third=3P 周剩余 0.0%`，进程存活。
 - 补充轮只读核对：诊断 `#diag-store` 包含“归档账本 / 轮询：/sidecar 最近错误”且邮箱仍打码；音效面板存在 8 个模板输入与 3 个音量跟随开关；账本存在归档卡与查询按钮（实机 11 条旧记录无 turnKey/opId，故没有单条删/校正按钮，新记录才有）；快照 settings 已补默认模板/跟随字段且 rev 保持 23，outbox=0、signalError=null。
-- 第三轮收尾只读核对：页面 `v0.1.0 / protocol=3`、rev=23、records=11、resources=0、outbox=0、error 空、signalError=null；气泡编辑器出现 A/B、模块化提醒、模块库、内置 petpet/money1；音效面板 5 个折叠区，等待/授权独立、预警/等待自动关闭输入存在；关于/自检含版本/协议/数据目录/复制/更新说明；账本汇总加载（旧 11 条记录无 token 时显示 0 tokens）且导出按钮存在；原有持久化 `doneSoundKey=cost` 保留（仅新安装默认 exp），`doneVolumeFollow` 已为 true；独立 sidecar（PID 20032）存活。
+- 第三轮最终收尾只读核对：页面 `v0.1.0 / protocol=3`、rev=23、records=11、resources=0、outbox=0、error 空、signalError=null；气泡编辑器出现 A/B、模块化提醒、模块库、内置 petpet/money1；音效面板 5 个折叠区，等待/授权独立、预警/等待自动关闭输入存在；资源管理为两个折叠入口，摘要 `图片 角色1 · 气泡图2` / `音频 音效组0 · 片段0`，内置角色/气泡图项可见，打开后按需资源请求 outbox 最终归零；关于/自检更新检查显示“尚未发布到 GitHub，更新检查暂未接入”；账本汇总加载（旧 11 条记录无 token 时显示 0 tokens）且导出按钮存在；原有持久化 `doneSoundKey=cost` 保留（仅新安装默认 exp），`doneVolumeFollow` 已为 true；独立 sidecar（PID 22200）存活。
 
 ### 3.3 未在实机验证/边界
 
@@ -175,7 +178,7 @@ tests/*.test.mjs + 新 settings/integration-features 测试
 3. 未在实机修改用户气泡/音频/费用设置（避免污染用户数据）；这些由临时 profile 的 Edge E2E 验证。
 4. 已完成非 GIF 图片降采样/重编码/去 EXIF、settings/resources 与二进制 `.bak`、归档查询/导出、批量 meta、归档 `turnKey` 去重、账本按日/月汇总与模型占比条；仍未做独立缩略图资源、GIF 重编码、充值/赠金/余额校正分类。
 5. 归档记录只读，不可单条校正/删除；活动记录可单条删/校正并撤销，但撤销只在账本模态框打开期间有效。
-6. 第三轮收尾后仍未对齐原版的细节：关于里的“检查更新”只做本地说明（未配置远程更新源）；账本日/月汇总为按需聚合（非持久化 365 天日汇总表）；宿主差异项按要求未做（DeepSeek 余额/充值/赠金/余额校正、34 厂商、Codex、峰谷/节假日、DSH 真实 usage/审批事件）。
+6. 第三轮最终收尾后仍未对齐原版的细节：检查更新按要求暂不接入（尚未上 GitHub）；账本日/月汇总为按需聚合（非持久化 365 天日汇总表）；对话名只显示短会话 ID（无稳定会话标题字段）；当前内置角色是哈基米娘（未搬原版鲸鱼/DSniang/rua 全套视觉资产）；宿主差异项按要求未做（DeepSeek 余额/充值/赠金/余额校正、34 厂商、Codex、峰谷/节假日、DSH 真实 usage/审批事件）。
 
 ---
 

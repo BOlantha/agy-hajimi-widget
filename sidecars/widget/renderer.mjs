@@ -3286,7 +3286,7 @@ export function buildInjectScript({
           const rowOptions = editingCard.rows.map((_, r) => '<option value="' + r + '">第 ' + (r + 1) + ' 行</option>').join('');
           const libEditor = '<div class="hj-card"><div class="hj-card-t">模块库（插入到所选行）</div>' +
             (editingCard.rows.length ? '<select class="hj-sel" id="be-lib-row" style="margin-bottom:6px;">' + rowOptions + '</select>' : '<div style="font-size:10.5px;color:#94a3b8;">当前卡片没有行，先添加一行。</div>') +
-            (lib.length ? lib.map((m, i) => '<button class="hj-mbtn ghost" data-lib-insert="' + i + '" style="margin:3px;">' + escHtml(m.moduleName || '常用模块') + ' · ' + escHtml(m.type) + '</button>').join('') : '<div style="font-size:11px;color:#94a3b8;">暂无模块库条目；点模块上的“存库”保存。</div>') + '</div>';
+            (lib.length ? lib.map((m, i) => '<button class="hj-mbtn ghost" draggable="true" data-lib-insert="' + i + '" title="点击插入所选行，或拖到目标模块/行" style="margin:3px;">' + escHtml(m.moduleName || '常用模块') + ' · ' + escHtml(m.type) + '</button>').join('') : '<div style="font-size:11px;color:#94a3b8;">暂无模块库条目；点模块上的“存库”保存。</div>') + '</div>';
           bd.innerHTML = '<div class="hj-card"><div class="hj-card-t"><button class="hj-mbtn ghost" id="be-back">← 返回并保存</button><button class="hj-mbtn ghost" id="be-cancel-edit">返回不保存</button></div>' +
             '<div class="hj-mrow"><span class="hj-mlbl">卡片名</span><input class="hj-textarea" id="be-card-name" style="min-height:0;padding:4px 7px;" value="' + escHtml(editingCard.name || '') + '"/></div>' +
             '<div style="font-size:10.5px;color:#64748b;">拖拽 ⠿ 可重排整行/模块；触摸端长按 ⠿ 0.4 秒后拖动；支持并入上行、拆行、模块库。每卡最多 6 行、每行 6 个模块。占位符 {quota} {fivehour} {today} {session} {tokens} {spent} {weekly} {prompt}。</div></div>' +
@@ -3336,6 +3336,16 @@ export function buildInjectScript({
           bd.querySelectorAll('[data-mod-merge-up]').forEach((b) => { b.onclick = () => { const [r, i] = b.dataset.modMergeUp.split(':').map(Number); if (r <= 0) return; const target = editingCard.rows[r - 1].items; const item = findItem(r, i); if (!item) return; if (isImageModule(item) || target.some((m) => isImageModule(m))) { alert('图片模块必须独占一行，不能并入其它行'); return; } if (target.length >= 6) { alert('上一行已满 6 个模块'); return; } editingCard.rows[r].items.splice(i, 1); target.push(item); if (!editingCard.rows[r].items.length) editingCard.rows.splice(r, 1); renderEditor(); }; });
           bd.querySelectorAll('[data-mod-lib]').forEach((b) => { b.onclick = () => { const [r, i] = b.dataset.modLib.split(':').map(Number); const mod = findItem(r, i); if (!mod) return; const lib = (state.moduleLibrary || []).slice(); if (lib.length >= 40) { alert('模块库最多 40 项'); return; } const baseName = String(mod.text || mod.type || '常用模块').replace(/\\s+/g, ' ').trim().slice(0, 48) || '常用模块'; lib.push(Object.assign(cloneJson(mod), { id: newId('m_'), moduleName: baseName })); state.moduleLibrary = lib; save(); renderEditor(); }; });
           bd.querySelectorAll('[data-lib-insert]').forEach((b) => { b.onclick = () => { const idx = Number(b.dataset.libInsert); const lib = state.moduleLibrary || []; const src = lib[idx]; if (!src) return; const mod = Object.assign(cloneJson(src), { id: newId('m_') }); delete mod.moduleName; if (isImageModule(mod)) { if (editingCard.rows.some((row) => row.items.some((m) => isImageModule(m)))) { alert('每个气泡只允许一个图片模块'); return; } if (editingCard.rows.length >= 6) { alert('图片模块需要独占一行，卡片最多 6 行'); return; } const sel = bd.querySelector('#be-lib-row'); let row = sel ? Number(sel.value) : 0; if (!Number.isInteger(row) || row < 0 || row >= editingCard.rows.length) row = editingCard.rows.length - 1; editingCard.rows.splice(row + 1, 0, { items: [mod] }); renderEditor(); return; } if (!editingCard.rows.length) editingCard.rows.push({ items: [] }); const sel = bd.querySelector('#be-lib-row'); let row = sel ? Number(sel.value) : 0; if (!Number.isInteger(row) || row < 0 || row >= editingCard.rows.length) row = editingCard.rows.length - 1; if (editingCard.rows[row].items.length >= 6) { alert('该行已满 6 个模块'); return; } editingCard.rows[row].items.push(mod); renderEditor(); }; });
+          bd.querySelectorAll('[data-lib-insert]').forEach((b) => {
+            b.addEventListener('dragstart', (e) => {
+              dragged = { kind: 'lib', index: Number(b.dataset.libInsert) };
+              try { e.dataTransfer.setData('text/plain', 'lib'); e.dataTransfer.effectAllowed = 'copy'; } catch {}
+            });
+            b.addEventListener('dragend', () => {
+              dragged = null;
+              bd.querySelectorAll('.dragging,.drag-over').forEach((el) => el.classList.remove('dragging', 'drag-over'));
+            });
+          });
           const isImageModule = (mod) => Boolean(mod && (mod.type === 'image' || mod.type === 'randomImage'));
           const cardHasOtherImage = (skipR, skipI) => editingCard.rows.some((row, r) => row.items.some((mod, i) => (r !== skipR || i !== skipI) && isImageModule(mod)));
           bd.querySelectorAll('.hj-edit-item').forEach((el) => {
@@ -3379,6 +3389,26 @@ export function buildInjectScript({
           });
           const dropDraft = (drag, overItem, overRow) => {
             if (!drag || !overRow) return false;
+            if (drag.kind === 'lib') {
+              const src = (state.moduleLibrary || [])[drag.index];
+              if (!src) return false;
+              const mod = Object.assign(cloneJson(src), { id: newId('m_') });
+              delete mod.moduleName;
+              const toRow = Number(overRow.dataset.row);
+              if (!Number.isInteger(toRow) || toRow < 0 || toRow >= editingCard.rows.length) return false;
+              if (isImageModule(mod)) {
+                if (editingCard.rows.some((row) => row.items.some((m) => isImageModule(m)))) return false;
+                if (editingCard.rows.length >= 6) return false;
+                editingCard.rows.splice(toRow + 1, 0, { items: [mod] });
+                return true;
+              }
+              const dest = editingCard.rows[toRow].items;
+              if (dest.length >= 6) return false;
+              let insertAt = overItem ? Number(overItem.dataset.item) : dest.length;
+              if (!Number.isInteger(insertAt) || insertAt < 0 || insertAt > dest.length) insertAt = dest.length;
+              dest.splice(insertAt, 0, mod);
+              return true;
+            }
             if (drag.kind === 'row') {
               const to = Number(overRow.dataset.row);
               if (!Number.isInteger(to) || to === drag.row || to < 0 || to >= editingCard.rows.length) return false;
@@ -3897,7 +3927,7 @@ export function buildInjectScript({
             '<div class="hj-card"><div class="hj-card-t">sidecar 最近错误</div><div id="about-errors" style="font-size:11px;color:#475569;line-height:1.65;">' + errorHtml + '</div></div>' +
             '<div class="hj-card"><div class="hj-card-t">自检操作</div>' +
             '<div class="hj-mrow"><button class="hj-mbtn" id="about-copy">复制诊断信息</button><button class="hj-mbtn ghost" id="about-update">检查更新</button><span id="about-status" style="font-size:11px;color:#64748b;"></span></div>' +
-            '<div style="font-size:10.5px;color:#64748b;">更新检查说明：这是本地插件，当前未配置远程发布源；发布到稳定仓库后可接入真实版本检查。</div></div>';
+            '<div style="font-size:10.5px;color:#64748b;">更新检查说明：当前插件尚未发布到 GitHub，更新检查暂未接入；上 GitHub 后再接真实版本检查。</div></div>';
           const copy = bd.querySelector('#about-copy');
           if (copy) copy.onclick = () => {
             const ok = copyPlainText(buildAboutDiagnostics());
@@ -3907,7 +3937,7 @@ export function buildInjectScript({
           const upd = bd.querySelector('#about-update');
           if (upd) upd.onclick = () => {
             const st = bd.querySelector('#about-status');
-            if (st) st.textContent = '当前为本地版本 v' + (APP.version || '0.1.0') + '，未配置远程更新源';
+            if (st) st.textContent = '尚未发布到 GitHub，更新检查暂未接入（当前 v' + (APP.version || '0.1.0') + '）';
           };
         };
         paint();
@@ -4000,7 +4030,7 @@ export function buildInjectScript({
     }
 
     function openResModal() {
-      openModal('资源管理（角色立绘）', (bd) => {
+      openModal('资源管理（图片 / 音频）', (bd) => {
         let render;
         render = () => {
           if (!modalMask.classList.contains('open')) return;
@@ -4023,30 +4053,46 @@ export function buildInjectScript({
               </div>
             \`;
           }).join('');
+          const bubbleImages = bubbleImageResources();
+          const imageRows = bubbleImages.map((img) => {
+            const uri = img.builtin ? getAsset('bubble:' + img.id) : resourceUri(img);
+            return '<div class="hj-row-item hj-bubble-res-item"><img src="' + escHtml(uri || '') + '" alt="" style="width:34px;height:26px;object-fit:contain;border-radius:5px;background:#f1f5f9;"/><span style="flex:1;font-weight:600;">' + escHtml(img.name) + '</span>' +
+              (img.builtin ? '<small style="font-size:9px;color:#94a3b8;">内置</small>' : '<button class="hj-mbtn danger" data-del-bubble-inline="' + escHtml(img.id) + '" style="padding:2px 7px;">删</button>') + '</div>';
+          }).join('');
           const clipList = audioClips();
-          const bubbleCount = bubbleImageResources().length;
+          const clipName = (id) => (clipList.find((c) => c.id === id) || {}).name || '';
           const audioRows = clipList.length ? clipList.map((c) => {
             const uri = resourceUri(c);
             return '<div class="hj-row-item"><span style="flex:1;font-weight:600;">' + escHtml(c.name) + '</span>' +
               (uri ? '<audio controls preload="none" src="' + escHtml(uri) + '" style="width:92px;height:26px;"></audio>' : '<span style="font-size:10px;color:#94a3b8;">加载中…</span>') +
               '<button class="hj-mbtn danger" data-del-audio-inline="' + escHtml(c.id) + '" style="padding:2px 7px;">删</button></div>';
           }).join('') : '<div style="font-size:11px;color:#94a3b8;text-align:center;padding:6px;">暂无音频片段</div>';
+          const groups = state.customSoundGroups || [];
+          const groupRows = groups.length ? groups.map((g) => '<div class="hj-row-item"><span style="flex:1;font-weight:600;">' + escHtml(g.name) + '</span><span style="font-size:10.5px;color:#64748b;">按压 ' + escHtml(clipName(g.press) || '静音') + ' · 松开 ' + escHtml(clipName(g.release) || '静音') + '</span></div>').join('') : '<div style="font-size:11px;color:#94a3b8;text-align:center;padding:6px;">暂无自定义音效组</div>';
           bd.innerHTML = \`
-            <div class="hj-card">
-              <div class="hj-card-t">
-                <span>角色立绘</span>
-                <button class="hj-mbtn" id="mr-add-role">+ 导入角色</button>
-              </div>
+            <details class="hj-card hj-fold hj-res-fold">
+              <summary class="hj-card-t"><span>图片</span><span style="font-weight:500;color:#64748b;">角色 \${res.roles.length + 1} · 气泡图 \${bubbleImages.length}</span></summary>
+              <div class="hj-mrow"><button class="hj-mbtn" id="mr-add-role">+ 导入角色</button><button class="hj-mbtn ghost" id="mr-upload-bubble">+ 上传气泡图</button><button class="hj-mbtn ghost" id="mr-open-bubble-editor">气泡图库 / 编辑器</button></div>
+              <div style="font-size:11px;color:#64748b;">角色立绘</div>
               \${roleRows}
-              <div style="font-size:11px;color:#64748b;">图片保存为 sidecar 二进制资源，按需读取；单张 ≤ 8MB，最多 24 个。</div>
-            </div>
-            <div class="hj-card">
-              <div class="hj-card-t"><span>资源管理（图片 / 音频）</span><span style="font-weight:500;color:#64748b;">角色 \${res.roles.length} · 气泡图 \${bubbleCount} · 音频片段 \${clipList.length}</span></div>
-              <div class="hj-mrow"><button class="hj-mbtn" id="mr-open-audio">音频片段 / 音效组管理</button><button class="hj-mbtn ghost" id="mr-open-bubble-editor">气泡图库 / 气泡编辑器</button></div>
-              <details class="hj-fold" open><summary style="cursor:pointer;font-size:12px;font-weight:700;color:#334155;padding:4px 0;">音频片段（\${clipList.length}）</summary>\${audioRows}</details>
-              <div style="font-size:10.5px;color:#64748b;">音频支持裁剪/试听/删除与自定义音效组；气泡图包含内置 petpet / money1 与上传图片/GIF；角色立绘最多 24 个。</div>
-            </div>
+              <div style="font-size:11px;color:#64748b;margin-top:4px;">气泡图库（内置不可删）</div>
+              \${imageRows}
+              <div style="font-size:10.5px;color:#64748b;">单张 ≤ 8MB，角色最多 24 个；非 GIF 自动压缩到 ≤1024px 并去元数据。</div>
+            </details>
+            <details class="hj-card hj-fold hj-res-fold">
+              <summary class="hj-card-t"><span>音频</span><span style="font-weight:500;color:#64748b;">音效组 \${groups.length} · 片段 \${clipList.length}</span></summary>
+              <div class="hj-mrow"><button class="hj-mbtn" id="mr-open-audio">音频管理 / 导入裁剪 / 音效组</button></div>
+              <div style="font-size:11px;color:#64748b;margin-top:4px;">音频片段</div>
+              \${audioRows}
+              <div style="font-size:11px;color:#64748b;margin-top:4px;">自定义音效组</div>
+              \${groupRows}
+              <div style="font-size:10.5px;color:#64748b;">点音频管理可导入/裁剪/试听/删除片段并编辑音效组；收起/展开时会暂停试听。</div>
+            </details>
           \`;
+          const pauseInside = (el) => { if (!el) return; el.querySelectorAll('audio').forEach((a) => { try { a.pause(); } catch {} }); };
+          bd.querySelectorAll('.hj-res-fold').forEach((d) => {
+            d.addEventListener('toggle', () => { if (!d.open) pauseInside(d); });
+          });
           bd.querySelector('#mr-add-role').onclick = () => pickImageFile((name, uri) => {
             const id = 'r_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
             if (!addResource({ id, name, kind: 'role', uri })) return;
@@ -4054,6 +4100,10 @@ export function buildInjectScript({
             save();
             refreshRoleSelect();
             render();
+          });
+          bd.querySelector('#mr-upload-bubble').onclick = () => pickImageFile((name, uri) => {
+            addResource({ id: 'bi_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6), name, kind: 'bubble', uri });
+            setTimeout(render, 150);
           });
           bd.querySelectorAll('[data-use-role]').forEach((btn) => {
             btn.onclick = () => { state.activeRoleId = btn.dataset.useRole; save(); refreshRoleSelect(); render(); };
@@ -4065,6 +4115,9 @@ export function buildInjectScript({
               if (state.activeRoleId === id) state.activeRoleId = 'default';
               save(); refreshRoleSelect(); render();
             };
+          });
+          bd.querySelectorAll('[data-del-bubble-inline]').forEach((btn) => {
+            btn.onclick = () => { deleteResource(btn.dataset.delBubbleInline); setTimeout(render, 120); };
           });
           bd.querySelector('#mr-open-audio').onclick = () => openAudioManager();
           bd.querySelector('#mr-open-bubble-editor').onclick = () => openBubbleEditor();
