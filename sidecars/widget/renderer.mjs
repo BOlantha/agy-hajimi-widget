@@ -92,7 +92,7 @@ export function buildInjectScript({
         left: auto;
         right: 0;
       }
-      #\${ROOT_ID}.flipped .hj-shapewrap {
+      #\${ROOT_ID}.flipped .hj-shapewrap > svg {
         transform: scaleX(-1);
       }
       #\${ROOT_ID} .hj-thought-wrap.open {
@@ -114,35 +114,27 @@ export function buildInjectScript({
         width: 100%;
         height: 100%;
         pointer-events: none;
+        opacity: 0;
+        transform: scale(0.7);
         transform-origin: 50% 50%;
+        will-change: transform, opacity;
+        backface-visibility: hidden;
+        transition: opacity 0.2s ease, transform 0.2s ease;
+      }
+      #\${ROOT_ID} .hj-thought-wrap.open .hj-shapewrap {
+        opacity: 1;
+        transform: scale(1);
       }
       #\${ROOT_ID} .hj-shapewrap svg {
         display: block;
         width: 100%;
         height: 100%;
         pointer-events: none;
+        transform-origin: 50% 50%;
       }
       #\${ROOT_ID} .hj-shapewrap svg * { pointer-events: none; cursor: pointer; }
       #\${ROOT_ID} .hj-thought-wrap.open .hj-shapewrap svg * { pointer-events: visiblePainted; }
       #\${ROOT_ID} .hj-shapewrap svg image { pointer-events: none !important; }
-      #\${ROOT_ID} .hj-bshape,
-      #\${ROOT_ID} .hj-b1,
-      #\${ROOT_ID} .hj-b2 {
-        opacity: 0;
-        transform: scale(0.7);
-        transform-box: fill-box;
-        transform-origin: 50% 50%;
-        transition: opacity 0.2s ease, transform 0.2s ease;
-      }
-      #\${ROOT_ID} .hj-thought-wrap.open .hj-bshape,
-      #\${ROOT_ID} .hj-thought-wrap.open .hj-b1,
-      #\${ROOT_ID} .hj-thought-wrap.open .hj-b2 { opacity: 1; transform: none; }
-      #\${ROOT_ID} .hj-thought-wrap.open .hj-b2 { transition-delay: 0s; }
-      #\${ROOT_ID} .hj-thought-wrap.open .hj-b1 { transition-delay: 0.13s; }
-      #\${ROOT_ID} .hj-thought-wrap.open .hj-bshape { transition-delay: 0.26s; }
-      #\${ROOT_ID} .hj-thought-wrap .hj-bshape { transition-delay: 0.1s; }
-      #\${ROOT_ID} .hj-thought-wrap .hj-b1 { transition-delay: 0.2s; }
-      #\${ROOT_ID} .hj-thought-wrap .hj-b2 { transition-delay: 0.3s; }
       #\${ROOT_ID} .hj-oval > .hj-bubble-layer {
         position: absolute;
         left: 44.25%;
@@ -158,14 +150,14 @@ export function buildInjectScript({
         font-variant-numeric: tabular-nums;
         opacity: 0;
         pointer-events: none;
-        transition: opacity 0.16s ease, transform 0.3s ease;
+        transition: opacity 0.14s ease, transform 0.3s ease;
       }
       #\${ROOT_ID} .hj-thought-wrap.open .hj-oval > .hj-bubble-layer {
         opacity: 1;
-        transition: opacity 0.16s ease 0.36s, transform 0.3s ease;
+        transition: opacity 0.14s ease 0.26s, transform 0.3s ease;
       }
       #\${ROOT_ID} .hj-thought-wrap.open.swap-in .hj-oval > .hj-bubble-layer {
-        transition: opacity 0.16s ease 0s, transform 0.3s ease;
+        transition: opacity 0.14s ease 0s, transform 0.3s ease;
       }
       #\${ROOT_ID} .hj-thought-wrap.swapping .hj-oval > .hj-bubble-layer {
         opacity: 0 !important;

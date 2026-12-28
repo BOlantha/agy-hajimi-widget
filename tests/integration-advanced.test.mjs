@@ -180,10 +180,10 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   await waitFor(async () => {
     const state = JSON.parse(await evalPage(`JSON.stringify({
       open: document.querySelector('#hj-thought').classList.contains('open'),
-      opacity: getComputedStyle(document.querySelector('.hj-bshape')).opacity,
-      transform: getComputedStyle(document.querySelector('.hj-bshape')).transform
+      opacity: getComputedStyle(document.querySelector('.hj-shapewrap')).opacity,
+      transform: getComputedStyle(document.querySelector('.hj-shapewrap')).transform
     })`));
-    return state.open && state.opacity === '1' && (state.transform === 'none' || state.transform === 'matrix(1, 0, 0, 1, 0, 0)');
+    return state.open && state.opacity === '1' && state.transform === 'matrix(1, 0, 0, 1, 0, 0)';
   }, 'quota bubble SVG pop-in animation');
   // Use the widest real quota text and assert every corner stays inside the classic
   // dsh-whale-widget bubble ellipse (rx 373 - stroke 9, ry 232 - stroke 9 in a 1026x700 frame).
@@ -236,7 +236,7 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
       open: document.querySelector('#hj-thought').classList.contains('open'),
       quotaDisplay: document.querySelector('#hj-bubble-quota').style.display,
       templateDisplay: document.querySelector('#hj-bubble-template').style.display,
-      shapeAnimations: Array.from(document.querySelectorAll('.hj-bshape,.hj-b1,.hj-b2')).reduce((n, el) => n + el.getAnimations().length, 0)
+      shapeAnimations: document.querySelector('.hj-shapewrap').getAnimations().length
     });
   })()`));
   assert.equal(repeated.open, true);
