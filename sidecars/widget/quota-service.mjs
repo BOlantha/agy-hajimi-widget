@@ -200,19 +200,19 @@ export async function getQuotaInfo(options = {}) {
       }
       const live = extractLiveFiveHour(data, nowMs, preferredModel);
       if (live) {
-        const useCachedGemini =
-          (!preferredModel || preferredModel === 'auto') &&
-          !live.isGemini &&
-          Boolean(validSampleGemini);
+        const isAuto = !preferredModel || preferredModel === 'auto';
         out.models = live.models;
         out.modelFallback = live.modelFallback;
-        if (useCachedGemini) {
-          out.fiveHourRaw = validSampleGemini.fiveHourRaw;
-          out.fiveHourPct = validSampleGemini.fiveHourPct;
-          out.fiveHourResetMs = validSampleGemini.fiveHourResetMs;
-          out.fiveHourSource = 'cache';
-          out.fiveHourSampledAt = validSampleGemini.sampledAt;
-          out.fiveHourAccount = validSampleGemini.account;
+        if (isAuto && !live.isGemini) {
+          // Never let a non-Gemini 3P model (e.g. Claude at 100%) impersonate Gemini 5h in auto mode.
+          if (validSampleGemini) {
+            out.fiveHourRaw = validSampleGemini.fiveHourRaw;
+            out.fiveHourPct = validSampleGemini.fiveHourPct;
+            out.fiveHourResetMs = validSampleGemini.fiveHourResetMs;
+            out.fiveHourSource = 'cache';
+            out.fiveHourSampledAt = validSampleGemini.sampledAt;
+            out.fiveHourAccount = validSampleGemini.account;
+          }
         } else {
           out.fiveHourRaw = live.fiveHourRaw;
           out.fiveHourPct = live.fiveHourPct;
