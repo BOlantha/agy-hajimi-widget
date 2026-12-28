@@ -1,4 +1,4 @@
-# Hajimi Widget（哈基米挂件 · Antigravity 版）
+# AGY Hajimi Widget（哈基米挂件 · Antigravity 版）
 
 面向 **Google Antigravity 桌面端（Electron）** 的常驻浮窗挂件：右下角的哈基米娘会实时显示 **Gemini 周额度 / 5h 额度 / 第三方周额度**，并支持逐模型 token 账本、提醒、音效、角色素材、可拖拽编辑的气泡框和语音气泡序列。
 
@@ -16,17 +16,17 @@
 
 ## 安装
 
-> 发布后可从官方 Antigravity Marketplace 或社区 AGY Market 搜索 `hajimi-widget` 安装。当前仓库尚未推送到 GitHub，以下为通用方式。
+> 发布后可从官方 Antigravity Marketplace 或社区 AGY Market 搜索 `agy-hajimi-widget` 安装。当前仓库尚未推送到 GitHub，以下为通用方式。
 
 ### 方式 A：Antigravity 插件市场（审核通过后）
 
 1. 打开 Antigravity 的 **Plugins / Customizations → Marketplace**
-2. 搜索 **Hajimi Widget** 并安装
+2. 搜索 **AGY Hajimi Widget** / `agy-hajimi-widget` 并安装
 3. 如果插件显示 Disabled，到 **Plugins → Installed → Enable** 启用后重启 App
 
 ### 方式 B：AGY Market 社区市场
 
-安装 [AGY Market](https://github.com/azwosile/agy-market) 后搜索 `hajimi-widget`；或按 [AGY Market 收录说明](DISTRIBUTION.md) 提交。
+安装 [AGY Market](https://github.com/azwosile/agy-market) 后搜索 `agy-hajimi-widget`；或按 [AGY Market 收录说明](DISTRIBUTION.md) 提交。
 
 ### 方式 C：GitHub / 本地发布包（推荐先这样用）
 
@@ -35,7 +35,7 @@
 agy plugin install https://github.com/<owner>/agy-hajimi-widget
 
 # 或使用 GitHub Release 中的 tar.gz 发布包：解压到
-#   <用户目录>\.gemini\config\plugins\hajimi-widget
+#   <用户目录>\.gemini\config\plugins\agy-hajimi-widget
 # 然后重启 Antigravity App
 ```
 
@@ -54,7 +54,7 @@ agy plugin install https://github.com/<owner>/agy-hajimi-widget
 
 ## 数据与隐私
 
-- 所有数据保存在本机 `~/.gemini/antigravity/plugin_data/hajimi-widget/`（`settings.json`、`records.jsonl`、`records-archive.jsonl`、`daily-summary.json`、`quota-observations.jsonl`、`resources/`），可用环境变量 `HAJIMI_DATA_DIR` 覆盖。
+- 所有数据保存在本机 `~/.gemini/antigravity/plugin_data/agy-hajimi-widget/`（`settings.json`、`records.jsonl`、`records-archive.jsonl`、`daily-summary.json`、`quota-observations.jsonl`、`resources/`），可用环境变量 `AGY_HAJIMI_DATA_DIR`（兼容旧名 `HAJIMI_DATA_DIR`）覆盖。从旧 `hajimi-widget` 版本首次启动时会自动把旧目录数据复制到新目录，不删除旧数据。
 - sidecar 在插件启用期间后台运行：读取本机 Antigravity 额度样本 / 本地语言服务、监听本机 transcript 目录、通过本机 CDP 把浮窗注入当前 Antigravity App 页面；**不向外部服务器上传数据**。
 - 使用的额度/账本来自 Antigravity 本机数据与本地估算，不包含任何 DeepSeek 余额或其它厂商余额逻辑。
 

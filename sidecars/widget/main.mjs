@@ -294,7 +294,7 @@ export function reportError(scope, error) {
   if (now - (lastLoggedAt.get(scope) || 0) < 30_000) return;
   lastLoggedAt.set(scope, now);
   console.error(
-    `[hajimi-widget] ${scope}: ${message}`
+    `[agy-hajimi-widget] ${scope}: ${message}`
   );
 }
 

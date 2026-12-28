@@ -10,16 +10,32 @@ const LIMITS = {
 };
 
 export function defaultDataDir() {
-  if (process.env.HAJIMI_DATA_DIR) {
-    return path.resolve(process.env.HAJIMI_DATA_DIR);
-  }
-  return path.join(
-    os.homedir(),
-    '.gemini',
-    'antigravity',
-    'plugin_data',
-    'hajimi-widget'
-  );
+  if (process.env.AGY_HAJIMI_DATA_DIR) return path.resolve(process.env.AGY_HAJIMI_DATA_DIR);
+  if (process.env.HAJIMI_DATA_DIR) return path.resolve(process.env.HAJIMI_DATA_DIR);
+  const base = path.join(os.homedir(), '.gemini', 'antigravity', 'plugin_data');
+  const next = path.join(base, 'agy-hajimi-widget');
+  const legacy = path.join(base, 'hajimi-widget');
+  try {
+    const hasState = (dir) => fs.existsSync(path.join(dir, 'settings.json')) || fs.existsSync(path.join(dir, 'store-meta.json')) || fs.existsSync(path.join(dir, 'records.jsonl'));
+    if (!hasState(next) && hasState(legacy)) {
+      // 插件改名 agy-hajimi-widget：首次启动时把旧 hajimi-widget 数据目录复制到新目录（不删旧数据）。
+      fs.mkdirSync(next, { recursive: true });
+      const items = [
+        'settings.json', 'settings.json.bak', 'records.jsonl', 'records-archive.jsonl',
+        'daily-summary.json', 'quota-observations.jsonl', 'resources.json', 'resources.json.bak',
+        'storage.json', 'storage.json.bak', 'store-meta.json', 'resources', 'allowed-origins.json',
+      ];
+      for (const name of items) {
+        const src = path.join(legacy, name);
+        const dst = path.join(next, name);
+        try {
+          if (fs.existsSync(src) && !fs.existsSync(dst)) fs.cpSync(src, dst, { recursive: true });
+        } catch {}
+      }
+      if (!hasState(next) && hasState(legacy)) return legacy;
+    }
+  } catch {}
+  return next;
 }
 
 function isPlainObject(value) {

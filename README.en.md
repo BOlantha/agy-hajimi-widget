@@ -1,4 +1,4 @@
-# Hajimi Widget
+# AGY Hajimi Widget
 
 A persistent floating desktop widget for **Google Antigravity (Electron)**: a cute Hajimi-chan in the bottom-right corner showing **live Gemini weekly / 5h / third-party weekly quota**, plus a per-model token ledger, reminders, sounds, role assets, a draggable bubble-frame editor and customizable speech-bubble sequences.
 
@@ -16,15 +16,15 @@ Current version: `0.1.0` (renderer protocol `protocol=3`).
 
 ## Install
 
-> After publication, search `hajimi-widget` in the official Antigravity Marketplace or community AGY Market. The repository is not pushed to GitHub yet; generic options:
+> After publication, search `agy-hajimi-widget` in the official Antigravity Marketplace or community AGY Market. The repository is not pushed to GitHub yet; generic options:
 
-- **Official Marketplace** (after review): Plugins → Marketplace → search **Hajimi Widget** → Install; if it shows Disabled, enable it in **Plugins → Installed** and restart the App.
-- **AGY Market**: install [AGY Market](https://github.com/azwosile/agy-market) and search `hajimi-widget`.
+- **Official Marketplace** (after review): Plugins → Marketplace → search **AGY Hajimi Widget** → Install; if it shows Disabled, enable it in **Plugins → Installed** and restart the App.
+- **AGY Market**: install [AGY Market](https://github.com/azwosile/agy-market) and search `agy-hajimi-widget`.
 - **GitHub / release archive**:
   ```powershell
   agy plugin install https://github.com/<owner>/agy-hajimi-widget
-  # or extract hajimi-widget-0.1.0.tar.gz into
-  #   <home>\.gemini\config\plugins\hajimi-widget
+  # or extract agy-hajimi-widget-0.1.0.tar.gz into
+  #   <home>\.gemini\config\plugins\agy-hajimi-widget
   # then restart Antigravity App
   ```
 
@@ -40,7 +40,7 @@ Current version: `0.1.0` (renderer protocol `protocol=3`).
 
 ## Data & Privacy
 
-- All data stays on this machine under `~/.gemini/antigravity/plugin_data/hajimi-widget/` (`settings.json`, `records.jsonl`, `records-archive.jsonl`, `daily-summary.json`, `quota-observations.jsonl`, `resources/`); override with `HAJIMI_DATA_DIR`.
+- All data stays on this machine under `~/.gemini/antigravity/plugin_data/agy-hajimi-widget/` (`settings.json`, `records.jsonl`, `records-archive.jsonl`, `daily-summary.json`, `quota-observations.jsonl`, `resources/`); override with `AGY_HAJIMI_DATA_DIR` (legacy `HAJIMI_DATA_DIR` still honored). On first launch after upgrading from the old `hajimi-widget` folder, existing data is copied to the new folder without deleting the old one.
 - While enabled, the sidecar runs in the background: reads local Antigravity quota samples / local language server, watches local transcript files, and injects the overlay into the local Antigravity App page through local CDP. It does **not** upload data to external servers.
 - No DeepSeek balance or other provider-balance logic is included.
 

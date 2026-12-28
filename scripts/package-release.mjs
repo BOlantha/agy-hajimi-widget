@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const meta = JSON.parse(fs.readFileSync(path.join(root, 'plugin.json'), 'utf8'));
 const version = String(meta.version || '0.0.0');
-const stageName = `hajimi-widget-${version}`;
+const stageName = `agy-hajimi-widget-${version}`;
 const distDir = path.join(root, 'dist');
 const stageDir = path.join(distDir, stageName);
 const tarPath = path.join(distDir, `${stageName}.tar.gz`);
