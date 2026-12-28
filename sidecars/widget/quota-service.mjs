@@ -80,7 +80,7 @@ export async function getQuotaInfo(options = {}) {
         '.gemini',
         'antigravity',
         'plugin_data',
-        'agy-max',
+        'hajimi-widget',
         'quota-samples.json'
       );
     if (fs.existsSync(qFile)) {

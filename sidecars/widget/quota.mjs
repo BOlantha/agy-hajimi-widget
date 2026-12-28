@@ -81,7 +81,7 @@ export function listQuotaAccounts(records) {
 }
 
 /**
- * Merge the sidecar's own observation ledger into agy-max-style records.
+ * Merge the sidecar's own observation ledger into window sample records.
  * Weekly observations for one account are merged into that account's newest
  * weekly record so history is not lost; 5h observations are grouped by reset
  * window so multiple active windows stay separate.

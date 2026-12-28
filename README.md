@@ -22,7 +22,7 @@
 ### 💬 漫画思考气泡 & 实时额度追踪
 - **原版级 SVG 漫画气泡**：经典白底深蓝描边 + 3 步 GPU 合成级联弹出动画 + 同色系慢速无缝淡流光。
 - **三维度实时配额**：
-  - **Gemini 周额度**与**今日已用 %**（结合 `agy-max` 采样与本地 365 天日汇总表）。
+  - **Gemini 周额度**与**今日已用 %**（直连本地 Language Server 实时采集，配合本地 365 天日汇总表）。
   - **5h 实时额度与倒计时**：直连 Antigravity 本地 Language Server，自动规避非 Gemini 第三方模型覆盖 `gemini-5h`。
   - **第三方周额度**：独立展示非 Gemini 模型的周剩余配额。
 - **回合结束自动提醒**：监听本机 `transcript.jsonl` 终态，带静默期防抖与双重去重锁，每轮回复完成后自动播放结束音并弹出消耗气泡。
@@ -135,13 +135,6 @@ node sidecars/widget/main.mjs --once
 ## ❓ 常见问题（FAQ）
 
 <details>
-<summary><b>需要安装 <code>agy-max</code> 才能使用吗？</b></summary>
-
-**不需要！** `agy-hajimi-widget` 已支持 **100% 独立运行**：周额度与 5h 额度均可直接从 Antigravity 本地 Language Server 实时读取，并通过插件自带的本地观测表累计今日已用与 7 天柱状图。如果你同时安装了 `agy-max`，插件会自动兼容复用其历史采样数据。
-
-</details>
-
-<details>
 <summary><b>安装后右下角没有出现挂件怎么办？</b></summary>
 
 1. 确认本机已安装 **Node.js 20+**（终端运行 `node -v` 检查）。
@@ -170,5 +163,4 @@ node sidecars/widget/main.mjs --once
 ## 🙏 致谢
 
 - 设计灵感、部分交互细节与音效素材致敬 **[dsh-whale-widget](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget)**（小鲸鱼记账挂件）。
-- 周额度采样数据兼容 **[agy-max](https://github.com/BOlantha)** 生态。
 - 感谢 **Google Antigravity** 桌面端插件体系。
