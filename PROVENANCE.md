@@ -1,0 +1,22 @@
+# 素材来源与许可范围（PROVENANCE）
+
+本仓库的**代码与文档**按 MIT 许可发布（见 [LICENSE](LICENSE)）。`assets/` 下的**美术素材（图片 / 动图 / 音效）不自动纳入 MIT 覆盖**，来源如下。
+
+## 素材清单
+
+| 文件 | 来源 / 状态 |
+|---|---|
+| `assets/hajimi-chan.png` | 本项目哈基米娘立绘（项目自有素材；如替换请同步更新 `assets/logo.png`） |
+| `assets/logo.png` | 由 `assets/hajimi-chan.png` 缩放/居中生成（512×512 透明底，约 10% 留白） |
+| `assets/dsniang.png` | 来自 `dsh-whale-widget` 的 `DSniang1.png` |
+| `assets/rua.gif` | 来自 `dsh-whale-widget` 的 `rua.gif` |
+| `assets/D1.mp3`、`assets/D2.mp3`、`assets/Ya1.mp3`、`assets/Ya2.mp3` | 来自 `dsh-whale-widget` 同名文件 |
+| `assets/cost-default.wav`、`assets/minecraft-exp-orb.wav`、`assets/task-end-a.wav` | 来自 `dsh-whale-widget` 同名文件 |
+
+## 重要说明
+
+- `dsh-whale-widget`（代码 MIT，Copyright (c) 2026 MeteorNOX）的 `PROVENANCE.md` 明确说明：其 `assets/**` 美术素材**不在 MIT 覆盖范围内**，按 **as-is** 随原插件分发、**不授予再许可**，仅用于运行原插件。
+- 因此，在公开上架到 GitHub / Antigravity Marketplace / AGY Market 之前，需要二选一：
+  1. **替换或移除上述来自 `dsh-whale-widget` 的素材**（`dsniang.png`、`rua.gif` 以及 7 个音频文件），改用本项目自制 / 明确可再分发的素材；或
+  2. 取得原作者明确许可后再随本仓库公开分发这些素材。
+- 如原作者对素材有权利主张，请在仓库开 issue 指明文件与依据，我们会立即替换或移除。

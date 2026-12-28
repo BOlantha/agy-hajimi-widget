@@ -1,6 +1,23 @@
 {
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "hajimi-widget",
   "displayName": "Hajimi Widget",
   "version": "0.1.0",
-  "description": "Cute interactive Hajimi-chan widget sidecar for Antigravity: quota/3P windows, per-model token ledger, waits and subagent alerts, customizable audio and bubble sequences, disk-backed preferences."
+  "description": "Cute interactive Hajimi-chan desktop widget for Antigravity: live quota, per-model token ledger, reminders, sounds and customizable speech bubbles.",
+  "logo": "assets/logo.png",
+  "author": {
+    "name": "Hajimi Widget Contributors"
+  },
+  "license": "MIT",
+  "keywords": [
+    "antigravity",
+    "antigravity-plugin",
+    "widget",
+    "quota",
+    "token-ledger",
+    "desktop-pet",
+    "reminders",
+    "speech-bubble",
+    "hajimi"
+  ]
 }

@@ -1,0 +1,65 @@
+# Hajimi Widget
+
+A persistent floating desktop widget for **Google Antigravity (Electron)**: a cute Hajimi-chan in the bottom-right corner showing **live Gemini weekly / 5h / third-party weekly quota**, plus a per-model token ledger, reminders, sounds, role assets, a draggable bubble-frame editor and customizable speech-bubble sequences.
+
+Current version: `0.1.0` (renderer protocol `protocol=3`).
+
+## Highlights
+
+- **Quota bubbles**: classic / rounded / zigzag / custom SVG frames; image slots, per-slot SVG presets/code, per-frame text color, slot paint, dash/cap/join styles; free-form safe area with automatic wrapping.
+- **Click interaction**: click the character to open the quota bubble; click the bubble to cycle quotes / custom cards (A/B weighted choices are supported).
+- **Token ledger**: per-model token usage and estimated cost, CNY/USD unit prices, USD→CNY rate, global/per-model overrides; active records and a persisted 365-day daily summary.
+- **Modular bubbles & reminders**: text, links, random quotes/images, images; customizable turn-spent / quota-alert / wait reminder cards, falling back to a centered card when bubbles are unavailable.
+- **Audio & roles**: import audio, waveform crop (zoom/pan/selection), custom sound groups; built-in characters Hajimi-chan / DSniang / rua plus custom uploads and a reorderable/pinnable bubble gallery.
+- **Frame editor**: pin/reorder up to 50 custom frames (classic is built-in read-only); live preview dragging for slots and safe area (with 4-corner resize); auto-measure safe area for shapes, image opacity bounds and rasterized svgCode.
+- **Diagnostics & backup**: quota freshness, polling stats, masked recent errors; `.bak` recovery for settings/resources.
+
+## Install
+
+> After publication, search `hajimi-widget` in the official Antigravity Marketplace or community AGY Market. The repository is not pushed to GitHub yet; generic options:
+
+- **Official Marketplace** (after review): Plugins → Marketplace → search **Hajimi Widget** → Install; if it shows Disabled, enable it in **Plugins → Installed** and restart the App.
+- **AGY Market**: install [AGY Market](https://github.com/azwosile/agy-market) and search `hajimi-widget`.
+- **GitHub / release archive**:
+  ```powershell
+  agy plugin install https://github.com/<owner>/agy-hajimi-widget
+  # or extract hajimi-widget-0.1.0.tar.gz into
+  #   <home>\.gemini\config\plugins\hajimi-widget
+  # then restart Antigravity App
+  ```
+
+> **Note**: this plugin uses an Antigravity plugin **sidecar** plus local CDP injection. Sidecars only run in **Antigravity Desktop App** global plugins (`~/.gemini/config/plugins/<name>/`), not in the CLI or workspace plugins (`.agents/plugins/`). Verified on **Windows + Antigravity App** only; macOS/Linux are untested.
+
+## Usage
+
+- **Left-click character**: open / renew the quota bubble
+- **Left-click bubble**: cycle quotes and custom cards (A/B weighted; clicking the last item closes)
+- **Right-click character / ☰**: settings menu (role, size, sounds & prompts, bubble switch, bubble editor, audio manager, resources, snap/flip, hide button, ledger, diagnostics)
+- **Alt+H**: show/hide the widget
+- **Drag**: move the character with edge snapping, mirroring and configurable snap zones
+
+## Data & Privacy
+
+- All data stays on this machine under `~/.gemini/antigravity/plugin_data/hajimi-widget/` (`settings.json`, `records.jsonl`, `records-archive.jsonl`, `daily-summary.json`, `quota-observations.jsonl`, `resources/`); override with `HAJIMI_DATA_DIR`.
+- While enabled, the sidecar runs in the background: reads local Antigravity quota samples / local language server, watches local transcript files, and injects the overlay into the local Antigravity App page through local CDP. It does **not** upload data to external servers.
+- No DeepSeek balance or other provider-balance logic is included.
+
+## Compatibility & Limits
+
+- Verified on **Windows + Antigravity App**; not usable in Antigravity CLI (no sidecars there).
+- Approval / subagent alerts are local transcript heuristics, not official events.
+- Some bundled play/role assets come from the original project with separate asset terms; see [PROVENANCE.md](PROVENANCE.md).
+- Update checking is not wired yet (planned after GitHub release).
+
+## Development & Tests
+
+See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and [REVIEW-FOR-ANTIGRAVITY.md](REVIEW-FOR-ANTIGRAVITY.md) for full history, live acceptance records and design notes.
+
+```powershell
+node --test tests/*.test.mjs        # 81/81 (78 unit + 3 headless Edge E2E)
+node scripts/package-release.mjs     # build release staging + tar.gz under dist/
+```
+
+## License
+
+Source code and docs are MIT-licensed, retaining the original `dsh-whale-widget` copyright notice. Media assets sourced from the original are not covered by MIT; see [LICENSE](LICENSE) and [PROVENANCE.md](PROVENANCE.md).
