@@ -5,7 +5,7 @@
 - **日期**：2026-12-28
 - **基线**：第二轮提交 `61225e8`；本轮提交见 `git log -1`
 - **版本/协议**：插件版本保持 **0.1.0**；更新协议 `WIDGET_PROTOCOL=3`
-- **运行态**：实机 Antigravity 已加载本轮代码（rev 23，outbox 0，无 signal error）
+- **运行态**：实机 Antigravity 已加载本轮代码（rev 23，outbox 0，无 signal error）；宿主 sidecar 在本次网络/OAuth 失败环境下启动约 3 秒后会被 `sidecar_manager` 停止（见 3.2），当前由独立 Node sidecar 保持更新
 
 按用户“把昨天列出的全部做完”的要求，本轮完成剩余优化与功能。以下只记录当前状态；前两轮旧文档中“审批未做、音频/气泡未做、200 条上限、60s 心跳、5000 观测”等描述均已被本轮取代。
 
@@ -112,11 +112,12 @@ tests/*.test.mjs + 新 settings/integration-features 测试
 
 最终状态：
 
-- sidecar 宿主已运行（2026-12-28 09:48:51 启动）；allowed-origins 指向 `http://127.0.0.1:11176`（及 localhost/[::1]）。
+- sidecar 宿主于 2026-12-28 09:48:51 启动，约 3 秒后 language_server 的 `sidecar_manager.go:936` 对全部插件 sidecar（包括 agy-max、context-mode、hajimi-widget）记录 `removed from directory, stopping...` 并停止；随后执行 `node sidecars/widget/main.mjs --once` 成功注入（`HAJIMI_INJECTED_PAGES=1`），并以独立 `node sidecars/widget/main.mjs` 进程（PID 16716，09:50:44 起）保持 host tick；allowed-origins 指向 `http://127.0.0.1:11176`（及 localhost/[::1]）。
 - 主页面：`http://127.0.0.1:11176/c/c5cc09df-c89b-4188-8c9f-06a6d4c5181c` 标题 Antigravity。
 - 页面：root=true，`v0.1.0`，`protocol=3`，`__hajimiWidgetBridge__.onHostTick/onHostReply` 为 function，`signalError=null`；snapshot：`rev=23`、records=11、resources=0、outbox=0、error 空。
 - 主气泡：标题 Gemini 周额度，`13.4%`；`#hj-third = "3P 周剩余 0.0%"`；5h `--%`，quota warnings `5h 额度暂无有效数据` / `5h 实时：无有效 5h 实时窗口`。
 - 只读打开核对并关闭：诊断（`he***@gmail.com`，无完整邮箱；`3P周：0.0%`；实时错误显示；刷新按钮/子代理开关存在）、气泡编辑器（2 个序列项，新增/恢复默认/上传入口）、音频管理（导入/新建音效组/空状态）、账本（显示 11/11 条、按模型聚合/费用估算/筛选控件）。未修改任何实机设置（rev 保持 23）。
+- 独立 Node sidecar 启动后再次检查：页面仍 root=true、`v0.1.0 / protocol=3`、rev=23、records=11、resources=0、outbox=0、error 空、`signalError=null`，`#hj-big=13.4%`、`#hj-third=3P 周剩余 0.0%`，进程存活。
 
 ### 3.3 未在实机验证/边界
 
@@ -135,6 +136,7 @@ tests/*.test.mjs + 新 settings/integration-features 测试
 3. **5h 共享桶**：当前把 `remainingFraction+resetMs` 相同的多个模型合并为一个显示项；显式选隐藏模型仍有效。请确认产品上接受该展示（以及默认优先 Gemini 的规则）。
 4. **子代理/多窗口**：确认子代理提示默认关闭、开启后无父会话映射（发首个 eligible 页面）是否可接受；多窗口通知路由到单个目标是否符合预期。
 5. **归档账本**：确认是否需要 UI 查询/导出 `records-archive.jsonl`，以及 90 天/2000 条活动上限是否足够。
+6. **实机 sidecar_manager**：本次网络/OAuth 失败时，Antigravity 启动约 3 秒后 `sidecar_manager.go:936` 把全部插件 sidecar 标记 `removed from directory, stopping...`；重启 language_server 后同样复现。请确认是否与离线/OAuth 失败有关，以及恢复登录后宿主是否正常保持 sidecar。
 
 ---
 

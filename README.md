@@ -170,7 +170,7 @@ node --test tests/*.test.mjs
 - 纯逻辑覆盖：周/5h/3P 额度与观测合并、观测有变化/10 分钟心跳节流、5h 同值桶合并、实时错误、自适应间隔；存储增量/迁移/幂等/`turnKey` 多窗口去重/2000+200 压缩/90 天保留/归档/音频与气泡资源；设置清洗/音效组/气泡序列边界；transcript 总量+按模型 token、提问等待/解除/EOF、工具静默授权候选、子代理 opt-in；turn-meter 基线/跨窗/TTL；origin allowlist。
 - 新 Edge 端到端（`integration-features.test.mjs`）覆盖：音频导入→Web Audio 解码→滑块裁剪→保存 WAV→试听 DOM→自定义音效组→音效设置选中；授权候选无控件不显示/有 Allow+Deny 显示/点角色默认不收/开启 waitCharClose 收起；点角色手动刷新 outbox→reply 更新额度/3P/5h，失败标签 `!`；比例吸附预览与持久化；触摸长按菜单；气泡图库上传、卡片编辑器（文本/占位符/随机文本权重/图片/样式/底色）、拖拽整行重排、保存、点击序列显示与随机稳定、恢复默认；账本费用估算/模型聚合/模型/日期/文本筛选与持久化；诊断脱敏、自动刷新、刷新按钮、3P/liveError、子代理设置与通知；UI 删除音频。
 - 既有 Edge 端到端（`integration.test.mjs`）继续覆盖：协议3、无资源注入、按需立绘、DOM 自愈、XSS、草稿取消/保存、Esc/aria、TTL=0、token 入账、scope=current/all、等待气泡、localStorage.clear()+reload 恢复、动画参数与数字滚动防遥测重入。
-- **实机 Antigravity（2026-12-28 09:48 重启后）**：主页面 `http://127.0.0.1:11176/c/c5cc09df-...`，`v0.1.0 / protocol=3`，bridge/协议正常，`rev=23`、records=11、resources=0、outbox=0、error 空、`signalError=null`。主气泡周额度 `13.4%`、`3P 周剩余 0.0%`；诊断面板账号显示 `he***@gmail.com`（完整邮箱不出现），`3P周：0.0%`、实时错误 `无有效 5h 实时窗口`；气泡编辑器默认 2 项、音频管理/账本（显示 11/11 条、按模型聚合与费用区）均正常打开关闭，无状态改动。
+- **实机 Antigravity（2026-12-28 09:48 重启后）**：主页面 `http://127.0.0.1:11176/c/c5cc09df-...`，`v0.1.0 / protocol=3`，bridge/协议正常，`rev=23`、records=11、resources=0、outbox=0、error 空、`signalError=null`。主气泡周额度 `13.4%`、`3P 周剩余 0.0%`；诊断面板账号显示 `he***@gmail.com`（完整邮箱不出现），`3P周：0.0%`、实时错误 `无有效 5h 实时窗口`；气泡编辑器默认 2 项、音频管理/账本（显示 11/11 条、按模型聚合与费用区）均正常打开关闭，无状态改动。sidecar 宿主 09:48:51 启动后约 3 秒被 language_server 的 sidecar_manager 以 `removed from directory, stopping...` 停止（同时停止全部插件 sidecar），随后 `node sidecars/widget/main.mjs --once` 成功注入，并以独立 `node sidecars/widget/main.mjs` 进程（PID 16716，09:50:44 起）保持更新；网络/OAuth 恢复后正常重启 Antigravity 即可回到宿主托管。
 - 实机本次重启叠加网络/OAuth 连接失败（language_server 日志：`oauth2.googleapis.com` 连接超时），因此实时 5h 显示 `--%`，不是解析回归；网络恢复后应重新核对 5h/实时刷新。
 
 ---
@@ -185,3 +185,4 @@ node --test tests/*.test.mjs
 6. **资源**：图片仅做 8MB/格式校验，未做解码尺寸限制、重编码或 EXIF 剥离；音频导入上限 8MB/60s，超长裁剪可能仅保留单声道或提示缩短。
 7. **轮询/存储**：transcript 仍 800ms 扫描，CDP 每 tick 发 update；record 压缩测试 2200 条约 2–3s（每次 add 都 bump meta），若长期高频记录可再合并 meta 写入/批量落盘。已归档记录不参与 `turnKey` 查重（活动 2000 条内可防多窗口重复）。
 8. **配置恢复**：`settings.json`/`resources.json` 仍是原子写而非 `.bak` 轮转（旧 `storage.json/.bak` 仅作迁移回滚）；超出本轮范围。
+9. **实机 sidecar 托管**：本次网络/OAuth 失败环境下 Antigravity 的 sidecar_manager 会在启动约 3 秒后停止全部插件 sidecar；当前由独立 Node sidecar 从仓库运行（不是插件代码问题，`--once` 与 host tick 均正常）。若恢复网络后宿主仍停止 sidecar，需要反重力侧检查 `sidecar_manager.go` 的 `removed from directory` 逻辑。
