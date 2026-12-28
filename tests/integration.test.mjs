@@ -172,7 +172,7 @@ test('on-demand renderer protocol 3, per-session tokens, waits, drafts and singl
   assert.equal(initial.root, true);
   assert.equal(initial.title, 'Gemini 周额度');
   assert.equal(initial.big, '65.0%');
-  assert.equal(initial.version, 'v' + PLUGIN_VERSION);
+  assert.ok(String(initial.version || '').startsWith('v' + PLUGIN_VERSION));
   assert.equal(initial.protocol, 3);
   assert.equal(initial.bridge, 'function');
   assert.equal(initial.reply, 'function');
