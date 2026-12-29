@@ -1710,7 +1710,7 @@ export function buildInjectScript({
           }))
         : [];
       s.pressPack = (s.pressPack === 'd1' || s.pressPack === 'duck' || s.customSoundGroups.some((g) => g.id === s.pressPack)) ? s.pressPack : 'duck';
-      const soundKey = (value, fallback) => ['cost', 'exp', 'a'].includes(value) || (typeof value === 'string' && /^clip:[a-zA-Z0-9_-]{1,80}$/.test(value)) ? value : fallback;
+      const soundKey = (value, fallback) => ['cost', 'exp', 'a', 'meow'].includes(value) || (typeof value === 'string' && /^clip:[a-zA-Z0-9_-]{1,80}$/.test(value)) ? value : fallback;
       s.doneSoundKey = soundKey(s.doneSoundKey, 'exp');
       s.waitSoundKey = soundKey(s.waitSoundKey, 'a');
       s.approvalSoundKey = soundKey(s.approvalSoundKey, 'a');
@@ -2148,7 +2148,7 @@ export function buildInjectScript({
       };
     }
     function soundKeyToAsset(key) {
-      if (['cost', 'exp', 'a'].includes(key)) return 'done:' + key;
+      if (['cost', 'exp', 'a', 'meow'].includes(key)) return 'done:' + key;
       if (typeof key === 'string' && key.startsWith('clip:')) return key;
       return 'done:cost';
     }
@@ -4062,7 +4062,7 @@ export function buildInjectScript({
           const sel = (value, current) => value === current ? 'selected' : '';
           const checked = (value) => value ? 'checked' : '';
           const soundOptions = (current, includeDefault = false) => {
-            const builtins = [['a', 'A (清脆提示)'], ['cost', '每轮消耗·默认'], ['exp', 'Minecraft·经验球']];
+            const builtins = [['meow', '🐱 哈基米喵～ (猫叫)'], ['a', 'A (清脆提示)'], ['cost', '每轮消耗·默认'], ['exp', 'Minecraft·经验球']];
             let html = includeDefault ? '' : builtins.map(([v, label]) => '<option value="' + v + '"' + sel(v, current) + '>' + label + '</option>').join('');
             if (includeDefault) html += builtins.map(([v, label]) => '<option value="' + v + '"' + sel(v, current) + '>' + label + '</option>').join('');
             html += audioClips().map((clip) => '<option value="clip:' + escHtml(clip.id) + '"' + sel('clip:' + clip.id, current) + '>片段：' + escHtml(clip.name) + '</option>').join('');

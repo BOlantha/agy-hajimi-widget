@@ -608,7 +608,7 @@ export function sanitizeSettings(raw, fallback = DEFAULT_SETTINGS) {
     ? merged.pressPack
     : 'duck';
   const validSoundKey = (value, fallback) => {
-    if (['cost', 'exp', 'a'].includes(value)) return value;
+    if (['cost', 'exp', 'a', 'meow'].includes(value)) return value;
     if (typeof value === 'string' && value.startsWith('clip:') && /^clip:[a-zA-Z0-9_-]{1,80}$/.test(value)) {
       return value;
     }

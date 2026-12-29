@@ -39,6 +39,7 @@ const BUILTIN_ASSETS = {
   'done:cost': ['cost-default.wav', 'audio/wav'],
   'done:exp': ['minecraft-exp-orb.wav', 'audio/wav'],
   'done:a': ['task-end-a.wav', 'audio/wav'],
+  'done:meow': ['hajimi-meow.wav', 'audio/wav'],
 };
 const builtinAssetCache = new Map();
 
