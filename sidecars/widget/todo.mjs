@@ -30,14 +30,22 @@ if (cmd === 'add') {
   list.unshift({ id: 'td_' + Date.now().toString(36), text: arg.slice(0, 60), done: false });
   save(list);
   console.log('ADDED:', arg.slice(0, 60));
-} else if (cmd === 'done') {
+} else if (cmd === 'done' || cmd === 'undone') {
   const idx = Number(arg) - 1;
   if (!Number.isInteger(idx) || idx < 0 || idx >= list.length) {
     console.error('Invalid index'); process.exit(1);
   }
-  list[idx].done = true;
+  list[idx].done = cmd === 'done';
   save(list);
-  console.log('DONE:', list[idx].text);
+  console.log((cmd === 'done' ? 'DONE:' : 'UNDONE:'), list[idx].text);
+} else if (cmd === 'del' || cmd === 'remove') {
+  const idx = Number(arg) - 1;
+  if (!Number.isInteger(idx) || idx < 0 || idx >= list.length) {
+    console.error('Invalid index'); process.exit(1);
+  }
+  const [removed] = list.splice(idx, 1);
+  save(list);
+  console.log('DELETED:', removed.text);
 } else if (cmd === 'clear') {
   save(list.filter((t) => !t.done));
   console.log('CLEARED_DONE');
