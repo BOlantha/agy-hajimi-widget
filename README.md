@@ -13,6 +13,8 @@
 [![Platform](https://img.shields.io/badge/Antigravity-Desktop%20Plugin-34c759?style=flat-square)](#)
 [![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?style=flat-square&logo=node.js&logoColor=white)](#)
 
+<p><b>简体中文</b> · <a href="README.en.md">English</a></p>
+
 </div>
 
 ---
@@ -121,6 +123,7 @@ git clone https://github.com/BOlantha/agy-hajimi-widget.git ~/.gemini/config/plu
 agy-hajimi-widget/
 ├── plugin.json                     # Antigravity 插件清单
 ├── assets/                         # 哈基米娘立绘与内置音效素材
+├── skills/hajimi-todo/SKILL.md     # 内置 AI 小便签 Skill（全对话通用）
 ├── sidecars/widget/
 │   ├── sidecar.json                # Sidecar 常驻配置
 │   ├── main.mjs                    # Electron CDP 注入器与常驻同步循环
@@ -129,6 +132,7 @@ agy-hajimi-widget/
 │   ├── quota-service.mjs           # 本地 LS 实时接口 + 采样合并服务
 │   ├── settings.mjs                # 设置白名单清洗（含 SVG 安全过滤）
 │   ├── state-store.mjs             # 单写者持久化存储与 365 天日汇总表
+│   ├── todo.mjs                    # 小便签 CLI 工具（双向同步 todos.json）
 │   ├── transcripts.mjs             # 会话日志监听（回合完成 / 提问 / 审批启发式）
 │   └── turn-meter.mjs              # 回合额度基线与跨窗重置检测
 └── tests/                          # 单元测试与端到端测试

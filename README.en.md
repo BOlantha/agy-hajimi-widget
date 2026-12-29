@@ -1,71 +1,188 @@
-# AGY Hajimi Widget
+<div align="center">
 
-A persistent floating desktop widget for **Google Antigravity (Electron)**: a cute Gemini-chan in the bottom-right corner showing **live Gemini weekly / 5h / third-party weekly quota**, plus a per-model token ledger, reminders, sounds, role assets, a draggable bubble-frame editor and customizable speech-bubble sequences.
+<img src="assets/hajimi-chan.png" alt="Hajimi-chan Mascot" width="180" />
 
-Current version: `0.1.1` (renderer protocol `protocol=3`).
+# 🐾 AGY Hajimi Widget
 
-## Highlights
+**A cute floating desktop companion plugin for Google Antigravity**  
+Live Gemini Weekly & 5h Quota · 3P Weekly Quota · Token Ledger · Pomodoro & Mini Todo · Squishy Audio Feedback · Customizable Comic Speech Bubbles
 
-- **Quota bubbles**: classic / rounded / zigzag / custom SVG frames; image slots, per-slot SVG presets/code, per-frame text color, slot paint, dash/cap/join styles; free-form safe area with automatic wrapping.
-- **Click interaction**: click the character to open the quota bubble; click the bubble to cycle quotes / custom cards (A/B weighted choices are supported).
-- **Token ledger**: per-model token usage and estimated cost, CNY/USD unit prices, USD→CNY rate, global/per-model overrides; active records and a persisted 365-day daily summary.
-- **Modular bubbles & reminders**: text, links, random quotes/images, images; customizable turn-spent / quota-alert / wait reminder cards, falling back to a centered card when bubbles are unavailable.
-- **Audio & roles**: import audio, waveform crop (zoom/pan/selection), custom sound groups; built-in characters Hajimi-chan / DSniang / rua plus custom uploads and a reorderable/pinnable bubble gallery.
-- **Frame editor**: pin/reorder up to 50 custom frames (classic is built-in read-only); live preview dragging for slots and safe area (with 4-corner resize); auto-measure safe area for shapes, image opacity bounds and rasterized svgCode.
-- **Diagnostics & backup**: quota freshness, polling stats, masked recent errors; `.bak` recovery for settings/resources.
+[![GitHub Repo](https://img.shields.io/badge/GitHub-BOlantha%2Fagy--hajimi--widget-223670?style=flat-square&logo=github)](https://github.com/BOlantha/agy-hajimi-widget)
+[![Version](https://img.shields.io/badge/version-0.1.2-5a70c4?style=flat-square)](#)
+[![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
+[![Platform](https://img.shields.io/badge/Antigravity-Desktop%20Plugin-34c759?style=flat-square)](#)
+[![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?style=flat-square&logo=node.js&logoColor=white)](#)
 
-## Install
+<p><a href="README.md">简体中文</a> · <b>English</b></p>
 
-> Repository: <https://github.com/BOlantha/agy-hajimi-widget>. You can also search `agy-hajimi-widget` in the official Antigravity Marketplace or community AGY Market.
+</div>
 
-- **Official Marketplace** (after review): Plugins → Marketplace → search **AGY Hajimi Widget** → Install; if it shows Disabled, enable it in **Plugins → Installed** and restart the App.
-- **AGY Market**: install [AGY Market](https://github.com/azwosile/agy-market) and search `agy-hajimi-widget`.
-- **GitHub / release archive**:
-  ```powershell
-  agy plugin install https://github.com/BOlantha/agy-hajimi-widget
-  # or extract agy-hajimi-widget-0.1.1.tar.gz into
-  #   <home>\.gemini\config\plugins\agy-hajimi-widget
-  # then restart Antigravity App
-  ```
+---
 
-> **Note**: this plugin uses an Antigravity plugin **sidecar** plus local CDP injection. Sidecars only run in **Antigravity Desktop App** global plugins (`~/.gemini/config/plugins/<name>/`), not in the CLI or workspace plugins (`.agents/plugins/`). Verified on **Windows + Antigravity App** only; macOS/Linux are untested.
+## 📸 Live Preview
 
-## Usage
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/preview-bubble.png" alt="Floating widget and live quota speech bubble" width="360" /><br/>
+      <sub><b>Floating Widget & Live Comic Speech Bubble</b></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/preview-ledger.png" alt="Token ledger, daily budget, Pomodoro and mini todo panel" width="360" /><br/>
+      <sub><b>Token Ledger · Reset Countdowns · Pomodoro & Mini Todo</b></sub>
+    </td>
+  </tr>
+</table>
 
-- **Left-click character**: open / renew the quota bubble
-- **Left-click bubble**: cycle quotes and custom cards (A/B weighted; clicking the last item closes)
-- **Right-click character / ☰**: settings menu (role, size, sounds & prompts, bubble switch, bubble editor, audio manager, resources, snap/flip, hide button, ledger, diagnostics)
-- **Alt+H**: show/hide the widget
-- **Drag**: move the character with edge snapping, mirroring and configurable snap zones
+---
 
-## Data & Privacy
+## ✨ Key Features
 
-- All data stays on this machine under `~/.gemini/antigravity/plugin_data/agy-hajimi-widget/` (`settings.json`, `records.jsonl`, `records-archive.jsonl`, `daily-summary.json`, `quota-observations.jsonl`, `resources/`); override with `AGY_HAJIMI_DATA_DIR` (legacy `HAJIMI_DATA_DIR` still honored). On first launch after upgrading from the old `hajimi-widget` folder, existing data is copied to the new folder without deleting the old one.
-- While enabled, the sidecar runs in the background: reads local Antigravity quota samples / local language server, watches local transcript files, and injects the overlay into the local Antigravity App page through local CDP. It does **not** upload data to external servers.
-- No DeepSeek balance or other provider-balance logic is included.
+### 💬 Comic Speech Bubble & Live Quota Tracking
+- **Crisp SVG Comic Thought Bubble**: Classic white-fill & deep-navy outline with 3-step GPU-composited pop-in animation and a subtle seamless shimmer.
+- **Standalone 3-Bucket Official Quota Tracking** (zero external plugin dependencies):
+  - **Gemini Weekly Quota + Reset Pill**: Queries Antigravity's official `RetrieveUserQuotaSummary` RPC directly, detects full weekly resets instantly, and displays a compact `↻ 1d 6h` reset pill right inside the bubble.
+  - **5h Rolling Window + Health Colors**: Automatically shifts color by remaining quota — green (`≥50%`), amber (`20–50%`), and coral red (`<20%`) — isolated from third-party models.
+  - **Third-Party Weekly Quota**: Independently tracks non-Gemini (Claude / GPT) weekly quota and reset countdowns.
+- **Turn Completion Alerts & Live Quote Broadcasts**: Watches local `transcript.jsonl` completion events with silence debouncing and dual deduplication; clicking the bubble cycles meme quotes mixed with live turn counts, daily budget, and reset status.
 
-## Compatibility & Limits
+### 🧸 Squishy Tactile Feel & Smart Edge Snapping
+- **Synchronized Press & Spring Rebound**: Holding down the mascot squishes both character and bubble together with spring rebound and paired press/release audio (short taps never clip the tail).
+- **4-Edge Magnetic Snapping & Auto-Flip**: Supports pixel or ratio snap offsets, automatic horizontal mirroring when snapped to the left edge, downward flip on the upper half of the screen, plus scrollbar and titlebar avoidance.
+- **Alpha-Aware Click-Through**: Automatically computes a convex hull `clip-path` around the mascot's opaque pixels so transparent areas never block clicks underneath.
 
-- Verified on **Windows + Antigravity App**; not usable in Antigravity CLI (no sidecars there).
-- Approval / subagent alerts are local transcript heuristics, not official events.
-- Some bundled play/role assets come from the original project with separate asset terms; see [PROVENANCE.md](PROVENANCE.md).
-- Update checking is not wired yet (planned after GitHub release).
+### 🎨 Deep Customization (Ledger · Todo · Audio · Bubbles · Roles)
+- **Token Ledger & Daily Budget Pace**: Calculates a recommended **daily quota budget** and pacing badge (`Generous / Healthy / Fast / Conserve`) from remaining weekly quota and reset time, alongside a 7-day bar chart, per-model token & CNY/USD cost breakdown, turn history, and 90-day archiving.
+- **Pomodoro Timer & Two-Way Synced Mini Todo (with Built-in AI Skill)**: Includes a `25 / 45 / 60` min Pomodoro / hydration loop timer and a persistent mini todo list (`todos.json`). Ships with the built-in **`hajimi-todo` Skill** so you can tell Antigravity in *any* conversation to add, check off, or list your widget todos automatically.
+- **Audio Manager, Focus Opacity & Notifications**: Built-in press sounds, **🐱 Hajimi Meow**, and task-end chimes, plus custom audio import with a visual **waveform trimmer**. Snap settings also include **idle focus opacity** (auto-fades when idle, restores to 100% on hover, AI thinking, or open bubbles).
+- **Bubble Frame Library & Click Sequence Editor**: Built-in classic / rounded / spiky / custom SVG frames with per-slot SVG overrides, `frameOverride` colors, `{weekly_reset}` / `{daily_budget}` / `{todo_count}` placeholders, and weighted A/B cards.
+- **Role Manager · Config Backup · One-Click Update**: Upload custom PNG / GIF / WebP mascots with **pinning (★)** and **reordering (↑/↓)**; export/import full JSON configs and trigger **one-click GitHub auto-updates** from the About modal.
 
-## Development & Tests
+---
 
-See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and [REVIEW-FOR-ANTIGRAVITY.md](REVIEW-FOR-ANTIGRAVITY.md) for full history, live acceptance records and design notes.
+## 📦 Quick Install
+
+### Option 1: One-Line Install / Update (Recommended)
+
+**Windows (PowerShell)** (automatically falls back to ZIP download if Git is not installed):
 
 ```powershell
-node --test tests/*.test.mjs        # 81/81 (78 unit + 3 headless Edge E2E)
-node scripts/package-release.mjs     # build release staging + tar.gz under dist/
+irm https://raw.githubusercontent.com/BOlantha/agy-hajimi-widget/main/install.ps1 | iex
 ```
 
-## License
+**macOS / Linux**:
 
-Source code and docs are licensed under **GPL-3.0** (see [LICENSE](LICENSE)); MIT-licensed portions derived from `dsh-whale-widget` retain their copyright notice in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Media assets sourced from the original project are not covered by the code license; see [PROVENANCE.md](PROVENANCE.md).
+```bash
+curl -fsSL https://raw.githubusercontent.com/BOlantha/agy-hajimi-widget/main/install.sh | bash
+```
 
-## Credits & Inspiration
+### Option 2: Ask Antigravity to Install It
 
-- **Inspired by `dsh-whale-widget`** (DeepSeek Balance Whale Widget by MeteorNOX): <https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget>. Several interaction and bubble-editor ideas were adapted from it: click-to-cycle character/bubble interaction, `.textsafe` bubble wrapping, slot-level SVG presets/code, and `frameOverride` data compatibility.
-- Thanks to the original author for open-sourcing it. The original **code** is MIT-licensed (copyright notice retained in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)); its `assets/**` are excluded from that MIT license per its own provenance notes (see [PROVENANCE.md](PROVENANCE.md) for the assets bundled here).
-- This project is a rewrite/adaptation for **Google Antigravity**: DSH-specific logic (balance, peak/off-peak pricing, provider balance templates) is not included, and Antigravity-side features (quota sampling and 5h protection, transcript ledger, plugin sidecar / CDP injection, AGY packaging and distribution) are original to this project.
+Paste this directly into Antigravity chat:
+
+> Please install this Antigravity plugin for me: https://github.com/BOlantha/agy-hajimi-widget
+
+### Option 3: Manual Git Clone (Developers)
+
+```powershell
+# Windows
+git clone https://github.com/BOlantha/agy-hajimi-widget.git "$env:USERPROFILE\.gemini\config\plugins\agy-hajimi-widget"
+
+# macOS / Linux
+git clone https://github.com/BOlantha/agy-hajimi-widget.git ~/.gemini/config/plugins/agy-hajimi-widget
+```
+
+> After installing, restart Antigravity or enable **AGY Hajimi Widget** in **Plugins Manager** to summon Hajimi-chan in the bottom-right corner.
+
+<details>
+<summary>🔄 Updating & Uninstalling</summary>
+
+- **Update**: Re-run the one-line installer above or use **Check Updates** in the widget's About panel.
+- **Uninstall (Windows)**: `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/BOlantha/agy-hajimi-widget/main/install.ps1))) -Uninstall`
+- **Uninstall (macOS / Linux)**: `curl -fsSL https://raw.githubusercontent.com/BOlantha/agy-hajimi-widget/main/install.sh | bash -s -- --uninstall`
+
+</details>
+
+---
+
+## 🎮 Controls & Shortcuts
+
+| Action | Behavior |
+| :--- | :--- |
+| **Left-click mascot** | Pop / refresh the live quota bubble (with squishy animation & audio) |
+| **Left-click bubble** | Cycle random Hajimi quotes or advance your custom click sequence |
+| **Right-click mascot / Click `☰`** | Open the main settings menu (long-press `1.5s` on touchscreens) |
+| **Drag mascot** | Reposition freely with automatic magnetic edge snapping (`0px` flush by default) |
+| **`Alt + H`** | Toggle widget visibility |
+
+---
+
+## 🏗️ Project Structure
+
+```text
+agy-hajimi-widget/
+├── plugin.json                     # Antigravity plugin manifest
+├── assets/                         # Hajimi-chan mascot & built-in audio assets
+├── skills/hajimi-todo/SKILL.md     # Built-in AI Skill for managing widget mini todos
+├── sidecars/widget/
+│   ├── sidecar.json                # Persistent sidecar configuration
+│   ├── main.mjs                    # Electron CDP injector & background sync loop
+│   ├── renderer.mjs                # Floating DOM/CSS, comic bubbles, settings & ledger UI
+│   ├── quota.mjs                   # Pure weekly / 5h / 3P quota calculations
+│   ├── quota-service.mjs           # Local LS RPC client & observation merger
+│   ├── settings.mjs                # Strict settings & SVG whitelist sanitizer
+│   ├── state-store.mjs             # Single-writer persistent store & 365-day summaries
+│   ├── todo.mjs                    # Mini todo CLI helper (two-way synced with todos.json)
+│   ├── transcripts.mjs             # Transcript watcher (turn done / questions / approvals)
+│   └── turn-meter.mjs              # Per-turn quota baseline & cross-window reset detector
+└── tests/                          # Unit tests & headless Edge E2E test suite
+```
+
+---
+
+## 🧪 Development & Testing
+
+```powershell
+# Run full test suite (unit + headless Edge E2E)
+node --test tests/*.test.mjs
+
+# Hot-inject once into the running Antigravity window during development
+node sidecars/widget/main.mjs --once
+```
+
+> **Note**: Do not run a persistent `node sidecars/widget/main.mjs` alongside Antigravity's managed sidecar — always use `--once` for local hot-injection.
+
+---
+
+## ❓ FAQ
+
+<details>
+<summary><b>The widget didn't appear after installation — what should I check?</b></summary>
+
+1. Verify **Node.js 20+** is installed (`node -v`).
+2. Confirm **AGY Hajimi Widget** is enabled in Antigravity's **Plugins Manager** and restart Antigravity once.
+3. Press `Alt + H` to make sure it isn't hidden, or inspect `~/.gemini/antigravity/sidecar_data/hajimi-widget/widget/logs/sidecar.log`.
+
+</details>
+
+<details>
+<summary><b>Why didn't a completion alert pop up after I switched conversations?</b></summary>
+
+The default notification scope is **Current Session Only**. If you switch chats while a turn is generating, open the menu → **Diagnostics** and switch the scope to **All Main Sessions**.
+
+</details>
+
+---
+
+## 🔒 Privacy & Security
+
+- **100% Local Execution**: Connects only to your local Antigravity process and local data files — **never uploads** credentials, API keys, or conversation content.
+- **Minimal Network Access**: Only contacts GitHub's public API (`api.github.com/repos/BOlantha/agy-hajimi-widget`) when you manually click **Check Updates**.
+- **Strict SVG Sanitization**: Custom bubble frames and slot SVGs pass through a strict geometric tag & attribute whitelist that strips scripts, event handlers, and external URLs.
+
+---
+
+## 🙏 Credits
+
+- Design inspiration, tactile interactions, and select audio assets pay tribute to **[dsh-whale-widget](https://github.com/MeteorNOX/DeepSeek-Balance-Whale-Widget)**.
+- Built for the **Google Antigravity** desktop plugin ecosystem.
