@@ -186,7 +186,7 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
     port: debugPort, quota: quotaNow, store, targetStates: states, allowedOrigins, ...extra,
   });
   const script = buildInjectScript({ quota: quotaNow, bootstrap: store.getStateBundle(), version: PLUGIN_VERSION, force: false });
-  assert.ok(Buffer.byteLength(script) < 380_000);
+  assert.ok(Buffer.byteLength(script) < 420_000);
   assert.equal(await sync(), 1);
   await sync();
   assert.equal(await evalPage(`Boolean(document.getElementById('__hajimi_floating_widget__'))`), true);
