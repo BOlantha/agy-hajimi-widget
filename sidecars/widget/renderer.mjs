@@ -5757,7 +5757,7 @@ export function buildInjectScript({
                   upd.disabled = false;
                   upd.textContent = '重新检查';
                   delete upd.dataset.updateReady;
-                  if (st) st.textContent = '更新指令已执行，若未自动刷新请重启 Antigravity';
+                  if (st) st.textContent = '更新指令已执行；若未自动刷新（或为无 Git 压缩包安装），请重新运行 README 一行安装命令或重启 Antigravity';
                 }
               }, 10000);
               return;
