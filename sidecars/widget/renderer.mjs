@@ -282,6 +282,43 @@ export function buildInjectScript({
       #\${ROOT_ID}.hidden {
         display: none !important;
       }
+      #\${ROOT_ID} .hj-thinking {
+        position: absolute;
+        top: 6px;
+        left: 6px;
+        z-index: 3;
+        pointer-events: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        padding: 4px 8px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.92);
+        border: 1.5px solid #243573;
+        box-shadow: 0 3px 10px rgba(36, 53, 115, 0.22);
+        opacity: 0;
+        transform: translate3d(0, 4px, 0) scale(0.85);
+        transition: opacity 0.22s ease, transform 0.22s ease;
+      }
+      #\${ROOT_ID}.flipped .hj-thinking { left: auto; right: 6px; }
+      #\${ROOT_ID}.thinking .hj-thinking {
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(1);
+      }
+      #\${ROOT_ID} .hj-thinking i {
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: #5a70c4;
+        display: block;
+        animation: hj-think-dot 1.2s ease-in-out infinite;
+      }
+      #\${ROOT_ID} .hj-thinking i:nth-child(2) { animation-delay: 0.18s; }
+      #\${ROOT_ID} .hj-thinking i:nth-child(3) { animation-delay: 0.36s; }
+      @keyframes hj-think-dot {
+        0%, 80%, 100% { transform: scale(0.65); opacity: 0.4; }
+        40% { transform: scale(1.15); opacity: 1; }
+      }
       #\${ROOT_ID} .hj-burger {
         position: absolute;
         top: calc(var(--hj-base) - var(--hj-img-h) + 6px);
@@ -1020,6 +1057,7 @@ export function buildInjectScript({
         <button class="hj-ver" id="hj-s-about" type="button" title="关于 / 检查更新 / 自检">v${version || '0.1.2'} · 关于与检查更新</button>
       </div>
       <div class="hj-stage" id="hj-stage" role="button" tabindex="0" aria-label="哈基米角色：左键互动，右键或点菜单打开设置，拖动磁吸" title="左键互动 / 右键或点☰打开设置 / 拖动磁吸 / Alt+H 隐藏">
+        <div class="hj-thinking" id="hj-thinking" aria-hidden="true"><i></i><i></i><i></i></div>
         <button class="hj-burger" id="hj-burger" title="设置" aria-label="打开挂件设置" aria-expanded="false">☰</button>
         <img class="hj-img" id="hj-img" draggable="false" />
       </div>
@@ -2565,6 +2603,25 @@ export function buildInjectScript({
       if (h > 0) return h + '小时' + (m > 0 ? m + '分' : '');
       return Math.max(1, m) + '分钟';
     }
+    const PET_KEY = 'hajimi_pet_stats_v1';
+    function getPetStats() {
+      const today = new Date().toISOString().slice(0, 10);
+      try {
+        const raw = JSON.parse(readLocal(PET_KEY) || '{}');
+        const total = Math.max(0, Number(raw.total) || 0);
+        const dayCount = raw.day === today ? Math.max(0, Number(raw.today) || 0) : 0;
+        return { day: today, today: dayCount, total };
+      } catch {
+        return { day: today, today: 0, total: 0 };
+      }
+    }
+    function recordPetClick() {
+      const cur = getPetStats();
+      cur.today += 1;
+      cur.total += 1;
+      writeLocal(PET_KEY, JSON.stringify(cur));
+      return cur;
+    }
     function calcDailyBudget(q) {
       const rem = typeof q?.remainingRaw === 'number' ? q.remainingRaw : null;
       const resetMs = Number(q?.weeklyResetMs) || 0;
@@ -2587,11 +2644,14 @@ export function buildInjectScript({
     function bubbleTemplateVars(q, extra) {
       const pct = (value) => value || '--%';
       const budget = calcDailyBudget(q);
+      const pet = getPetStats();
       return Object.assign({
         weekly: pct(q.remainingPct),
         weekly_reset: fmtResetCompact(q.weeklyResetMs) || '--',
         third_reset: fmtResetCompact(q.thirdParty && q.thirdParty.resetMs) || '--',
         daily_budget: budget ? budget.dailyText : '--',
+        pet_today: String(pet.today),
+        pet_total: String(pet.total),
         today: pct(q.usedTodayPct),
         fivehour: pct(q.fiveHourPct),
         quota: pct(q.remainingPct),
@@ -2758,6 +2818,8 @@ export function buildInjectScript({
         } else {
           timerEl.textContent = q.fiveHourPct || '--%';
         }
+        const isThinking = Boolean(hostDiag && hostDiag.activeTurn) && !thought.classList.contains('open') && !menuEl.classList.contains('open');
+        root.classList.toggle('thinking', isThinking);
         const sourceLabel = q.fiveHourSource === 'live' ? '实时' : (q.fiveHourSource === 'cache' ? '缓存' : '无数据');
         ovalEl.title = '账号 ' + (q.accountLabel || '--') + ' · 模型 ' + (q.modelLabel || '自动') + ' · 5h ' + sourceLabel + (q.warnings && q.warnings.length ? ' · ' + q.warnings[0] : '');
         if (bubbleTemplateItem && bubbleCustomEl.style.display !== 'none') renderTemplateCard(bubbleTemplateItem, false, bubbleTemplateExtraVars);
@@ -2782,6 +2844,10 @@ export function buildInjectScript({
       }
       if (q.weeklyResetMs && q.weeklyResetMs > Date.now()) {
         out.push('距离周额度满血复活还有 ' + fmtResetCompact(q.weeklyResetMs) + '～');
+      }
+      const pet = getPetStats();
+      if (pet.today >= 3) {
+        out.push('今天已经被你摸了 ' + pet.today + ' 次头啦，累计 ' + pet.total + ' 次 🐾');
       }
       return out;
     }
@@ -3056,6 +3122,7 @@ export function buildInjectScript({
     }
 
     function handleMascotClick() {
+      recordPetClick();
       if (displayedWait && (bubbleWaitEl.style.display !== 'none' || waitTemplateActive)) {
         playReleasePress();
         // During a wait prompt the character click only
@@ -5405,7 +5472,8 @@ export function buildInjectScript({
               <div style="font-size:11.5px;color:#475569;line-height:1.65;">
                 账号：\${escHtml(maskAccount(q.accountLabel || q.account || '--'))}<br/>
                 模型：\${escHtml(q.modelLabel || q.model || '自动')} · 5h：\${escHtml(sourceLabel(q.fiveHourSource))} · 第三方周：\${escHtml(q.thirdParty?.remainingPct || '--%')}\${q.thirdParty?.resetMs ? '（' + escHtml(fmtResetCompact(q.thirdParty.resetMs)) + '后重置）' : ''}<br/>
-                周样本：\${escHtml(formatAge(q.freshness ? q.freshness.weeklyAgeMs : null))} · 5h 样本：\${escHtml(formatAge(q.freshness ? q.freshness.fiveHourAgeMs : null))}
+                周样本：\${escHtml(formatAge(q.freshness ? q.freshness.weeklyAgeMs : null))} · 5h 样本：\${escHtml(formatAge(q.freshness ? q.freshness.fiveHourAgeMs : null))}<br/>
+                摸头互动：今日 \${escHtml(String(getPetStats().today))} 次 · 累计 \${escHtml(String(getPetStats().total))} 次 🐾
               </div>
               \${warnings}
             </div>
