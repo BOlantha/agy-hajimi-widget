@@ -193,14 +193,14 @@ export function buildInjectScript({
         white-space: nowrap;
       }
       #\${ROOT_ID} .hj-title {
-        font-size: calc(var(--hj-u) * 62);
+        font-size: calc(var(--hj-u) * 58);
         font-weight: 700;
         color: var(--hj-frame-text, #536ba9);
         letter-spacing: 0.3px;
-        line-height: 1.15;
+        line-height: 1.08;
       }
       #\${ROOT_ID} .hj-big {
-        font-size: calc(var(--hj-u) * 125);
+        font-size: calc(var(--hj-u) * 124);
         font-weight: 800;
         background-image: linear-gradient(90deg, rgb(32, 49, 112), rgb(52, 76, 146), rgb(74, 102, 180), rgb(100, 126, 210), rgb(130, 132, 224), rgb(130, 132, 224), rgb(100, 126, 210), rgb(74, 102, 180), rgb(52, 76, 146), rgb(32, 49, 112));
         background-size: 200% auto;
@@ -210,8 +210,8 @@ export function buildInjectScript({
         -webkit-text-fill-color: transparent;
         text-shadow: none;
         animation: hj-shimmer 2.8s linear infinite;
-        line-height: 1.05;
-        margin: calc(var(--hj-u) * 2) 0 calc(var(--hj-u) * 3);
+        line-height: 0.94;
+        margin: calc(var(--hj-u) * -4) 0 calc(var(--hj-u) * -2);
       }
       @keyframes hj-shimmer {
         0% { background-position: 0% 0; }
