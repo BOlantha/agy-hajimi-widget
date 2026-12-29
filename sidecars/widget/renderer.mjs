@@ -308,6 +308,22 @@ export function buildInjectScript({
       #\${ROOT_ID}.flipped .hj-burger { right: auto; left: 2px; }
       #\${ROOT_ID}.hide-burger .hj-burger { display: none; }
 
+      #\${ROOT_ID} .hj-status-row.warn .hj-tag {
+        background: linear-gradient(145deg, #fbbf24 0%, #f59e0b 55%, #d97706 100%);
+        box-shadow: inset 0 1px 0 rgba(255,255,255,0.35), 0 1px 4px rgba(245, 158, 11, 0.28);
+      }
+      #\${ROOT_ID} .hj-status-row.warn .hj-timer {
+        color: #d97706;
+        border-bottom-color: #d97706;
+      }
+      #\${ROOT_ID} .hj-status-row.low .hj-tag {
+        background: linear-gradient(145deg, #f87171 0%, #ef4444 55%, #dc2626 100%);
+        box-shadow: inset 0 1px 0 rgba(255,255,255,0.35), 0 1px 4px rgba(239, 68, 68, 0.28);
+      }
+      #\${ROOT_ID} .hj-status-row.low .hj-timer {
+        color: #dc2626;
+        border-bottom-color: #dc2626;
+      }
       #\${ROOT_ID} .hj-menu {
         position: absolute;
         bottom: calc(100% + 10px);
@@ -384,9 +400,9 @@ export function buildInjectScript({
         background: #243573;
         color: #ffffff;
         border: none;
-        border-radius: 8px;
-        padding: 5px 11px;
-        font-size: 12px;
+        border-radius: 7px;
+        padding: 4px 9px;
+        font-size: 11.5px;
         font-weight: 700;
         cursor: pointer;
         transition: background 0.15s ease, transform 0.1s ease;
@@ -958,61 +974,49 @@ export function buildInjectScript({
           <div class="hj-notice-body" id="hj-notice-body"></div>
         </div>
       </div>
-      <div class="hj-menu" id="hj-menu">
+      <div class="hj-menu" id="hj-menu" style="padding:10px 12px 8px;gap:6px;width:274px;">
         <div class="hj-row">
-          <span class="hj-lbl">角色</span>
+          <span class="hj-lbl" style="min-width:34px;">角色</span>
           <select class="hj-sel" id="hj-s-role"></select>
           <button class="hj-nbtn" id="hj-s-import-role">导入</button>
         </div>
         <div class="hj-row">
-          <span class="hj-lbl">大小</span>
+          <span class="hj-lbl" style="min-width:34px;">大小</span>
           <input class="hj-range" id="hj-s-size" type="range" min="120" max="260" step="2" />
-          <input class="hj-num" id="hj-s-size-n" type="number" min="120" max="260" />
+          <input class="hj-num" id="hj-s-size-n" type="number" min="120" max="260" style="width:48px;" />
         </div>
         <div class="hj-row">
-          <span class="hj-lbl">音效与提示</span>
-          <button class="hj-nbtn" id="hj-s-sound-panel" style="flex:1;">音效/提示泡泡设置</button>
+          <span class="hj-lbl" style="min-width:34px;">音效</span>
+          <button class="hj-nbtn" id="hj-s-sound-panel" style="flex:1;">音效/提示设置</button>
+          <button class="hj-nbtn ghost" id="hj-s-audio-panel" style="flex:1;">音频管理</button>
         </div>
         <div class="hj-row">
-          <span class="hj-lbl">气泡全局开关</span>
-          <input class="hj-chk" id="hj-s-bubble" type="checkbox" />
-          <button class="hj-nbtn" id="hj-s-bubble-panel" style="flex:1;">哈基米语录设置</button>
-        </div>
-        <div class="hj-row">
-          <span class="hj-lbl">气泡编辑</span>
-          <button class="hj-nbtn ghost" id="hj-s-bubble-editor" style="flex:1;">点击序列 / 模块排版 / 图库</button>
-        </div>
-        <div class="hj-row">
-          <span class="hj-lbl">音频管理</span>
-          <button class="hj-nbtn ghost" id="hj-s-audio-panel" style="flex:1;">音频片段 / 音效组</button>
+          <span class="hj-lbl" style="min-width:34px;">气泡</span>
+          <input class="hj-chk" id="hj-s-bubble" type="checkbox" title="气泡全局开关" />
+          <button class="hj-nbtn" id="hj-s-bubble-panel" style="flex:1;">语录</button>
+          <button class="hj-nbtn ghost" id="hj-s-bubble-editor" style="flex:1;">气泡编辑</button>
         </div>
         <div class="hj-div"></div>
         <div class="hj-row">
-          <span class="hj-lbl">避让滚动条</span>
-          <input class="hj-chk" id="hj-s-sb" type="checkbox" />
-          <span style="font-size:12px;color:#64748b;margin-left:4px;">宽度</span>
-          <input class="hj-num" id="hj-s-sbw" type="number" min="0" max="60" style="width:44px;" />
-          <span style="font-size:12px;color:#64748b;">px</span>
+          <span class="hj-lbl" style="min-width:44px;">避滚动</span>
+          <input class="hj-chk" id="hj-s-sb" type="checkbox" title="避让滚动条" />
+          <input class="hj-num" id="hj-s-sbw" type="number" min="0" max="60" style="width:40px;" title="滚动条宽度(px)" />
+          <span style="font-size:11px;color:#64748b;">px</span>
+          <span class="hj-lbl" style="margin-left:auto;min-width:0;">隐藏☰</span>
+          <input class="hj-chk" id="hj-s-hideb" type="checkbox" title="隐藏菜单按钮" />
         </div>
         <div class="hj-row">
-          <span class="hj-lbl">吸附与翻转</span>
-          <button class="hj-nbtn" id="hj-s-snap-panel">自定义</button>
-          <button class="hj-nbtn ghost" id="hj-s-reset" style="margin-left:auto;">重置右下角</button>
+          <span class="hj-lbl" style="min-width:34px;">位置</span>
+          <button class="hj-nbtn" id="hj-s-snap-panel">吸附设置</button>
+          <button class="hj-nbtn ghost" id="hj-s-reset">重置</button>
+          <button class="hj-nbtn ghost" id="hj-s-hide" style="margin-left:auto;">隐藏(Alt+H)</button>
         </div>
         <div class="hj-row">
-          <span class="hj-lbl">隐藏菜单按钮</span>
-          <input class="hj-chk" id="hj-s-hideb" type="checkbox" />
-          <button class="hj-nbtn ghost" id="hj-s-hide" style="margin-left:auto;">隐藏挂件 (Alt+H)</button>
+          <span class="hj-lbl" style="min-width:34px;">更多</span>
+          <button class="hj-nbtn ghost" id="hj-s-res-panel" style="flex:1;">资源管理</button>
+          <button class="hj-nbtn ghost" id="hj-s-diag" style="flex:1;">额度与诊断</button>
         </div>
-        <div class="hj-row">
-          <span class="hj-lbl">资源管理</span>
-          <button class="hj-nbtn ghost" id="hj-s-res-panel" style="flex:1;">管理</button>
-        </div>
-        <div class="hj-row">
-          <span class="hj-lbl">额度与诊断</span>
-          <button class="hj-nbtn ghost" id="hj-s-diag" style="flex:1;">数据来源 / 提示范围</button>
-        </div>
-        <button class="hj-banner" id="hj-s-ledger">- = 哈基米记账 = -</button>
+        <button class="hj-banner" id="hj-s-ledger" style="padding:6px 0;font-size:12.5px;">- = 哈基米记账 = -</button>
         <button class="hj-ver" id="hj-s-about" type="button" title="关于 / 检查更新 / 自检">v${version || '0.1.2'} · 关于与检查更新</button>
       </div>
       <div class="hj-stage" id="hj-stage" role="button" tabindex="0" aria-label="哈基米角色：左键互动，右键或点菜单打开设置，拖动磁吸" title="左键互动 / 右键或点☰打开设置 / 拖动磁吸 / Alt+H 隐藏">
@@ -2738,6 +2742,12 @@ export function buildInjectScript({
           thirdEl.style.display = 'none';
           thirdEl.textContent = '';
         }
+        const statusRowEl = tagEl ? tagEl.parentElement : null;
+        if (statusRowEl) {
+          const f5 = typeof q.fiveHourRaw === 'number' ? q.fiveHourRaw : null;
+          statusRowEl.classList.toggle('low', f5 != null && f5 < 20);
+          statusRowEl.classList.toggle('warn', f5 != null && f5 >= 20 && f5 < 50);
+        }
         tagEl.textContent = quotaRefreshOpId ? '↻' : (Date.now() - quotaRefreshFailedAt < 6000 ? '!' : '5h');
         if (q.fiveHourResetMs) {
           const left = q.fiveHourResetMs - Date.now();
@@ -2757,8 +2767,28 @@ export function buildInjectScript({
     window.__hajimi_telemetry_timer__ = setInterval(readTelemetry, 1000);
     readTelemetry();
 
+    function buildLiveQuotePool() {
+      const q = window.__hajimi_quota__ || {};
+      const out = [];
+      const dayStart = new Date();
+      dayStart.setHours(0, 0, 0, 0);
+      const todayTurns = (recordsState || []).filter((r) => r && Number(r.ts) >= dayStart.getTime()).length;
+      const b = calcDailyBudget(q);
+      if (b && q.remainingPct && q.remainingPct !== '--%') {
+        out.push('周额度还剩 ' + q.remainingPct + '，建议每天 ' + b.dailyText + '，节奏' + b.tag + ' ✨');
+      }
+      if (todayTurns > 0 && q.usedTodayPct && q.usedTodayPct !== '--%') {
+        out.push('今天已陪你完成 ' + todayTurns + ' 轮对话，今日已用 ' + q.usedTodayPct + ' 🐾');
+      }
+      if (q.weeklyResetMs && q.weeklyResetMs > Date.now()) {
+        out.push('距离周额度满血复活还有 ' + fmtResetCompact(q.weeklyResetMs) + '～');
+      }
+      return out;
+    }
     function pickQuote() {
-      const arr = state.quotes && state.quotes.length ? state.quotes : defQuotes;
+      const base = state.quotes && state.quotes.length ? state.quotes : defQuotes;
+      const live = buildLiveQuotePool();
+      const arr = live.length ? base.concat(live) : base;
       if (arr.length === 1) return arr[0];
       let idx = Math.floor(Math.random() * arr.length);
       if (idx === lastQuoteIdx) idx = (idx + 1) % arr.length;
