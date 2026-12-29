@@ -157,6 +157,9 @@ export function buildInjectScript({
         pointer-events: none;
         transition: opacity 0.14s ease, transform 0.3s ease;
       }
+      #\${ROOT_ID}.flipped .hj-oval > .hj-bubble-layer {
+        left: calc(100% - var(--hj-safe-x, 44.25%));
+      }
       #\${ROOT_ID} .hj-thought-wrap.open .hj-oval > .hj-bubble-layer {
         opacity: 1;
         transition: opacity 0.14s ease 0.26s, transform 0.3s ease;
