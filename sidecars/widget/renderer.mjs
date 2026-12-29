@@ -2647,6 +2647,16 @@ export function buildInjectScript({
         sceneOpen(() => setBubbleMode('quote', msg), 9000);
       }
     }
+    const TODO_KEY = 'hajimi_todos_v1';
+    function getTodos() {
+      try {
+        const arr = JSON.parse(readLocal(TODO_KEY) || '[]');
+        return Array.isArray(arr) ? arr.filter((x) => x && typeof x.text === 'string').slice(0, 30) : [];
+      } catch { return []; }
+    }
+    function saveTodos(list) {
+      writeLocal(TODO_KEY, JSON.stringify((Array.isArray(list) ? list : []).slice(0, 30)));
+    }
     const PET_KEY = 'hajimi_pet_stats_v1';
     function getPetStats() {
       const today = new Date().toISOString().slice(0, 10);
@@ -2689,6 +2699,7 @@ export function buildInjectScript({
       const pct = (value) => value || '--%';
       const budget = calcDailyBudget(q);
       const pet = getPetStats();
+      const openTodos = getTodos().filter((x) => !x.done).length;
       return Object.assign({
         weekly: pct(q.remainingPct),
         weekly_reset: fmtResetCompact(q.weeklyResetMs) || '--',
@@ -2696,6 +2707,7 @@ export function buildInjectScript({
         daily_budget: budget ? budget.dailyText : '--',
         pet_today: String(pet.today),
         pet_total: String(pet.total),
+        todo_count: String(openTodos),
         today: pct(q.usedTodayPct),
         fivehour: pct(q.fiveHourPct),
         quota: pct(q.remainingPct),
@@ -2893,6 +2905,10 @@ export function buildInjectScript({
       const pet = getPetStats();
       if (pet.today >= 3) {
         out.push('今天已经被你摸了 ' + pet.today + ' 次头啦，累计 ' + pet.total + ' 次 🐾');
+      }
+      const pendingTodos = getTodos().filter((x) => !x.done);
+      if (pendingTodos.length > 0) {
+        out.push('小本本里还有 ' + pendingTodos.length + ' 条待办没做完哦：' + pendingTodos[0].text.slice(0, 18) + ' 📝');
       }
       return out;
     }
@@ -5533,6 +5549,18 @@ export function buildInjectScript({
                 '<label style="display:inline-flex;align-items:center;gap:4px;font-size:11px;color:#475569;cursor:pointer;"><input class="hj-chk" id="ml-ft-loop" type="checkbox" ' + (ft && ft.loop ? 'checked' : '') + ' style="width:14px;height:14px;"/>循环</label>' +
                 (rem ? '<button class="hj-mbtn danger" id="ml-ft-stop" style="padding:3px 8px;font-size:11px;margin-left:auto;">取消</button>' : '') + '</div></div>';
             })()}
+            \${(() => {
+              const todos = getTodos();
+              const openCnt = todos.filter((x) => !x.done).length;
+              const doneCnt = todos.length - openCnt;
+              const itemsHtml = todos.length
+                ? todos.map((t) => '<div class="hj-mrow" style="gap:6px;padding:3px 0;border-bottom:1px dashed #e2e8f0;"><input class="hj-chk" type="checkbox" data-todo-toggle="' + escHtml(t.id) + '" ' + (t.done ? 'checked' : '') + ' style="width:14px;height:14px;"/><span style="flex:1;font-size:12px;' + (t.done ? 'text-decoration:line-through;color:#94a3b8;' : 'color:#1e293b;') + '">' + escHtml(t.text) + '</span><button class="hj-mbtn ghost" data-todo-del="' + escHtml(t.id) + '" style="padding:1px 6px;font-size:10.5px;">×</button></div>').join('')
+                : '<div style="font-size:11px;color:#94a3b8;text-align:center;padding:4px 0;">暂无待办，随手记一条吧～</div>';
+              return '<details class="hj-card hj-fold" ' + (openCnt > 0 ? 'open' : '') + ' style="padding:8px 11px;"><summary class="hj-card-t"><span>📝 哈基米小便签</span><span style="font-weight:500;color:#64748b;">待办 ' + openCnt + ' 条</span></summary>' +
+                '<div class="hj-mrow" style="gap:6px;margin-top:6px;"><input class="hj-sel" id="ml-todo-inp" type="text" maxlength="60" placeholder="输入临时待办，回车添加…"/><button class="hj-mbtn" id="ml-todo-add" style="padding:4px 10px;font-size:11.5px;">添加</button>' +
+                (doneCnt > 0 ? '<button class="hj-mbtn ghost" id="ml-todo-clr" style="padding:4px 8px;font-size:11px;">清已完成</button>' : '') + '</div>' +
+                '<div style="max-height:120px;overflow-y:auto;margin-top:4px;">' + itemsHtml + '</div></details>';
+            })()}
             <div class="hj-card">
               <div class="hj-card-t"><span>额度来源与新鲜度</span><span style="font-weight:500;color:#64748b;">\${escHtml(maskAccount(q.accountLabel || q.account || '未选择账号'))}</span></div>
               <div style="font-size:11.5px;color:#475569;line-height:1.65;">
@@ -5653,6 +5681,33 @@ export function buildInjectScript({
           });
           const ftStop = bd.querySelector('#ml-ft-stop');
           if (ftStop) ftStop.onclick = () => { setFocusTimer(0); render(); };
+          const todoAdd = () => {
+            const inp = bd.querySelector('#ml-todo-inp');
+            const text = String(inp?.value || '').trim().slice(0, 60);
+            if (!text) return;
+            const list = getTodos();
+            list.unshift({ id: 'td_' + Date.now().toString(36), text, done: false });
+            saveTodos(list);
+            render();
+          };
+          const todoBtn = bd.querySelector('#ml-todo-add');
+          if (todoBtn) todoBtn.onclick = todoAdd;
+          const todoInp = bd.querySelector('#ml-todo-inp');
+          if (todoInp) todoInp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); todoAdd(); } };
+          bd.querySelectorAll('[data-todo-toggle]').forEach((chk) => {
+            chk.onchange = () => {
+              const list = getTodos().map((t) => t.id === chk.dataset.todoToggle ? Object.assign({}, t, { done: chk.checked }) : t);
+              saveTodos(list); render();
+            };
+          });
+          bd.querySelectorAll('[data-todo-del]').forEach((btn) => {
+            btn.onclick = () => {
+              saveTodos(getTodos().filter((t) => t.id !== btn.dataset.todoDel));
+              render();
+            };
+          });
+          const todoClr = bd.querySelector('#ml-todo-clr');
+          if (todoClr) todoClr.onclick = () => { saveTodos(getTodos().filter((t) => !t.done)); render(); };
           const undoBtn = bd.querySelector('#ml-undo-del');
           if (undoBtn) undoBtn.onclick = () => {
             if (!undoRecord) return;
