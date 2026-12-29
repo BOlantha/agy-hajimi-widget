@@ -412,6 +412,41 @@ function rememberProcessed(processed, item) {
   }
 }
 
+function sanitizeTodosList(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const item of raw.slice(0, 30)) {
+    if (typeof item === 'string' && item.trim()) {
+      out.push({ id: 'td_' + out.length + '_' + Date.now().toString(36), text: item.trim().slice(0, 60), done: false });
+    } else if (item && typeof item === 'object' && typeof item.text === 'string' && item.text.trim()) {
+      out.push({
+        id: String(item.id || ('td_' + out.length)).slice(0, 40),
+        text: item.text.trim().slice(0, 60),
+        done: Boolean(item.done),
+      });
+    }
+  }
+  return out;
+}
+
+function readTodosFile(dataDir) {
+  if (!dataDir) return null;
+  const file = path.join(dataDir, 'todos.json');
+  try {
+    if (!fs.existsSync(file)) return null;
+    return sanitizeTodosList(JSON.parse(fs.readFileSync(file, 'utf8')));
+  } catch {
+    return null;
+  }
+}
+
+function writeTodosFile(dataDir, list) {
+  if (!dataDir) return;
+  fs.mkdirSync(dataDir, { recursive: true });
+  const file = path.join(dataDir, 'todos.json');
+  fs.writeFileSync(file, JSON.stringify(sanitizeTodosList(list), null, 2), 'utf8');
+}
+
 export async function syncOnce(options = {}) {
   const force = options.force === true;
   const port = options.port || getCdpPort();
@@ -491,6 +526,7 @@ export async function syncOnce(options = {}) {
       : (events.done
           ? { started: events.started, done: { ...events.done, notify: target.id === notifyTargetId } }
           : events);
+    const diskTodos = readTodosFile(storeDiag.dataDir);
     const hostPayload = {
       quota,
       activeSessionId,
@@ -498,6 +534,7 @@ export async function syncOnce(options = {}) {
       waits,
       store: ts.sentStoreRev !== store.rev ? store.getStateBundle() : null,
       diag,
+      ...(diskTodos !== null ? { todos: diskTodos } : {}),
     };
     const updateExpression =
       `(() => { const u = window.__hajimi_widget_update__; ` +
@@ -539,6 +576,15 @@ export async function syncOnce(options = {}) {
                 for (const key of op.keys) {
                   if (typeof key === 'string' && key) requestedKeys.push(key);
                 }
+              }
+              continue;
+            }
+            if (op.type === 'todos.save') {
+              try {
+                writeTodosFile(storeDiag.dataDir, op.todos);
+                results.push({ id: op.id, ok: true });
+              } catch (error) {
+                results.push({ id: op.id, ok: false, error: String(error?.message || error) });
               }
               continue;
             }

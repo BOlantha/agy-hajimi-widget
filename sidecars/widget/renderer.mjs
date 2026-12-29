@@ -2654,8 +2654,10 @@ export function buildInjectScript({
         return Array.isArray(arr) ? arr.filter((x) => x && typeof x.text === 'string').slice(0, 30) : [];
       } catch { return []; }
     }
-    function saveTodos(list) {
-      writeLocal(TODO_KEY, JSON.stringify((Array.isArray(list) ? list : []).slice(0, 30)));
+    function saveTodos(list, syncToHost = true) {
+      const clean = (Array.isArray(list) ? list : []).slice(0, 30);
+      writeLocal(TODO_KEY, JSON.stringify(clean));
+      if (syncToHost) queueOp('todos.save', { todos: clean });
     }
     const PET_KEY = 'hajimi_pet_stats_v1';
     function getPetStats() {
@@ -6331,6 +6333,13 @@ export function buildInjectScript({
       }
       if (typeof payload.activeSessionId === 'string') activeSessionId = payload.activeSessionId;
       if (payload.store) applyStoreBundle(payload.store);
+      if (Array.isArray(payload.todos) && !outbox.some((op) => op && op.type === 'todos.save')) {
+        const curJson = readLocal(TODO_KEY) || '[]';
+        const nextJson = JSON.stringify(payload.todos.slice(0, 30));
+        if (curJson !== nextJson) {
+          saveTodos(payload.todos, false);
+        }
+      }
       if (payload.diag && typeof payload.diag === 'object') hostDiag = Object.assign({}, payload.diag);
       if (Array.isArray(payload.waits)) hostDiag.waits = payload.waits;
       if (payload.events && typeof payload.events === 'object') {
