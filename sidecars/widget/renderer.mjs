@@ -2524,12 +2524,33 @@ export function buildInjectScript({
       if (h > 0) return h + '小时' + (m > 0 ? m + '分' : '');
       return Math.max(1, m) + '分钟';
     }
+    function calcDailyBudget(q) {
+      const rem = typeof q?.remainingRaw === 'number' ? q.remainingRaw : null;
+      const resetMs = Number(q?.weeklyResetMs) || 0;
+      if (rem == null || !resetMs || resetMs <= Date.now()) return null;
+      const daysLeft = Math.max(0.01, (resetMs - Date.now()) / 86400000);
+      const daily = Math.min(rem, rem / Math.max(1, daysLeft));
+      const usedToday = typeof q?.usedTodayRaw === 'number' ? q.usedTodayRaw : 0;
+      let tag = '健康';
+      let color = '#2563eb';
+      let bg = '#eff6ff';
+      if (daysLeft >= 1 && usedToday > daily * 1.15 && usedToday >= 3) {
+        tag = '偏快'; color = '#b45309'; bg = '#fef3c7';
+      } else if (daily < 8) {
+        tag = '省着用'; color = '#b91c1c'; bg = '#fee2e2';
+      } else if (daily >= 25) {
+        tag = '宽裕'; color = '#15803d'; bg = '#dcfce7';
+      }
+      return { daily, dailyText: daily.toFixed(1) + '%/天', daysLeft, tag, color, bg };
+    }
     function bubbleTemplateVars(q, extra) {
       const pct = (value) => value || '--%';
+      const budget = calcDailyBudget(q);
       return Object.assign({
         weekly: pct(q.remainingPct),
         weekly_reset: fmtResetCompact(q.weeklyResetMs) || '--',
         third_reset: fmtResetCompact(q.thirdParty && q.thirdParty.resetMs) || '--',
+        daily_budget: budget ? budget.dailyText : '--',
         today: pct(q.usedTodayPct),
         fivehour: pct(q.fiveHourPct),
         quota: pct(q.remainingPct),
@@ -3999,7 +4020,7 @@ export function buildInjectScript({
             </details>
             <details class="hj-card hj-fold" open>
               <summary class="hj-card-t"><span>提示与预警文案 · 可展开编辑</span></summary>
-              <div style="font-size:10.5px;color:#64748b;line-height:1.5;">支持占位符：{weekly} 周剩余 / {weekly_reset} 周重置 / {third_reset} 第三方周重置 / {today} 今日已用 / {fivehour} 5h 剩余 / {spent} 本轮消耗 / {threshold} 阈值 / {quota} 同 {weekly}。留空会恢复默认。</div>
+              <div style="font-size:10.5px;color:#64748b;line-height:1.5;">支持占位符：{weekly} 周剩余 / {weekly_reset} 周重置 / {daily_budget} 每日建议预算 / {third_reset} 第三方周重置 / {today} 今日已用 / {fivehour} 5h 剩余 / {spent} 本轮消耗 / {threshold} 阈值 / {quota} 同 {weekly}。留空会恢复默认。</div>
               <div class="hj-mrow"><span class="hj-mlbl">气泡标题</span><input class="hj-textarea" id="m-tpl-bubble" style="min-height:0;padding:4px 7px;" /></div>
               <div class="hj-mrow"><span class="hj-mlbl">本轮消耗</span><input class="hj-textarea" id="m-tpl-spent" style="min-height:0;padding:4px 7px;" /></div>
               <div class="hj-mrow"><span class="hj-mlbl">本轮未观测</span><input class="hj-textarea" id="m-tpl-unknown" style="min-height:0;padding:4px 7px;" /></div>
@@ -5298,6 +5319,11 @@ export function buildInjectScript({
               <div class="hj-stat-box"><div class="hj-stat-k">今日已用</div><div class="hj-stat-v">\${escHtml(q.usedTodayPct || '--%')}</div></div>
               <div class="hj-stat-box"><div class="hj-stat-k">5h 剩余</div><div class="hj-stat-v">\${escHtml(q.fiveHourPct || '--%')}</div>\${q.fiveHourResetMs && q.fiveHourResetMs > Date.now() ? '<div style="font-size:10px;color:#16a34a;margin-top:2px;">' + escHtml(fmtDur(q.fiveHourResetMs - Date.now())) + '后重置</div>' : ''}</div>
             </div>
+            \${(() => {
+              const b = calcDailyBudget(q);
+              if (!b) return '';
+              return '<div class="hj-card" style="padding:8px 11px;"><div class="hj-mrow" style="justify-content:space-between;"><span style="font-size:12px;font-weight:700;color:#223670;">每日建议预算 <span style="color:#1e40af;">' + escHtml(b.dailyText) + '</span></span><span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;color:' + b.color + ';background:' + b.bg + ';">节奏' + escHtml(b.tag) + '</span></div></div>';
+            })()}
             <div class="hj-card">
               <div class="hj-card-t"><span>额度来源与新鲜度</span><span style="font-weight:500;color:#64748b;">\${escHtml(maskAccount(q.accountLabel || q.account || '未选择账号'))}</span></div>
               <div style="font-size:11.5px;color:#475569;line-height:1.65;">
@@ -5572,7 +5598,70 @@ export function buildInjectScript({
             '<div class="hj-card"><div class="hj-card-t">自检操作</div>' +
             '<div class="hj-mrow" style="flex-wrap:wrap;gap:6px;"><button class="hj-mbtn" id="about-copy" style="white-space:nowrap;">复制诊断信息</button><button class="hj-mbtn ghost" id="about-update" style="white-space:nowrap;">检查更新</button><a class="hj-mbtn ghost" href="https://github.com/BOlantha/agy-hajimi-widget" target="_blank" rel="noreferrer noopener" style="text-decoration:none;white-space:nowrap;">GitHub 仓库</a></div>' +
             '<div id="about-status" style="font-size:11.5px;color:#334155;font-weight:600;min-height:16px;"></div>' +
-            '<div style="font-size:10.5px;color:#64748b;">仓库地址：github.com/BOlantha/agy-hajimi-widget（点击“检查更新”查询最新 Release / Tag）。</div></div>';
+            '<div style="font-size:10.5px;color:#64748b;">仓库地址：github.com/BOlantha/agy-hajimi-widget（点击“检查更新”查询最新 Release / Tag）。</div></div>' +
+            '<div class="hj-card"><div class="hj-card-t">配置备份与迁移</div>' +
+            '<div class="hj-mrow" style="flex-wrap:wrap;gap:6px;"><button class="hj-mbtn" id="about-export-cfg" style="white-space:nowrap;">导出配置 JSON</button><button class="hj-mbtn ghost" id="about-import-cfg" style="white-space:nowrap;">导入配置 JSON</button></div>' +
+            '<div id="about-cfg-status" style="font-size:11px;color:#475569;min-height:14px;">导出当前所有气泡框、语录、音量、吸附与角色排序设置，换机或重装可一键恢复。</div></div>';
+          const expCfg = bd.querySelector('#about-export-cfg');
+          if (expCfg) expCfg.onclick = () => {
+            try {
+              const payload = {
+                app: 'agy-hajimi-widget',
+                version: APP.version || '0.1.2',
+                exportedAt: new Date().toISOString(),
+                settings: cloneJson(state),
+              };
+              const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = 'hajimi-widget-config-' + new Date().toISOString().slice(0, 10) + '.json';
+              document.body.appendChild(a);
+              a.click();
+              a.remove();
+              setTimeout(() => URL.revokeObjectURL(url), 1000);
+              const cst = bd.querySelector('#about-cfg-status');
+              if (cst) cst.textContent = '✅ 已导出配置 JSON 文件';
+            } catch {
+              const cst = bd.querySelector('#about-cfg-status');
+              if (cst) cst.textContent = '导出失败，请重试';
+            }
+          };
+          const impCfg = bd.querySelector('#about-import-cfg');
+          if (impCfg) impCfg.onclick = () => {
+            const inp = document.createElement('input');
+            inp.type = 'file';
+            inp.accept = '.json,application/json';
+            inp.onchange = () => {
+              const f = inp.files && inp.files[0];
+              if (!f) return;
+              const reader = new FileReader();
+              reader.onload = () => {
+                const cst = bd.querySelector('#about-cfg-status');
+                try {
+                  const parsed = JSON.parse(String(reader.result || ''));
+                  const rawSettings = parsed && typeof parsed === 'object' && parsed.settings && typeof parsed.settings === 'object'
+                    ? parsed.settings
+                    : parsed;
+                  if (!rawSettings || typeof rawSettings !== 'object' || Array.isArray(rawSettings)) {
+                    throw new Error('无效的配置文件格式');
+                  }
+                  const clean = sanitizeClientSettings(Object.assign({}, state, rawSettings));
+                  Object.assign(state, clean);
+                  save();
+                  applyPos();
+                  applyFrame(state.bubbleFrameId);
+                  refreshRoleSelect();
+                  readTelemetry();
+                  if (cst) cst.textContent = '✅ 已导入配置并立即生效';
+                } catch (err) {
+                  if (cst) cst.textContent = '导入失败：' + String(err?.message || 'JSON 格式无效');
+                }
+              };
+              reader.readAsText(f);
+            };
+            inp.click();
+          };
           const copy = bd.querySelector('#about-copy');
           if (copy) copy.onclick = () => {
             const ok = copyPlainText(buildAboutDiagnostics());
