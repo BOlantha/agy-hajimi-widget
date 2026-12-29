@@ -8,7 +8,7 @@
 Live Gemini Weekly & 5h Quota · 3P Weekly Quota · Token Ledger · Pomodoro & Mini Todo · Squishy Audio Feedback · Customizable Comic Speech Bubbles
 
 [![GitHub Repo](https://img.shields.io/badge/GitHub-BOlantha%2Fagy--hajimi--widget-223670?style=flat-square&logo=github)](https://github.com/BOlantha/agy-hajimi-widget)
-[![Version](https://img.shields.io/badge/version-0.1.2-5a70c4?style=flat-square)](#)
+[![Version](https://img.shields.io/badge/version-0.1.3-5a70c4?style=flat-square)](#)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/Antigravity-Desktop%20Plugin-34c759?style=flat-square)](#)
 [![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?style=flat-square&logo=node.js&logoColor=white)](#)

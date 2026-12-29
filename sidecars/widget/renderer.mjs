@@ -1068,7 +1068,7 @@ export function buildInjectScript({
           <button class="hj-nbtn ghost" id="hj-s-diag" style="flex:1;">额度与诊断</button>
         </div>
         <button class="hj-banner" id="hj-s-ledger" style="padding:6px 0;font-size:12.5px;">- = 哈基米记账 = -</button>
-        <button class="hj-ver" id="hj-s-about" type="button" title="关于 / 检查更新 / 自检">v${version || '0.1.2'} · 关于与检查更新</button>
+        <button class="hj-ver" id="hj-s-about" type="button" title="关于 / 检查更新 / 自检">v${version || '0.1.3'} · 关于与检查更新</button>
       </div>
       <div class="hj-stage" id="hj-stage" role="button" tabindex="0" aria-label="哈基米角色：左键互动，右键或点菜单打开设置，拖动磁吸" title="左键互动 / 右键或点☰打开设置 / 拖动磁吸 / Alt+H 隐藏">
         <img class="hj-img" id="hj-img" draggable="false" />
