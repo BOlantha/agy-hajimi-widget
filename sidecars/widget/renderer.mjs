@@ -284,8 +284,9 @@ export function buildInjectScript({
       }
       #\${ROOT_ID} .hj-thinking {
         position: absolute;
-        top: 6px;
-        left: 6px;
+        top: calc(var(--hj-base) - var(--hj-img-h) + 6px);
+        right: calc(var(--hj-img-w) - 46px);
+        left: auto;
         z-index: 3;
         pointer-events: none;
         display: inline-flex;
@@ -300,7 +301,7 @@ export function buildInjectScript({
         transform: translate3d(0, 4px, 0) scale(0.85);
         transition: opacity 0.22s ease, transform 0.22s ease;
       }
-      #\${ROOT_ID}.flipped .hj-thinking { left: auto; right: 6px; }
+      #\${ROOT_ID}.flipped .hj-thinking { right: auto; left: calc(var(--hj-img-w) - 46px); }
       #\${ROOT_ID}.thinking .hj-thinking {
         opacity: 1;
         transform: translate3d(0, 0, 0) scale(1);
@@ -486,8 +487,8 @@ export function buildInjectScript({
       #\${ROOT_ID} .hj-stage {
         position: absolute;
         opacity: var(--hj-idle-opacity, 1);
-        transition: opacity 0.22s ease;
         right: 0;
+        left: auto;
         bottom: 0;
         width: var(--hj-img-w);
         pointer-events: auto;
@@ -495,7 +496,7 @@ export function buildInjectScript({
         display: flex;
         align-items: flex-end;
         justify-content: center;
-        transition: transform 0.3s ease;
+        transition: opacity 0.22s ease, transform 0.3s ease;
       }
       #\${ROOT_ID} .hj-stage:active { cursor: grabbing; }
       #\${ROOT_ID} .hj-img {
@@ -516,6 +517,8 @@ export function buildInjectScript({
         opacity: 1;
       }
       #\${ROOT_ID}.flipped .hj-stage {
+        right: auto;
+        left: 0;
         transform: scaleX(-1);
       }
       #\${ROOT_ID} .hj-bubble-custom {
@@ -1065,10 +1068,10 @@ export function buildInjectScript({
         <button class="hj-ver" id="hj-s-about" type="button" title="关于 / 检查更新 / 自检">v${version || '0.1.2'} · 关于与检查更新</button>
       </div>
       <div class="hj-stage" id="hj-stage" role="button" tabindex="0" aria-label="哈基米角色：左键互动，右键或点菜单打开设置，拖动磁吸" title="左键互动 / 右键或点☰打开设置 / 拖动磁吸 / Alt+H 隐藏">
-        <div class="hj-thinking" id="hj-thinking" aria-hidden="true"><i></i><i></i><i></i></div>
-        <button class="hj-burger" id="hj-burger" title="设置" aria-label="打开挂件设置" aria-expanded="false">☰</button>
         <img class="hj-img" id="hj-img" draggable="false" />
       </div>
+      <div class="hj-thinking" id="hj-thinking" aria-hidden="true"><i></i><i></i><i></i></div>
+      <button class="hj-burger" id="hj-burger" title="设置" aria-label="打开挂件设置" aria-expanded="false">☰</button>
     \`;
     document.body.appendChild(root);
 
@@ -1100,12 +1103,15 @@ export function buildInjectScript({
     const timerEl = root.querySelector('#hj-timer');
     const menuEl = root.querySelector('#hj-menu');
     const burgerBtn = root.querySelector('#hj-burger');
+    const thinkingEl = root.querySelector('#hj-thinking');
     const bodyEl = document.createElement('div');
     bodyEl.className = 'hj-body';
     bodyEl.id = 'hj-body';
     root.insertBefore(bodyEl, thought);
     bodyEl.appendChild(thought);
     bodyEl.appendChild(stage);
+    if (thinkingEl) bodyEl.appendChild(thinkingEl);
+    if (burgerBtn) bodyEl.appendChild(burgerBtn);
     root.insertBefore(burgerBtn, menuEl);
     const sRole = root.querySelector('#hj-s-role');
     const sSize = root.querySelector('#hj-s-size');
