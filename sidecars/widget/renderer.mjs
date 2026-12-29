@@ -367,7 +367,7 @@ export function buildInjectScript({
       }
       #\${ROOT_ID} .hj-menu {
         position: absolute;
-        bottom: calc(100% + 10px);
+        bottom: calc(var(--hj-img-h) + 10px);
         right: 0;
         z-index: 5;
         pointer-events: none;
