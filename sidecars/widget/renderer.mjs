@@ -210,8 +210,8 @@ export function buildInjectScript({
         -webkit-text-fill-color: transparent;
         text-shadow: none;
         animation: hj-shimmer 2.8s linear infinite;
-        line-height: 0.94;
-        margin: calc(var(--hj-u) * -4) 0 calc(var(--hj-u) * -2);
+        line-height: 0.86;
+        margin: calc(var(--hj-u) * -14) 0 calc(var(--hj-u) * -10);
       }
       @keyframes hj-shimmer {
         0% { background-position: 0% 0; }
