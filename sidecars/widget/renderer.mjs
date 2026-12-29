@@ -3999,7 +3999,7 @@ export function buildInjectScript({
             </details>
             <details class="hj-card hj-fold" open>
               <summary class="hj-card-t"><span>提示与预警文案 · 可展开编辑</span></summary>
-              <div style="font-size:10.5px;color:#64748b;line-height:1.5;">支持占位符：{weekly} 周剩余 / {today} 今日已用 / {fivehour} 5h 剩余 / {spent} 本轮消耗 / {threshold} 阈值 / {quota} 同 {weekly}。留空会恢复默认。</div>
+              <div style="font-size:10.5px;color:#64748b;line-height:1.5;">支持占位符：{weekly} 周剩余 / {weekly_reset} 周重置 / {third_reset} 第三方周重置 / {today} 今日已用 / {fivehour} 5h 剩余 / {spent} 本轮消耗 / {threshold} 阈值 / {quota} 同 {weekly}。留空会恢复默认。</div>
               <div class="hj-mrow"><span class="hj-mlbl">气泡标题</span><input class="hj-textarea" id="m-tpl-bubble" style="min-height:0;padding:4px 7px;" /></div>
               <div class="hj-mrow"><span class="hj-mlbl">本轮消耗</span><input class="hj-textarea" id="m-tpl-spent" style="min-height:0;padding:4px 7px;" /></div>
               <div class="hj-mrow"><span class="hj-mlbl">本轮未观测</span><input class="hj-textarea" id="m-tpl-unknown" style="min-height:0;padding:4px 7px;" /></div>
@@ -4829,7 +4829,7 @@ export function buildInjectScript({
           const rowsHtml = editingCard.rows.map((row, ri) => {
             const itemsHtml = row.items.map((mod, ii) => {
               let extra = '';
-              if (mod.type === 'text') extra = '<input class="hj-textarea" data-field="text" placeholder="文字内容 / 支持占位符 {quota}{fivehour}{today}{session}{tokens}{spent}{weekly}{prompt}" style="min-height:0;padding:4px 6px;" value="' + escHtml(mod.text || '') + '"/>';
+              if (mod.type === 'text') extra = '<input class="hj-textarea" data-field="text" placeholder="文字内容 / 支持占位符 {quota}{fivehour}{today}{weekly}{weekly_reset}{third_reset}{session}{tokens}{spent}{prompt}" style="min-height:0;padding:4px 6px;" value="' + escHtml(mod.text || '') + '"/>';
               else if (mod.type === 'link') extra = '<input class="hj-textarea" data-field="text" placeholder="链接文字" style="min-height:0;padding:4px 6px;" value="' + escHtml(mod.text || '') + '"/>' +
                 '<input class="hj-textarea" data-field="href" placeholder="https://example.com" style="min-height:0;padding:4px 6px;" value="' + escHtml(mod.href || '') + '"/>';
               else if (mod.type === 'randomQuote') extra = '<div style="font-size:10.5px;color:#64748b;">从“哈基米语录设置”的语录库随机抽一条</div>';

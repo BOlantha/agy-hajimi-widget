@@ -17,6 +17,23 @@
 
 ---
 
+## 📸 实机预览
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/preview-bubble.png" alt="右下角浮窗与实时额度气泡" width="360" /><br/>
+      <sub><b>右下角浮窗 & 实时漫画气泡</b></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/preview-ledger.png" alt="哈基米记账与重置倒计时面板" width="360" /><br/>
+      <sub><b>哈基米记账 · 周额度 / 5h / 第三方周重置倒计时</b></sub>
+    </td>
+  </tr>
+</table>
+
+---
+
 ## ✨ 核心特性
 
 ### 💬 漫画思考气泡 & 实时额度追踪
