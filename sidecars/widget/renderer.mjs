@@ -85,7 +85,7 @@ export function buildInjectScript({
       #\${ROOT_ID} .hj-thought-wrap {
         position: absolute;
         left: 0;
-        top: 0;
+        top: calc(var(--hj-u) * -78);
         width: 100%;
         aspect-ratio: 1026 / 700;
         z-index: 2;
