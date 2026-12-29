@@ -485,6 +485,8 @@ export function buildInjectScript({
       #\${ROOT_ID} .hj-ver:hover { color: #4f6ef7; text-decoration: underline; }
       #\${ROOT_ID} .hj-stage {
         position: absolute;
+        opacity: var(--hj-idle-opacity, 1);
+        transition: opacity 0.22s ease;
         right: 0;
         bottom: 0;
         width: var(--hj-img-w);
@@ -506,6 +508,12 @@ export function buildInjectScript({
         transition: width 0.2s ease, opacity 0.2s ease;
         display: block;
         touch-action: none;
+      }
+      #\${ROOT_ID}:hover .hj-stage,
+      #\${ROOT_ID}.thinking .hj-stage,
+      #\${ROOT_ID} .hj-thought-wrap.open ~ .hj-stage,
+      #\${ROOT_ID} .hj-menu.open ~ .hj-stage {
+        opacity: 1;
       }
       #\${ROOT_ID}.flipped .hj-stage {
         transform: scaleX(-1);
@@ -1643,6 +1651,7 @@ export function buildInjectScript({
       s.right = clampNumber(s.right, 0, 20000, 14);
       s.bottom = clampNumber(s.bottom, 0, 20000, 0);
       s.width = clampNumber(s.width, 120, 260, 196);
+      s.idleOpacity = Math.round(clampNumber(s.idleOpacity, 20, 100, 100));
       s.volume = clampNumber(s.volume, 0, 100, 75);
       s.doneVolume = clampNumber(s.doneVolume, 0, 100, s.volume);
       s.waitVolume = clampNumber(s.waitVolume, 0, 100, s.doneVolume);
@@ -2481,6 +2490,8 @@ export function buildInjectScript({
     }
     function applyPos() {
       const w = Math.max(120, Math.min(260, Number(state.width) || 196));
+      const idleOp = Math.max(0.2, Math.min(1, (Number(state.idleOpacity ?? 100) || 100) / 100));
+      root.style.setProperty('--hj-idle-opacity', String(idleOp));
       const fallbackH = Math.round(w * 1.12);
       img.style.width = w + 'px';
       img.style.maxHeight = fallbackH + 'px';
@@ -2602,6 +2613,39 @@ export function buildInjectScript({
       if (d > 0) return d + '天' + (h > 0 ? h + '小时' : '');
       if (h > 0) return h + '小时' + (m > 0 ? m + '分' : '');
       return Math.max(1, m) + '分钟';
+    }
+    const FOCUS_KEY = 'hajimi_focus_timer_v1';
+    function getFocusTimer() {
+      try {
+        const raw = JSON.parse(readLocal(FOCUS_KEY) || 'null');
+        if (!raw || !Number(raw.endAt)) return null;
+        return { endAt: Number(raw.endAt), mins: Number(raw.mins) || 25, label: String(raw.label || '专注'), loop: Boolean(raw.loop) };
+      } catch { return null; }
+    }
+    function setFocusTimer(mins, label, loop) {
+      if (!mins) {
+        writeLocal(FOCUS_KEY, '');
+        return null;
+      }
+      const t = { endAt: Date.now() + mins * 60000, mins, label: label || '专注', loop: Boolean(loop) };
+      writeLocal(FOCUS_KEY, JSON.stringify(t));
+      return t;
+    }
+    function checkFocusTimer() {
+      const ft = getFocusTimer();
+      if (!ft || Date.now() < ft.endAt) return;
+      if (ft.loop) {
+        setFocusTimer(ft.mins, ft.label, true);
+      } else {
+        setFocusTimer(0);
+      }
+      const msg = ft.label === '喝水'
+        ? '💧 已经过去 ' + ft.mins + ' 分钟啦，快起来喝口水伸个懒腰吧 🐾'
+        : '🍅 专注 ' + ft.mins + ' 分钟完成！起来活动一下眼睛和脖子吧 ✨';
+      if (state.doneSound) playTaskEnd('meow', state.doneVolumeFollow ? state.volume : state.doneVolume);
+      if (state.bubbleOn) {
+        sceneOpen(() => setBubbleMode('quote', msg), 9000);
+      }
     }
     const PET_KEY = 'hajimi_pet_stats_v1';
     function getPetStats() {
@@ -2820,6 +2864,7 @@ export function buildInjectScript({
         }
         const isThinking = Boolean(hostDiag && hostDiag.activeTurn) && !thought.classList.contains('open') && !menuEl.classList.contains('open');
         root.classList.toggle('thinking', isThinking);
+        checkFocusTimer();
         const sourceLabel = q.fiveHourSource === 'live' ? '实时' : (q.fiveHourSource === 'cache' ? '缓存' : '无数据');
         ovalEl.title = '账号 ' + (q.accountLabel || '--') + ' · 模型 ' + (q.modelLabel || '自动') + ' · 5h ' + sourceLabel + (q.warnings && q.warnings.length ? ' · ' + q.warnings[0] : '');
         if (bubbleTemplateItem && bubbleCustomEl.style.display !== 'none') renderTemplateCard(bubbleTemplateItem, false, bubbleTemplateExtraVars);
@@ -4238,7 +4283,7 @@ export function buildInjectScript({
     }
 
     function openSnapModal() {
-      const keys = ['snapOn', 'flipOn', 'snapMode', 'snapLeft', 'snapRight', 'snapBottom', 'snapTop', 'snapLeftRatio', 'snapRightRatio', 'snapBottomRatio', 'snapTopRatio', 'right', 'bottom'];
+      const keys = ['snapOn', 'flipOn', 'idleOpacity', 'snapMode', 'snapLeft', 'snapRight', 'snapBottom', 'snapTop', 'snapLeftRatio', 'snapRightRatio', 'snapBottomRatio', 'snapTopRatio', 'right', 'bottom'];
       openDraftModal({
         title: '吸附与翻转自定义',
         initial: pickFields(state, keys),
@@ -4266,6 +4311,12 @@ export function buildInjectScript({
                 </label>
               </div>
               <div class="hj-mrow">
+                <span class="hj-mlbl">空闲透明度</span>
+                <input class="hj-range" id="ms-idle-op" type="range" min="20" max="100" step="5" value="\${d.idleOpacity == null ? 100 : d.idleOpacity}" />
+                <span id="ms-idle-op-v" style="min-width:34px;text-align:right;font-size:11.5px;color:#475569;">\${d.idleOpacity == null ? 100 : d.idleOpacity}%</span>
+              </div>
+              <div style="font-size:10.5px;color:#64748b;">低于 100% 开启专注半透明模式，鼠标移入、思考中或冒泡时自动恢复 100% 清晰。</div>
+              <div class="hj-mrow">
                 <span class="hj-mlbl">吸附模式</span>
                 <select class="hj-sel" id="ms-mode">
                   <option value="px" \${d.snapMode === 'px' ? 'selected' : ''}>绝对像素</option>
@@ -4278,6 +4329,13 @@ export function buildInjectScript({
             </div>
           \`;
           bd.querySelector('#ms-snap').onchange = (e) => { d.snapOn = e.target.checked; };
+          const opInp = bd.querySelector('#ms-idle-op');
+          if (opInp) opInp.oninput = (e) => {
+            d.idleOpacity = Math.round(clampNumber(e.target.value, 20, 100, 100));
+            const vEl = bd.querySelector('#ms-idle-op-v');
+            if (vEl) vEl.textContent = d.idleOpacity + '%';
+            root.style.setProperty('--hj-idle-opacity', String(d.idleOpacity / 100));
+          };
           bd.querySelector('#ms-flip').onchange = (e) => { d.flipOn = e.target.checked; };
           bd.querySelector('#ms-mode').onchange = (e) => { d.snapMode = e.target.value; redraw(); };
           const readSnap = (value, fallback) => isRatio ? clampNumber(Number(value) / 100, 0, 0.5, fallback) : clampNumber(value, 0, 300, fallback === 1 ? 36 : fallback);
@@ -5467,6 +5525,14 @@ export function buildInjectScript({
               if (!b) return '';
               return '<div class="hj-card" style="padding:8px 11px;"><div class="hj-mrow" style="justify-content:space-between;"><span style="font-size:12px;font-weight:700;color:#223670;">每日建议预算 <span style="color:#1e40af;">' + escHtml(b.dailyText) + '</span></span><span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;color:' + b.color + ';background:' + b.bg + ';">节奏' + escHtml(b.tag) + '</span></div></div>';
             })()}
+            \${(() => {
+              const ft = getFocusTimer();
+              const rem = ft && ft.endAt > Date.now() ? fmtDur(ft.endAt - Date.now()) : '';
+              return '<div class="hj-card" style="padding:8px 11px;"><div class="hj-card-t"><span>🍅 专注 / 喝水提醒</span><span id="ml-ft-status" style="font-weight:600;color:' + (rem ? '#15803d' : '#64748b') + ';">' + (rem ? escHtml(ft.label + ' 剩余 ' + rem) : '未开启') + '</span></div>' +
+                '<div class="hj-mrow" style="flex-wrap:wrap;gap:6px;"><button class="hj-mbtn ghost" data-ft-min="25" data-ft-lbl="番茄" style="padding:3px 8px;font-size:11px;">25分 番茄</button><button class="hj-mbtn ghost" data-ft-min="45" data-ft-lbl="喝水" style="padding:3px 8px;font-size:11px;">45分 喝水</button><button class="hj-mbtn ghost" data-ft-min="60" data-ft-lbl="久坐" style="padding:3px 8px;font-size:11px;">60分 久坐</button>' +
+                '<label style="display:inline-flex;align-items:center;gap:4px;font-size:11px;color:#475569;cursor:pointer;"><input class="hj-chk" id="ml-ft-loop" type="checkbox" ' + (ft && ft.loop ? 'checked' : '') + ' style="width:14px;height:14px;"/>循环</label>' +
+                (rem ? '<button class="hj-mbtn danger" id="ml-ft-stop" style="padding:3px 8px;font-size:11px;margin-left:auto;">取消</button>' : '') + '</div></div>';
+            })()}
             <div class="hj-card">
               <div class="hj-card-t"><span>额度来源与新鲜度</span><span style="font-weight:500;color:#64748b;">\${escHtml(maskAccount(q.accountLabel || q.account || '未选择账号'))}</span></div>
               <div style="font-size:11.5px;color:#475569;line-height:1.65;">
@@ -5578,6 +5644,15 @@ export function buildInjectScript({
               redraw();
             };
           });
+          bd.querySelectorAll('[data-ft-min]').forEach((btn) => {
+            btn.onclick = () => {
+              const loop = Boolean(bd.querySelector('#ml-ft-loop')?.checked);
+              setFocusTimer(Number(btn.dataset.ftMin) || 25, btn.dataset.ftLbl || '专注', loop);
+              render();
+            };
+          });
+          const ftStop = bd.querySelector('#ml-ft-stop');
+          if (ftStop) ftStop.onclick = () => { setFocusTimer(0); render(); };
           const undoBtn = bd.querySelector('#ml-undo-del');
           if (undoBtn) undoBtn.onclick = () => {
             if (!undoRecord) return;
