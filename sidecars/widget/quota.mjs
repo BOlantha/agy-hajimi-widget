@@ -462,6 +462,73 @@ export function extractLiveFiveHour(data, nowMs = Date.now(), preferredModel = '
   };
 }
 
+export function extractLiveQuotaSummary(data, nowMs = Date.now()) {
+  const groups = data?.response?.groups || data?.groups;
+  if (!Array.isArray(groups) || !groups.length) return null;
+
+  const parseFraction = (bucket) => {
+    const raw =
+      bucket?.remaining?.case === 'remainingFraction'
+        ? bucket.remaining.value
+        : bucket?.remainingFraction;
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= 0 && n <= 1 ? n : null;
+  };
+
+  let geminiWeekly = null;
+  let gemini5h = null;
+  let thirdWeekly = null;
+  let third5h = null;
+  const models = [];
+
+  for (const group of groups) {
+    if (!group || typeof group !== 'object') continue;
+    const gName = String(group.displayName || group.name || '').trim();
+    const isGeminiGroup = /gemini/i.test(gName);
+    const buckets = Array.isArray(group.buckets) ? group.buckets : [];
+    for (const bucket of buckets) {
+      if (!bucket || typeof bucket !== 'object') continue;
+      const frac = parseFraction(bucket);
+      if (frac == null) continue;
+      const raw = Number((frac * 100).toFixed(6));
+      const bId = String(bucket.bucketId || bucket.id || '').trim().toLowerCase();
+      const win = String(bucket.window || '').trim().toLowerCase();
+      const resetMs = asEpochMs(bucket.resetTime);
+      const validResetMs = Number.isFinite(resetMs) && resetMs > nowMs ? resetMs : 0;
+      const entry = {
+        bucketId: bId,
+        remainingRaw: raw,
+        remainingPct: formatPct(raw),
+        resetMs: validResetMs,
+      };
+      const isWeekly = win === 'weekly' || bId.includes('weekly');
+      const is5h = win === '5h' || bId.includes('5h');
+      const isGeminiBucket = bId.startsWith('gemini') || (isGeminiGroup && !bId.startsWith('3p'));
+      if (isWeekly) {
+        if (isGeminiBucket) {
+          if (!geminiWeekly) geminiWeekly = entry;
+        } else if (!thirdWeekly) {
+          thirdWeekly = entry;
+        }
+      } else if (is5h) {
+        models.push({
+          id: bId || gName || '5h',
+          label: gName || bId || '模型组',
+          remainingPct: entry.remainingPct,
+          resetMs: validResetMs,
+        });
+        if (isGeminiBucket) {
+          if (!gemini5h) gemini5h = entry;
+        } else if (!third5h) {
+          third5h = entry;
+        }
+      }
+    }
+  }
+  if (!geminiWeekly && !gemini5h && !thirdWeekly && !third5h) return null;
+  return { geminiWeekly, gemini5h, thirdWeekly, third5h, models };
+}
+
 export function extractLiveWeekly(data, nowMs = Date.now()) {
   const configs =
     data?.userStatus?.cascadeModelConfigData?.clientModelConfigs || [];

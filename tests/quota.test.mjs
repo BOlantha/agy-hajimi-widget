@@ -650,3 +650,43 @@ test('observationFromQuota never records non-Gemini 5h into gemini-5h and standa
   assert.equal(q.fiveHourPct, '--%', 'Claude 100% must not impersonate Gemini 5h in auto mode');
   assert.ok(!q.warnings.includes('暂无周额度采样'));
 });
+
+test('RetrieveUserQuotaSummary authoritatively updates weekly, 5h, and 3P quotas including resets from 5% to 100%', async () => {
+  const nowMs = Date.parse('2026-12-29T01:00:00Z');
+  const q = await getQuotaInfo({
+    nowMs,
+    samplesPath: '/nonexistent/quota-samples.json',
+    observations: [
+      { atMs: nowMs - 3600000, account: '', weeklyFraction: 0.05, fiveHourFraction: 0.5, fiveHourResetMs: nowMs + 1000000 },
+    ],
+    fetchImpl: async () => ({
+      ok: true,
+      json: async () => ({
+        response: {
+          groups: [
+            {
+              displayName: 'Gemini Models',
+              buckets: [
+                { bucketId: 'gemini-weekly', window: 'weekly', remainingFraction: 1, resetTime: '2026-12-30T07:17:06Z' },
+                { bucketId: 'gemini-5h', window: '5h', remainingFraction: 0.92, resetTime: '2026-12-29T05:34:46Z' },
+              ],
+            },
+            {
+              displayName: 'Claude and GPT models',
+              buckets: [
+                { bucketId: '3p-weekly', window: 'weekly', remainingFraction: 0.023, resetTime: '2026-12-30T07:27:43Z' },
+                { bucketId: '3p-5h', window: '5h', remainingFraction: 1 },
+              ],
+            },
+          ],
+        },
+      }),
+    }),
+  });
+  assert.equal(q.remainingPct, '100.0%');
+  assert.equal(q.weeklySource, 'live');
+  assert.equal(q.fiveHourPct, '92.0%');
+  assert.equal(q.fiveHourSource, 'live');
+  assert.equal(q.thirdParty?.remainingPct, '2.3%');
+  assert.equal(q.usedTodayPct, '0.0%', 'upward reset from 5% to 100% must not count as consumption');
+});

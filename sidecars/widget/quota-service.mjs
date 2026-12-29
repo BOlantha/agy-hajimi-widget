@@ -6,6 +6,7 @@ import {
   buildSimpleWindowQuota,
   buildWeeklyQuota,
   extractLiveFiveHour,
+  extractLiveQuotaSummary,
   extractLiveWeekly,
   formatPct,
   getFiveHourFallback,
@@ -164,66 +165,145 @@ export async function getQuotaInfo(options = {}) {
       if (env.ANTIGRAVITY_CSRF_TOKEN) {
         headers['x-codeium-csrf-token'] = env.ANTIGRAVITY_CSRF_TOKEN;
       }
-      const signal =
+      const mkSignal = () =>
         typeof AbortSignal !== 'undefined' &&
         typeof AbortSignal.timeout === 'function'
           ? AbortSignal.timeout(LS_TIMEOUT_MS)
           : undefined;
-      const res = await fetchImpl(
-        `${baseUrl}/exa.language_server_pb.LanguageServerService/GetUserStatus`,
-        { method: 'POST', headers, body: '{}', signal }
-      );
-      if (res && res.ok === false) throw new Error('LS HTTP ' + res.status);
-      const data = await res.json();
-      const liveWeekly = extractLiveWeekly(data, nowMs);
-      if (liveWeekly.gemini && (out.remainingRaw == null || (out.weeklySampledAt != null && nowMs - out.weeklySampledAt > 10 * 1000))) {
-        const prevRaw = out.remainingRaw;
-        out.remainingRaw = liveWeekly.gemini.remainingRaw;
-        out.remainingPct = liveWeekly.gemini.remainingPct;
-        out.weeklySampledAt = nowMs;
-        out.weeklySource = 'live';
-        if (prevRaw == null) {
-          out.usedTodayRaw = 0;
-          out.usedTodayPct = '0.0%';
+      const isAutoModel = !preferredModel || preferredModel === 'auto';
+
+      let summary = null;
+      let userStatusData = null;
+      let summaryHttpError = '';
+
+      // Primary RPC: RetrieveUserQuotaSummary returns authoritative independent
+      // buckets (gemini-weekly, gemini-5h, 3p-weekly, 3p-5h) in one request.
+      if (isAutoModel) {
+        const sRes = await fetchImpl(
+          `${baseUrl}/exa.language_server_pb.LanguageServerService/RetrieveUserQuotaSummary`,
+          { method: 'POST', headers, body: '{}', signal: mkSignal() }
+        );
+        if (sRes && sRes.ok === false) {
+          summaryHttpError = 'LS HTTP ' + sRes.status;
+        } else {
+          const sData = await sRes.json();
+          summary = extractLiveQuotaSummary(sData, nowMs);
+          if (!summary && sData?.userStatus) userStatusData = sData;
         }
       }
-      if (liveWeekly.thirdParty && !out.thirdParty) {
-        out.thirdParty = {
-          window: '3p-weekly',
-          remainingPct: liveWeekly.thirdParty.remainingPct,
-          remainingRaw: liveWeekly.thirdParty.remainingRaw,
-          sampledAt: nowMs,
-          account: activeAccount || '',
-          accountLabel: activeAccount || '默认账号',
-          fallback: false,
-        };
-      }
-      const live = extractLiveFiveHour(data, nowMs, preferredModel);
-      if (live) {
-        const isAuto = !preferredModel || preferredModel === 'auto';
-        out.models = live.models;
-        out.modelFallback = live.modelFallback;
-        if (isAuto && !live.isGemini) {
-          // Never let a non-Gemini 3P model (e.g. Claude at 100%) impersonate Gemini 5h in auto mode.
-          if (validSampleGemini) {
-            out.fiveHourRaw = validSampleGemini.fiveHourRaw;
-            out.fiveHourPct = validSampleGemini.fiveHourPct;
-            out.fiveHourResetMs = validSampleGemini.fiveHourResetMs;
-            out.fiveHourSource = 'cache';
-            out.fiveHourSampledAt = validSampleGemini.sampledAt;
-            out.fiveHourAccount = validSampleGemini.account;
+
+      if (summary) {
+        if (summary.geminiWeekly) {
+          const liveWeeklyObs = [
+            ...(options.observations || []),
+            {
+              atMs: nowMs,
+              account: activeAccount || '',
+              weeklyFraction: summary.geminiWeekly.remainingRaw / 100,
+              source: 'live',
+            },
+          ];
+          const recomputed = buildWeeklyQuota(
+            augmentRecordsWithObservations(records, liveWeeklyObs),
+            nowMs,
+            preferredAccount
+          );
+          out.remainingRaw = summary.geminiWeekly.remainingRaw;
+          out.remainingPct = summary.geminiWeekly.remainingPct;
+          out.weeklySampledAt = nowMs;
+          out.weeklySource = 'live';
+          if (recomputed) {
+            out.usedTodayRaw = recomputed.usedTodayRaw;
+            out.usedTodayPct = recomputed.usedTodayPct;
+            out.daily7 = recomputed.daily7;
+          } else {
+            out.usedTodayRaw = 0;
+            out.usedTodayPct = '0.0%';
           }
-        } else {
-          out.fiveHourRaw = live.fiveHourRaw;
-          out.fiveHourPct = live.fiveHourPct;
-          out.fiveHourResetMs = live.fiveHourResetMs;
+        }
+        if (summary.thirdWeekly) {
+          out.thirdParty = {
+            window: '3p-weekly',
+            remainingPct: summary.thirdWeekly.remainingPct,
+            remainingRaw: summary.thirdWeekly.remainingRaw,
+            sampledAt: nowMs,
+            account: activeAccount || '',
+            accountLabel: activeAccount || '默认账号',
+            fallback: false,
+          };
+        }
+        if (summary.models.length) out.models = summary.models;
+        if (summary.gemini5h) {
+          out.fiveHourRaw = summary.gemini5h.remainingRaw;
+          out.fiveHourPct = summary.gemini5h.remainingPct;
+          out.fiveHourResetMs = summary.gemini5h.resetMs;
           out.fiveHourSource = 'live';
           out.fiveHourSampledAt = nowMs;
-          out.model = live.model;
-          out.modelLabel = live.modelLabel;
+          out.model = 'gemini-5h';
+          out.modelLabel = 'Gemini Models';
           if (!out.fiveHourAccount && activeAccount) out.fiveHourAccount = activeAccount;
         }
-      } else out.liveError = '无有效 5h 实时窗口';
+      } else {
+        if (!userStatusData) {
+          const res = await fetchImpl(
+            `${baseUrl}/exa.language_server_pb.LanguageServerService/GetUserStatus`,
+            { method: 'POST', headers, body: '{}', signal: mkSignal() }
+          );
+          if (res && res.ok === false) throw new Error('LS HTTP ' + res.status);
+          userStatusData = await res.json();
+        }
+        const liveWeekly = extractLiveWeekly(userStatusData, nowMs);
+        if (liveWeekly.gemini && (out.remainingRaw == null || (out.weeklySampledAt != null && nowMs - out.weeklySampledAt > 10 * 1000))) {
+          const prevRaw = out.remainingRaw;
+          out.remainingRaw = liveWeekly.gemini.remainingRaw;
+          out.remainingPct = liveWeekly.gemini.remainingPct;
+          out.weeklySampledAt = nowMs;
+          out.weeklySource = 'live';
+          if (prevRaw == null) {
+            out.usedTodayRaw = 0;
+            out.usedTodayPct = '0.0%';
+          }
+        }
+        if (liveWeekly.thirdParty && !out.thirdParty) {
+          out.thirdParty = {
+            window: '3p-weekly',
+            remainingPct: liveWeekly.thirdParty.remainingPct,
+            remainingRaw: liveWeekly.thirdParty.remainingRaw,
+            sampledAt: nowMs,
+            account: activeAccount || '',
+            accountLabel: activeAccount || '默认账号',
+            fallback: false,
+          };
+        }
+        const live = extractLiveFiveHour(userStatusData, nowMs, preferredModel);
+        if (live) {
+          out.models = live.models;
+          out.modelFallback = live.modelFallback;
+          if (isAutoModel && !live.isGemini) {
+            if (validSampleGemini) {
+              out.fiveHourRaw = validSampleGemini.fiveHourRaw;
+              out.fiveHourPct = validSampleGemini.fiveHourPct;
+              out.fiveHourResetMs = validSampleGemini.fiveHourResetMs;
+              out.fiveHourSource = 'cache';
+              out.fiveHourSampledAt = validSampleGemini.sampledAt;
+              out.fiveHourAccount = validSampleGemini.account;
+            }
+          } else {
+            out.fiveHourRaw = live.fiveHourRaw;
+            out.fiveHourPct = live.fiveHourPct;
+            out.fiveHourResetMs = live.fiveHourResetMs;
+            out.fiveHourSource = 'live';
+            out.fiveHourSampledAt = nowMs;
+            out.model = live.model;
+            out.modelLabel = live.modelLabel;
+            if (!out.fiveHourAccount && activeAccount) out.fiveHourAccount = activeAccount;
+          }
+        } else if (summaryHttpError) {
+          out.liveError = summaryHttpError;
+        } else {
+          out.liveError = '无有效 5h 实时窗口';
+        }
+      }
     } catch (error) {
       out.liveError = String(error?.message || error || '实时额度读取失败').slice(0, 160);
     }
