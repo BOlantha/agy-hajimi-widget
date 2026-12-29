@@ -176,24 +176,24 @@ export function buildInjectScript({
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: calc(var(--hj-u) * 14);
+        gap: calc(var(--hj-u) * 10);
         max-width: 100%;
       }
       #\${ROOT_ID} .hj-wreset {
         display: inline-flex;
         align-items: center;
-        padding: calc(var(--hj-u) * 4) calc(var(--hj-u) * 16);
+        padding: calc(var(--hj-u) * 3) calc(var(--hj-u) * 12);
         border-radius: 999px;
         background: #eef2ff;
         border: 1px solid rgba(79, 99, 154, 0.22);
         color: #4f639a;
-        font-size: calc(var(--hj-u) * 30);
+        font-size: calc(var(--hj-u) * 26);
         font-weight: 700;
         line-height: 1.15;
         white-space: nowrap;
       }
       #\${ROOT_ID} .hj-title {
-        font-size: calc(var(--hj-u) * 62);
+        font-size: calc(var(--hj-u) * 52);
         font-weight: 700;
         color: var(--hj-frame-text, #536ba9);
         letter-spacing: 0.3px;
