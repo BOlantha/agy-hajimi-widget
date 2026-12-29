@@ -169,6 +169,26 @@ export function buildInjectScript({
         transition: opacity 0.12s ease !important;
       }
 
+      #\${ROOT_ID} .hj-title-row {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: calc(var(--hj-u) * 14);
+        max-width: 100%;
+      }
+      #\${ROOT_ID} .hj-wreset {
+        display: inline-flex;
+        align-items: center;
+        padding: calc(var(--hj-u) * 4) calc(var(--hj-u) * 16);
+        border-radius: 999px;
+        background: #eef2ff;
+        border: 1px solid rgba(79, 99, 154, 0.22);
+        color: #4f639a;
+        font-size: calc(var(--hj-u) * 30);
+        font-weight: 700;
+        line-height: 1.15;
+        white-space: nowrap;
+      }
       #\${ROOT_ID} .hj-title {
         font-size: calc(var(--hj-u) * 62);
         font-weight: 700;
@@ -907,7 +927,10 @@ export function buildInjectScript({
             </svg>
           </div>
           <div class="hj-bubble-layer" id="hj-bubble-quota">
-            <div class="hj-title" id="hj-title">Gemini 周额度</div>
+            <div class="hj-title-row">
+              <div class="hj-title" id="hj-title">Gemini 周额度</div>
+              <span class="hj-wreset" id="hj-wreset" style="display:none;"></span>
+            </div>
             <div class="hj-big" id="hj-big">${quota.remainingPct}</div>
             <div class="hj-info-row">
               <div class="hj-sub" id="hj-sub">今日已用 ${quota.usedTodayPct}</div>
@@ -1019,6 +1042,7 @@ export function buildInjectScript({
     ovalEl.setAttribute('tabindex', '0');
     ovalEl.setAttribute('aria-label', '额度气泡：点击显示随机语录');
     const titleEl = root.querySelector('#hj-title');
+    const wresetEl = root.querySelector('#hj-wreset');
     const bigEl = root.querySelector('#hj-big');
     const subEl = root.querySelector('#hj-sub');
     const thirdEl = root.querySelector('#hj-third');
@@ -2511,6 +2535,19 @@ export function buildInjectScript({
         Object.prototype.hasOwnProperty.call(vars || {}, key) && vars[key] != null ? String(vars[key]) : match
       ));
     }
+    function fmtResetShort(ms) {
+      const resetMs = Number(ms) || 0;
+      if (!resetMs) return '';
+      const diff = resetMs - Date.now();
+      if (diff <= 0) return '即将';
+      const totalMin = Math.floor(diff / 60000);
+      const d = Math.floor(totalMin / 1440);
+      const h = Math.floor((totalMin % 1440) / 60);
+      const m = totalMin % 60;
+      if (d > 0) return d + '天' + (h > 0 ? h + 'h' : '');
+      if (h > 0) return h + 'h' + (m > 0 ? m + 'm' : '');
+      return Math.max(1, m) + 'm';
+    }
     function fmtResetCompact(ms) {
       const resetMs = Number(ms) || 0;
       if (!resetMs) return '';
@@ -2683,6 +2720,15 @@ export function buildInjectScript({
         else if (view.title === '本轮已完成 · 5h 剩余') displayTitle = renderUserText(state.turnUnknownTitle, vars);
         else if (view.title === '5h 已重置 · 当前剩余') displayTitle = renderUserText(state.turnResetTitle, vars);
         titleEl.textContent = displayTitle;
+        if (wresetEl) {
+          if (!view.inSummary && q.weeklyResetMs && q.weeklyResetMs > Date.now()) {
+            wresetEl.textContent = '↻ ' + fmtResetShort(q.weeklyResetMs);
+            wresetEl.style.display = '';
+          } else {
+            wresetEl.style.display = 'none';
+            wresetEl.textContent = '';
+          }
+        }
         setBigText(view.big, !view.inSummary && thought.classList.contains('open'));
         subEl.textContent = renderUserText(view.inSummary ? state.turnSubTemplate : state.quotaSubTemplate, vars);
         if (q.thirdParty && q.thirdParty.remainingPct) {
