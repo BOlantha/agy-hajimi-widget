@@ -196,7 +196,7 @@ test('audio manager, bubble editor, manual refresh, guarded approval, snap/mobil
   const states = new Map();
   let quotaNow = quota();
   const sync = (extra = {}) => syncOnce({
-    port: debugPort, quota: quotaNow, store, targetStates: states, allowedOrigins, ...extra,
+    port: debugPort, quota: quotaNow, refreshQuota: async () => extra.quota || quotaNow, store, targetStates: states, allowedOrigins, ...extra,
   });
   const script = buildInjectScript({ quota: quotaNow, bootstrap: store.getStateBundle(), version: PLUGIN_VERSION, force: false });
   assert.ok(Buffer.byteLength(script) < 380_000);
