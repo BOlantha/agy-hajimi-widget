@@ -2511,10 +2511,25 @@ export function buildInjectScript({
         Object.prototype.hasOwnProperty.call(vars || {}, key) && vars[key] != null ? String(vars[key]) : match
       ));
     }
+    function fmtResetCompact(ms) {
+      const resetMs = Number(ms) || 0;
+      if (!resetMs) return '';
+      const diff = resetMs - Date.now();
+      if (diff <= 0) return '即将重置';
+      const totalMin = Math.floor(diff / 60000);
+      const d = Math.floor(totalMin / 1440);
+      const h = Math.floor((totalMin % 1440) / 60);
+      const m = totalMin % 60;
+      if (d > 0) return d + '天' + (h > 0 ? h + '小时' : '');
+      if (h > 0) return h + '小时' + (m > 0 ? m + '分' : '');
+      return Math.max(1, m) + '分钟';
+    }
     function bubbleTemplateVars(q, extra) {
       const pct = (value) => value || '--%';
       return Object.assign({
         weekly: pct(q.remainingPct),
+        weekly_reset: fmtResetCompact(q.weeklyResetMs) || '--',
+        third_reset: fmtResetCompact(q.thirdParty && q.thirdParty.resetMs) || '--',
         today: pct(q.usedTodayPct),
         fivehour: pct(q.fiveHourPct),
         quota: pct(q.remainingPct),
@@ -5279,15 +5294,15 @@ export function buildInjectScript({
           bd.innerHTML = \`
             \${undoRecord ? '<div class="hj-card" style="border-color:#f59e0b;"><div class="hj-mrow"><span style="font-size:11.5px;color:#92400e;flex:1;">已删除一条记录，可撤销恢复。</span><button class="hj-mbtn" id="ml-undo-del">撤销删除</button></div></div>' : ''}
             <div class="hj-stat-grid">
-              <div class="hj-stat-box"><div class="hj-stat-k">周额度剩余</div><div class="hj-stat-v">\${escHtml(q.remainingPct || '--%')}</div></div>
+              <div class="hj-stat-box"><div class="hj-stat-k">周额度剩余</div><div class="hj-stat-v">\${escHtml(q.remainingPct || '--%')}</div>\${q.weeklyResetMs ? '<div style="font-size:10px;color:#64748b;margin-top:2px;">' + escHtml(fmtResetCompact(q.weeklyResetMs)) + '后重置</div>' : ''}</div>
               <div class="hj-stat-box"><div class="hj-stat-k">今日已用</div><div class="hj-stat-v">\${escHtml(q.usedTodayPct || '--%')}</div></div>
-              <div class="hj-stat-box"><div class="hj-stat-k">5h 剩余</div><div class="hj-stat-v">\${escHtml(q.fiveHourPct || '--%')}</div></div>
+              <div class="hj-stat-box"><div class="hj-stat-k">5h 剩余</div><div class="hj-stat-v">\${escHtml(q.fiveHourPct || '--%')}</div>\${q.fiveHourResetMs && q.fiveHourResetMs > Date.now() ? '<div style="font-size:10px;color:#16a34a;margin-top:2px;">' + escHtml(fmtDur(q.fiveHourResetMs - Date.now())) + '后重置</div>' : ''}</div>
             </div>
             <div class="hj-card">
               <div class="hj-card-t"><span>额度来源与新鲜度</span><span style="font-weight:500;color:#64748b;">\${escHtml(maskAccount(q.accountLabel || q.account || '未选择账号'))}</span></div>
               <div style="font-size:11.5px;color:#475569;line-height:1.65;">
                 账号：\${escHtml(maskAccount(q.accountLabel || q.account || '--'))}<br/>
-                模型：\${escHtml(q.modelLabel || q.model || '自动')} · 5h：\${escHtml(sourceLabel(q.fiveHourSource))} · 第三方周：\${escHtml(q.thirdParty?.remainingPct || '--%')}<br/>
+                模型：\${escHtml(q.modelLabel || q.model || '自动')} · 5h：\${escHtml(sourceLabel(q.fiveHourSource))} · 第三方周：\${escHtml(q.thirdParty?.remainingPct || '--%')}\${q.thirdParty?.resetMs ? '（' + escHtml(fmtResetCompact(q.thirdParty.resetMs)) + '后重置）' : ''}<br/>
                 周样本：\${escHtml(formatAge(q.freshness ? q.freshness.weeklyAgeMs : null))} · 5h 样本：\${escHtml(formatAge(q.freshness ? q.freshness.fiveHourAgeMs : null))}
               </div>
               \${warnings}

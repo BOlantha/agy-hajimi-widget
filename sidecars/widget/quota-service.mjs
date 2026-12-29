@@ -43,6 +43,7 @@ export async function getQuotaInfo(options = {}) {
     usedTodayRaw: null,
     daily7: [],
     weeklySampledAt: null,
+    weeklyResetMs: 0,
     weeklySource: 'none',
     fiveHourPct: '--%',
     fiveHourRaw: null,
@@ -108,6 +109,7 @@ export async function getQuotaInfo(options = {}) {
     out.usedTodayPct = weekly.usedTodayPct;
     out.daily7 = weekly.daily7;
     out.weeklySampledAt = weekly.sampledAt;
+    out.weeklyResetMs = Number(weekly.resetTimeMs) || 0;
     out.weeklySource = 'sample';
     out.account = weekly.account;
     out.accountLabel = weekly.accountLabel;
@@ -211,6 +213,7 @@ export async function getQuotaInfo(options = {}) {
           out.remainingRaw = summary.geminiWeekly.remainingRaw;
           out.remainingPct = summary.geminiWeekly.remainingPct;
           out.weeklySampledAt = nowMs;
+          out.weeklyResetMs = Number(summary.geminiWeekly.resetMs) || 0;
           out.weeklySource = 'live';
           if (recomputed) {
             out.usedTodayRaw = recomputed.usedTodayRaw;
@@ -226,6 +229,7 @@ export async function getQuotaInfo(options = {}) {
             window: '3p-weekly',
             remainingPct: summary.thirdWeekly.remainingPct,
             remainingRaw: summary.thirdWeekly.remainingRaw,
+            resetMs: Number(summary.thirdWeekly.resetMs) || 0,
             sampledAt: nowMs,
             account: activeAccount || '',
             accountLabel: activeAccount || '默认账号',
@@ -258,6 +262,7 @@ export async function getQuotaInfo(options = {}) {
           out.remainingRaw = liveWeekly.gemini.remainingRaw;
           out.remainingPct = liveWeekly.gemini.remainingPct;
           out.weeklySampledAt = nowMs;
+          out.weeklyResetMs = Number(liveWeekly.gemini.resetMs) || 0;
           out.weeklySource = 'live';
           if (prevRaw == null) {
             out.usedTodayRaw = 0;
@@ -269,6 +274,7 @@ export async function getQuotaInfo(options = {}) {
             window: '3p-weekly',
             remainingPct: liveWeekly.thirdParty.remainingPct,
             remainingRaw: liveWeekly.thirdParty.remainingRaw,
+            resetMs: Number(liveWeekly.thirdParty.resetMs) || 0,
             sampledAt: nowMs,
             account: activeAccount || '',
             accountLabel: activeAccount || '默认账号',
