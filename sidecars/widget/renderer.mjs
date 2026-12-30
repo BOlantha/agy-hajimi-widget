@@ -863,8 +863,19 @@ export function buildInjectScript({
         text-align: center;
         display: flex;
         flex-direction: column;
-        justify-content: center;
+        justify-content: flex-start;
       }
+      .hj-modal .hj-sel, .hj-modal .hj-num {
+        color-scheme: light;
+        background: #ffffff;
+        color: #1e293b;
+        border: 1px solid #cbd5e1;
+        border-radius: 7px;
+        padding: 3px 7px;
+        font-size: 12px;
+        outline: none;
+      }
+      .hj-modal .hj-sel:focus, .hj-modal .hj-num:focus { border-color: #4f6ef7; }
       .hj-stat-k { font-size: 11px; color: #64748b; }
       .hj-stat-v { font-size: 16px; font-weight: 800; color: #223670; margin-top: 3px; }
       .hj-chart {
@@ -4751,16 +4762,18 @@ export function buildInjectScript({
               const canDown = fi >= 0 && fi < customFrames.length - 1 && (Number(customFrames[fi + 1].pinned) || 0) === pinnedVal;
               return '<div class="hj-row-item" style="flex-wrap:wrap;gap:6px;">' +
                 framePreviewSvg(f, 72, 49) +
-                '<input class="hj-num" data-frame-name="' + escHtml(f.id) + '" value="' + escHtml(f.name || '') + '" style="width:84px;" title="框名称"/>' +
+                '<input class="hj-num" data-frame-name="' + escHtml(f.id) + '" value="' + escHtml(f.name || '') + '" style="width:76px;" title="框名称"/>' +
                 '<select class="hj-sel" data-frame-type="' + escHtml(f.id) + '" style="width:74px;" title="框类型">' + ['classic', 'roundrect', 'zigzag', 'custom'].map((t) => '<option value="' + t + '"' + (t === f.type ? ' selected' : '') + '>' + FRAME_TYPE_LABEL[t] + '</option>').join('') + '</select>' +
+                '<span style="display:inline-flex;gap:3px;flex-shrink:0;">' +
                 '<button class="hj-mbtn ghost" data-frame-pin="' + escHtml(f.id) + '" title="' + (pinnedVal ? '取消置顶' : '置顶') + '" style="padding:2px 6px;">' + (pinnedVal ? '★' : '☆') + '</button>' +
                 '<button class="hj-mbtn ghost" data-frame-up="' + escHtml(f.id) + '" title="同组上移"' + (canUp ? '' : ' disabled') + ' style="padding:2px 6px;">↑</button>' +
-                '<button class="hj-mbtn ghost" data-frame-down="' + escHtml(f.id) + '" title="同组下移"' + (canDown ? '' : ' disabled') + ' style="padding:2px 6px;">↓</button>' +
+                '<button class="hj-mbtn ghost" data-frame-down="' + escHtml(f.id) + '" title="同组下移"' + (canDown ? '' : ' disabled') + ' style="padding:2px 6px;">↓</button></span>' +
                 '<label style="font-size:10.5px;color:#64748b;display:inline-flex;align-items:center;gap:3px;">底色<input type="color" data-frame-fill="' + escHtml(f.id) + '" value="' + escHtml(f.fill || '#FFFFFF') + '" style="width:24px;height:20px;padding:0;border:none;background:none;"/></label>' +
                 '<label style="font-size:10.5px;color:#64748b;display:inline-flex;align-items:center;gap:3px;">描边<input type="color" data-frame-stroke="' + escHtml(f.id) + '" value="' + escHtml(f.stroke || '#203170') + '" style="width:24px;height:20px;padding:0;border:none;background:none;"/></label>' +
                 '<label style="font-size:10.5px;color:#64748b;display:inline-flex;align-items:center;gap:3px;">粗细<input class="hj-num" type="number" min="0" max="60" data-frame-w="' + escHtml(f.id) + '" value="' + escHtml(String(f.lineW == null ? 18 : f.lineW)) + '" style="width:44px;"/></label>' +
+                '<span style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0;margin-left:auto;">' +
                 (f.id === state.bubbleFrameId ? '<span style="font-size:10.5px;color:#4f6ef7;font-weight:700;">默认</span>' : '<button class="hj-mbtn ghost" data-frame-use="' + escHtml(f.id) + '">设为默认</button>') +
-                (frames.length > 1 ? '<button class="hj-mbtn danger" data-frame-del="' + escHtml(f.id) + '">删</button>' : '') + frameAdvanced(f) + '</div>';
+                (frames.length > 1 ? '<button class="hj-mbtn danger" data-frame-del="' + escHtml(f.id) + '">删</button>' : '') + '</span>' + frameAdvanced(f) + '</div>';
             }).join('') + '</div>' +
             '<div style="font-size:10.5px;color:#64748b;">经典框为内置只读；其余框可新建/编辑/删。每步点击序列（含 A/B 每个选项）与卡片/提醒卡可指定框。高级里可改自定义 SVG path、底色/描边透明度、虚线/端点/连接、槽位默认 paint（底色/描边/开关）、槽位位移缩放/图片/预设或 SVG 代码、文字安全区（支持按形状或图片不透明范围自动测量）。</div></div>';
           bd.innerHTML = '<div class="hj-card"><div class="hj-card-t"><span>点击序列</span><span><button class="hj-mbtn" id="be-add-card">+ 自定义卡片</button> <button class="hj-mbtn" id="be-add-choice">+ A/B 加权选择</button> <button class="hj-mbtn ghost" id="be-reset">恢复默认</button></span></div>' +
@@ -5719,7 +5732,9 @@ export function buildInjectScript({
               for (const r of filtered) {
                 const sid = String(r.sessionId || r.sessionName || 'unknown');
                 const label = String(r.sessionName || r.sessionId || '未命名会话').slice(0, 28);
-                const tok = Number(r.totalTokens || 0) || 0;
+                const tok = (r.modelUsage && Object.keys(r.modelUsage).length)
+                  ? Object.values(r.modelUsage).reduce((sum, v) => sum + (Number(v?.tokens?.total) || 0), 0)
+                  : (Number(r.tokens?.total) || 0);
                 const sp = typeof r.spent === 'number' && Number.isFinite(r.spent) ? r.spent : 0;
                 const cur = smap.get(sid) || { label, tok: 0, turns: 0, spent: 0 };
                 if (r.sessionName && cur.label === sid.slice(0, 28)) cur.label = String(r.sessionName).slice(0, 28);
@@ -5731,7 +5746,7 @@ export function buildInjectScript({
               const maxTok = Math.max(1, top[0].tok || 1);
               const rows = top.map((it, idx) => {
                 const pct = Math.max(6, Math.round((it.tok / maxTok) * 100));
-                return '<div style="margin:4px 0;"><div class="hj-mrow" style="justify-content:space-between;font-size:11.5px;"><span style="color:#1e293b;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60%;">' + (idx + 1) + '. ' + escHtml(it.label) + '</span><span style="color:#475569;font-variant-numeric:tabular-nums;">' + escHtml(formatTokens(it.tok)) + ' · ' + it.turns + tr('轮', 't') + (it.spent > 0 ? ' · ' + it.spent.toFixed(1) + '%' : '') + '</span></div><div style="height:5px;border-radius:999px;background:#e2e8f0;overflow:hidden;margin-top:2px;"><div style="height:100%;width:' + pct + '%;background:linear-gradient(90deg,#4f6ef7,#8b5cf6);border-radius:999px;"></div></div></div>';
+                return '<div style="margin:4px 0;"><div class="hj-mrow" style="justify-content:space-between;font-size:11.5px;"><span style="color:#1e293b;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:58%;">' + (idx + 1) + '. ' + escHtml(it.label) + '</span><span style="color:#475569;font-variant-numeric:tabular-nums;">' + escHtml(formatTokens(it.tok)) + ' · ' + it.turns + tr(' 轮', ' turns') + (it.spent > 0 ? ' · ' + it.spent.toFixed(1) + '%' : '') + '</span></div><div style="height:5px;border-radius:999px;background:#e2e8f0;overflow:hidden;margin-top:2px;"><div style="height:100%;width:' + pct + '%;background:linear-gradient(90deg,#4f6ef7,#8b5cf6);border-radius:999px;"></div></div></div>';
               }).join('');
               return '<div class="hj-card"><div class="hj-card-t"><span>🔥 ' + tr('最烧额度会话 Top 5', 'Top 5 Sessions by Tokens') + '</span><span style="font-weight:500;color:#64748b;">' + tr('当前筛选', 'Filtered') + '</span></div>' + rows + '</div>';
             })()}
@@ -5890,16 +5905,20 @@ export function buildInjectScript({
               // Decorative stars
               ctx.fillStyle = 'rgba(199,210,254,0.42)';
               [[52,48,3],[660,52,2.5],[620,120,2],[190,64,2],[520,350,2.5]].forEach(([sx,sy,sr]) => { ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill(); });
-              // Mascot portrait sitting flush on bottom inner border
+              // Mascot portrait cleanly clipped inside the inner rounded frame
               if (img && img.complete && img.naturalWidth > 0) {
                 const ar = img.naturalWidth / img.naturalHeight;
-                const mh = 268, mw = Math.round(mh * ar);
+                const mh = 264, mw = Math.round(mh * ar);
                 ctx.save();
+                rr(13, 13, W - 26, H - 26, 15);
+                ctx.clip();
                 ctx.beginPath(); ctx.arc(132, 240, 104, 0, Math.PI * 2);
                 ctx.fillStyle = 'rgba(99,102,241,0.18)'; ctx.fill();
                 ctx.strokeStyle = 'rgba(165,180,252,0.42)'; ctx.lineWidth = 2.5; ctx.stroke();
+                ctx.drawImage(img, 132 - mw / 2, H - 13 - mh, mw, mh);
                 ctx.restore();
-                ctx.drawImage(img, 132 - mw / 2, H - 14 - mh, mw, mh);
+                rr(12, 12, W - 24, H - 24, 16);
+                ctx.strokeStyle = 'rgba(148,163,255,0.28)'; ctx.lineWidth = 2; ctx.stroke();
               }
               const rx = 262;
               ctx.fillStyle = '#a5b4fc'; ctx.font = '700 14px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
@@ -6123,7 +6142,7 @@ export function buildInjectScript({
             '<div class="hj-card"><div class="hj-card-t">sidecar 最近错误</div><div id="about-errors" style="font-size:11px;color:#475569;line-height:1.65;">' + errorHtml + '</div></div>' +
             '<div class="hj-card"><div class="hj-card-t">自检操作</div>' +
             '<div class="hj-mrow" style="flex-wrap:wrap;gap:6px;"><button class="hj-mbtn" id="about-copy" style="white-space:nowrap;">复制诊断信息</button><button class="hj-mbtn ghost" id="about-update" style="white-space:nowrap;">检查更新</button><a class="hj-mbtn ghost" href="https://github.com/BOlantha/agy-hajimi-widget" target="_blank" rel="noreferrer noopener" style="text-decoration:none;white-space:nowrap;">GitHub 仓库</a></div>' +
-            '<div id="about-status" style="font-size:11.5px;color:#334155;font-weight:600;min-height:16px;"></div>' +
+            '<div id="about-status" style="font-size:11.5px;color:#334155;font-weight:600;"></div>' +
             '<div style="font-size:10.5px;color:#64748b;">仓库地址：github.com/BOlantha/agy-hajimi-widget（点击“检查更新”查询最新 Release / Tag）。</div></div>' +
             '<div class="hj-card"><div class="hj-card-t">' + tr('界面语言 / UI Language', 'UI Language / 界面语言') + '</div>' +
             '<div class="hj-mrow" style="gap:8px;"><select class="hj-sel" id="about-lang" style="max-width:190px;"><option value="auto"' + (state.uiLang === 'auto' ? ' selected' : '') + '>Auto (跟随系统)</option><option value="zh"' + (state.uiLang === 'zh' ? ' selected' : '') + '>简体中文</option><option value="en"' + (state.uiLang === 'en' ? ' selected' : '') + '>English</option></select><span style="font-size:11px;color:#64748b;">' + tr('切换后菜单与气泡即时生效', 'Updates menu & bubble immediately') + '</span></div></div>' +
