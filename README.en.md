@@ -8,7 +8,7 @@
 Live Gemini Weekly & 5h Quota · 3P Weekly Quota · Token Ledger · Pomodoro & Mini Todo · Squishy Audio Feedback · Customizable Comic Speech Bubbles
 
 [![GitHub Repo](https://img.shields.io/badge/GitHub-BOlantha%2Fagy--hajimi--widget-223670?style=flat-square&logo=github)](https://github.com/BOlantha/agy-hajimi-widget)
-[![Version](https://img.shields.io/badge/version-0.1.3-5a70c4?style=flat-square)](#)
+[![Version](https://img.shields.io/badge/version-0.2.0-5a70c4?style=flat-square)](#)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/Antigravity-Desktop%20Plugin-34c759?style=flat-square)](#)
 [![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?style=flat-square&logo=node.js&logoColor=white)](#)
@@ -52,8 +52,9 @@ Live Gemini Weekly & 5h Quota · 3P Weekly Quota · Token Ledger · Pomodoro & M
 - **Alpha-Aware Click-Through**: Automatically computes a convex hull `clip-path` around the mascot's opaque pixels so transparent areas never block clicks underneath.
 
 ### 🎨 Deep Customization (Ledger · Todo · Audio · Bubbles · Roles)
-- **Token Ledger & Daily Budget Pace**: Calculates a recommended **daily quota budget** and pacing badge (`Generous / Healthy / Fast / Conserve`) from remaining weekly quota and reset time, alongside a 7-day bar chart, per-model token & CNY/USD cost breakdown, turn history, and 90-day archiving.
+- **Token Ledger · Top 5 Sessions · Shareable PNG Card**: Calculates a recommended **daily quota budget** and pacing badge (`Generous / Healthy / Fast / Conserve`), alongside a 7-day bar chart, per-model token & CNY/USD cost breakdown, **🔥 Top 5 Sessions by Tokens**, 90-day archiving, and a **📸 One-Click 720×400 Shareable PNG Report Card** (copy to clipboard or download).
 - **Pomodoro Timer & Two-Way Synced Mini Todo (with Built-in AI Skill)**: Includes a `25 / 45 / 60` min Pomodoro / hydration loop timer and a persistent mini todo list (`todos.json`). Ships with the built-in **`hajimi-todo` Skill** so you can tell Antigravity in *any* conversation to add, check off, or list your widget todos automatically.
+- **Dual Built-in Skins · Mood Badges · Bilingual UI (i18n)**: Switch between **Idol Dress** and **Classic Hoodie** built-in skins with reactive mood badges (`💢` low quota / `✨` full quota), plus instant **`Auto / 简体中文 / English`** UI language switching in the About panel.
 - **Audio Manager, Focus Opacity & Notifications**: Built-in press sounds, **🐱 Hajimi Meow**, and task-end chimes, plus custom audio import with a visual **waveform trimmer**. Snap settings also include **idle focus opacity** (auto-fades when idle, restores to 100% on hover, AI thinking, or open bubbles).
 - **Bubble Frame Library & Click Sequence Editor**: Built-in classic / rounded / spiky / custom SVG frames with per-slot SVG overrides, `frameOverride` colors, `{weekly_reset}` / `{daily_budget}` / `{todo_count}` placeholders, and weighted A/B cards.
 - **Role Manager · Config Backup · One-Click Update**: Upload custom PNG / GIF / WebP mascots with **pinning (★)** and **reordering (↑/↓)**; export/import full JSON configs and trigger **one-click GitHub auto-updates** from the About modal.
