@@ -415,6 +415,7 @@ export function buildInjectScript({
         border-bottom-color: #dc2626;
       }
       #\${ROOT_ID} .hj-menu {
+        color-scheme: light;
         position: absolute;
         bottom: calc(var(--hj-img-h) + 10px);
         right: 0;
@@ -479,7 +480,8 @@ export function buildInjectScript({
         text-align: center;
         outline: none;
       }
-      #\${ROOT_ID} .hj-chk {
+      #\${ROOT_ID} .hj-chk, .hj-chk {
+        color-scheme: light;
         width: 17px;
         height: 17px;
         accent-color: #243573;
@@ -859,6 +861,9 @@ export function buildInjectScript({
         border-radius: 10px;
         padding: 9px 8px;
         text-align: center;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
       }
       .hj-stat-k { font-size: 11px; color: #64748b; }
       .hj-stat-v { font-size: 16px; font-weight: 800; color: #223670; margin-top: 3px; }
@@ -2182,7 +2187,11 @@ export function buildInjectScript({
       for (const r of ordered) {
         const opt = document.createElement('option');
         opt.value = r.id;
-        const baseLabel = r.builtin ? (r.id === 'default' ? '哈基米娘 (默认)' : r.name) : (r.name || '自定义角色');
+        const baseLabel = r.builtin
+          ? (r.id === 'default'
+              ? tr('哈基米娘·星空裙 (默认)', 'Hajimi · Idol (Default)')
+              : (r.id === 'hoodie' ? tr('哈基米娘·经典卫衣', 'Hajimi · Hoodie') : r.name))
+          : (r.name || tr('自定义角色', 'Custom Role'));
         opt.textContent = (r.pinned ? '★ ' : '') + baseLabel;
         sRole.appendChild(opt);
       }
@@ -2563,17 +2572,22 @@ export function buildInjectScript({
       const lbls = Array.from(menuEl.querySelectorAll('.hj-lbl'));
       const lblMap = [
         ['角色', 'Role'], ['大小', 'Size'], ['音效', 'Audio'], ['气泡', 'Bubble'],
-        ['避滚动', 'Scrollbar'], ['隐藏☰', 'Hide ☰'], ['位置', 'Snap'], ['更多', 'More']
+        ['避滚动', 'Scroll'], ['隐藏☰', 'Hide ☰'], ['位置', 'Snap'], ['更多', 'More']
       ];
-      lbls.forEach((el, i) => { if (lblMap[i]) el.textContent = en ? lblMap[i][1] : lblMap[i][0]; });
+      lbls.forEach((el, i) => {
+        if (lblMap[i]) {
+          el.textContent = en ? lblMap[i][1] : lblMap[i][0];
+          el.style.whiteSpace = 'nowrap';
+        }
+      });
       setTxt('#hj-s-import-role', '导入', 'Import');
       setTxt('#hj-s-sound-panel', '音效/提示设置', 'Sound & Alerts');
       setTxt('#hj-s-audio-panel', '音频管理', 'Audio Clips');
       setTxt('#hj-s-bubble-panel', '语录', 'Quotes');
       setTxt('#hj-s-bubble-editor', '气泡编辑', 'Editor');
-      setTxt('#hj-s-snap-panel', '吸附设置', 'Snap & Mood');
+      setTxt('#hj-s-snap-panel', '吸附设置', 'Snap');
       setTxt('#hj-s-reset', '重置', 'Reset');
-      setTxt('#hj-s-hide', '隐藏(Alt+H)', 'Hide(Alt+H)');
+      setTxt('#hj-s-hide', '隐藏(Alt+H)', 'Hide');
       setTxt('#hj-s-res-panel', '资源管理', 'Assets');
       setTxt('#hj-s-diag', '额度与诊断', 'Quota & Diag');
       setTxt('#hj-s-ledger', '- = 哈基米记账 = -', '- = Token Ledger = -');
@@ -2778,17 +2792,17 @@ export function buildInjectScript({
       const daysLeft = Math.max(0.01, (resetMs - Date.now()) / 86400000);
       const daily = Math.min(rem, rem / Math.max(1, daysLeft));
       const usedToday = typeof q?.usedTodayRaw === 'number' ? q.usedTodayRaw : 0;
-      let tag = '健康';
+      let tag = tr('健康', 'Healthy');
       let color = '#2563eb';
       let bg = '#eff6ff';
       if (daysLeft >= 1 && usedToday > daily * 1.15 && usedToday >= 3) {
-        tag = '偏快'; color = '#b45309'; bg = '#fef3c7';
+        tag = tr('偏快', 'Fast'); color = '#b45309'; bg = '#fef3c7';
       } else if (daily < 8) {
-        tag = '省着用'; color = '#b91c1c'; bg = '#fee2e2';
+        tag = tr('省着用', 'Conserve'); color = '#b91c1c'; bg = '#fee2e2';
       } else if (daily >= 25) {
-        tag = '宽裕'; color = '#15803d'; bg = '#dcfce7';
+        tag = tr('宽裕', 'Generous'); color = '#15803d'; bg = '#dcfce7';
       }
-      return { daily, dailyText: daily.toFixed(1) + '%/天', daysLeft, tag, color, bg };
+      return { daily, dailyText: daily.toFixed(1) + tr('%/天', '%/day'), daysLeft, tag, color, bg };
     }
     function bubbleTemplateVars(q, extra) {
       const pct = (value) => value || '--%';
@@ -5654,9 +5668,9 @@ export function buildInjectScript({
           bd.innerHTML = \`
             \${undoRecord ? '<div class="hj-card" style="border-color:#f59e0b;"><div class="hj-mrow"><span style="font-size:11.5px;color:#92400e;flex:1;">已删除一条记录，可撤销恢复。</span><button class="hj-mbtn" id="ml-undo-del">撤销删除</button></div></div>' : ''}
             <div class="hj-stat-grid">
-              <div class="hj-stat-box"><div class="hj-stat-k">周额度剩余</div><div class="hj-stat-v">\${escHtml(q.remainingPct || '--%')}</div>\${q.weeklyResetMs ? '<div style="font-size:10px;color:#64748b;margin-top:2px;">' + escHtml(fmtResetCompact(q.weeklyResetMs)) + '后重置</div>' : ''}</div>
-              <div class="hj-stat-box"><div class="hj-stat-k">今日已用</div><div class="hj-stat-v">\${escHtml(q.usedTodayPct || '--%')}</div></div>
-              <div class="hj-stat-box"><div class="hj-stat-k">5h 剩余</div><div class="hj-stat-v">\${escHtml(q.fiveHourPct || '--%')}</div>\${q.fiveHourResetMs && q.fiveHourResetMs > Date.now() ? '<div style="font-size:10px;color:#16a34a;margin-top:2px;">' + escHtml(fmtDur(q.fiveHourResetMs - Date.now())) + '后重置</div>' : ''}</div>
+              <div class="hj-stat-box"><div class="hj-stat-k">\${tr('周额度剩余', 'Weekly Left')}</div><div class="hj-stat-v">\${escHtml(q.remainingPct || '--%')}</div>\${q.weeklyResetMs ? '<div style="font-size:10px;color:#64748b;margin-top:2px;">' + escHtml(fmtResetCompact(q.weeklyResetMs)) + tr(' 后重置', ' left') + '</div>' : ''}</div>
+              <div class="hj-stat-box"><div class="hj-stat-k">\${tr('今日已用', 'Used Today')}</div><div class="hj-stat-v">\${escHtml(q.usedTodayPct || '--%')}</div></div>
+              <div class="hj-stat-box"><div class="hj-stat-k">\${tr('5h 剩余', '5h Left')}</div><div class="hj-stat-v">\${escHtml(q.fiveHourPct || '--%')}</div>\${q.fiveHourResetMs && q.fiveHourResetMs > Date.now() ? '<div style="font-size:10px;color:#16a34a;margin-top:2px;">' + escHtml(fmtDur(q.fiveHourResetMs - Date.now())) + tr(' 后重置', ' left') + '</div>' : ''}</div>
             </div>
             \${(() => {
               const b = calcDailyBudget(q);
@@ -5862,24 +5876,30 @@ export function buildInjectScript({
               const cv = document.createElement('canvas');
               cv.width = W; cv.height = H;
               const ctx = cv.getContext('2d');
+              const rr = (x, y, w, h, r) => {
+                ctx.beginPath();
+                ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r);
+                ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r);
+                ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+              };
               const grad = ctx.createLinearGradient(0, 0, W, H);
               grad.addColorStop(0, '#111834'); grad.addColorStop(0.55, '#1d295a'); grad.addColorStop(1, '#2b2458');
               ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
-              ctx.strokeStyle = 'rgba(148,163,255,0.22)'; ctx.lineWidth = 2;
-              ctx.strokeRect(12, 12, W - 24, H - 24);
+              rr(12, 12, W - 24, H - 24, 16);
+              ctx.strokeStyle = 'rgba(148,163,255,0.26)'; ctx.lineWidth = 2; ctx.stroke();
               // Decorative stars
-              ctx.fillStyle = 'rgba(199,210,254,0.35)';
+              ctx.fillStyle = 'rgba(199,210,254,0.42)';
               [[52,48,3],[660,52,2.5],[620,120,2],[190,64,2],[520,350,2.5]].forEach(([sx,sy,sr]) => { ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill(); });
-              // Mascot portrait
+              // Mascot portrait sitting flush on bottom inner border
               if (img && img.complete && img.naturalWidth > 0) {
                 const ar = img.naturalWidth / img.naturalHeight;
-                const mh = 260, mw = Math.round(mh * ar);
+                const mh = 268, mw = Math.round(mh * ar);
                 ctx.save();
-                ctx.beginPath(); ctx.arc(130, 210, 102, 0, Math.PI * 2);
+                ctx.beginPath(); ctx.arc(132, 240, 104, 0, Math.PI * 2);
                 ctx.fillStyle = 'rgba(99,102,241,0.18)'; ctx.fill();
-                ctx.strokeStyle = 'rgba(165,180,252,0.45)'; ctx.lineWidth = 3; ctx.stroke();
+                ctx.strokeStyle = 'rgba(165,180,252,0.42)'; ctx.lineWidth = 2.5; ctx.stroke();
                 ctx.restore();
-                ctx.drawImage(img, 130 - mw / 2, 215 - mh / 2, mw, mh);
+                ctx.drawImage(img, 132 - mw / 2, H - 14 - mh, mw, mh);
               }
               const rx = 262;
               ctx.fillStyle = '#a5b4fc'; ctx.font = '700 14px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
@@ -5896,9 +5916,9 @@ export function buildInjectScript({
               ];
               cards.forEach(([k, v], i) => {
                 const cx = rx + i * 144, cy = 174;
-                ctx.fillStyle = 'rgba(255,255,255,0.08)';
-                ctx.fillRect(cx, cy, 134, 72);
-                ctx.strokeStyle = 'rgba(165,180,252,0.22)'; ctx.lineWidth = 1; ctx.strokeRect(cx, cy, 134, 72);
+                rr(cx, cy, 134, 72, 12);
+                ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fill();
+                ctx.strokeStyle = 'rgba(165,180,252,0.24)'; ctx.lineWidth = 1; ctx.stroke();
                 ctx.fillStyle = '#94a3b8'; ctx.font = '600 13px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
                 ctx.fillText(k, cx + 12, cy + 25);
                 ctx.fillStyle = '#f8fafc'; ctx.font = '800 22px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
@@ -5907,7 +5927,7 @@ export function buildInjectScript({
               const b = calcDailyBudget(q);
               const pet = getPetStats();
               ctx.fillStyle = '#e2e8f0'; ctx.font = '600 15px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
-              ctx.fillText((b ? (tr('每日建议预算：', 'Daily Budget: ') + b.dailyText + ' (' + b.tag + ')') : '') + '   🐾 ' + tr('摸头 ', 'Pets ') + pet.today + '/' + pet.total, rx, 286);
+              ctx.fillText((b ? (tr('每日建议预算：', 'Daily Budget: ') + b.dailyText + ' (' + b.tag + ')') : '') + '   ★ ' + tr('摸头 ', 'Pets ') + pet.today + '/' + pet.total, rx, 286);
               ctx.fillStyle = '#94a3b8'; ctx.font = '500 14px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
               ctx.fillText(tr('活动轮次：', 'Turns: ') + allRecs.length + '   ·   ' + tr('第三方周：', '3P Weekly: ') + String(q.thirdParty?.remainingPct || '--%'), rx, 316);
               ctx.fillStyle = 'rgba(165,180,252,0.65)'; ctx.font = '600 13px "Segoe UI",sans-serif';
@@ -6115,6 +6135,7 @@ export function buildInjectScript({
             state.uiLang = ['auto', 'zh', 'en'].includes(langSel.value) ? langSel.value : 'auto';
             save();
             applyUiLang();
+            refreshRoleSelect();
             readTelemetry();
             paint();
           };

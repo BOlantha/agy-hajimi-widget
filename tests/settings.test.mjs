@@ -418,3 +418,12 @@ test('legacy gif/quote/clickQueue bubble settings are stripped', () => {
   assert.equal(s.bubbleOn, true);
   assert.equal(Object.prototype.hasOwnProperty.call(sanitizeSettings({}), 'activeGifId'), false);
 });
+
+test('moodAutoSwitch and uiLang sanitize with safe defaults', () => {
+  assert.equal(sanitizeSettings({}).moodAutoSwitch, true);
+  assert.equal(sanitizeSettings({ moodAutoSwitch: false }).moodAutoSwitch, false);
+  assert.equal(sanitizeSettings({}).uiLang, 'auto');
+  assert.equal(sanitizeSettings({ uiLang: 'en' }).uiLang, 'en');
+  assert.equal(sanitizeSettings({ uiLang: 'zh' }).uiLang, 'zh');
+  assert.equal(sanitizeSettings({ uiLang: 'jp' }).uiLang, 'auto');
+});
