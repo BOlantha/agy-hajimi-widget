@@ -4454,8 +4454,8 @@ export function buildInjectScript({
           const zoneFields = isRatio
             ? '<div class="hj-mrow"><span class="hj-mlbl">左侧比例</span><input class="hj-num" id="ms-l" type="number" min="0" max="50" step="1" value="' + Math.round(d.snapLeftRatio * 100) + '" style="width:58px;"/>%<span class="hj-mlbl" style="margin-left:8px;">右侧</span><input class="hj-num" id="ms-r" type="number" min="0" max="50" step="1" value="' + Math.round(d.snapRightRatio * 100) + '" style="width:58px;"/>%</div>' +
               '<div class="hj-mrow"><span class="hj-mlbl">底部比例</span><input class="hj-num" id="ms-b" type="number" min="0" max="50" step="1" value="' + Math.round(d.snapBottomRatio * 100) + '" style="width:58px;"/>%<span class="hj-mlbl" style="margin-left:8px;">顶部</span><input class="hj-num" id="ms-t" type="number" min="0" max="50" step="1" value="' + Math.round(d.snapTopRatio * 100) + '" style="width:58px;"/>%</div>'
-            : '<div class="hj-mrow"><span class="hj-mlbl">左侧吸附</span><input class="hj-num" id="ms-l" type="number" min="0" max="300" value="' + d.snapLeft + '" style="width:68px;"/>px<span class="hj-mlbl" style="margin-left:8px;">右侧</span><input class="hj-num" id="ms-r" type="number" min="0" max="300" value="' + d.snapRight + '" style="width:68px;"/>px</div>' +
-              '<div class="hj-mrow"><span class="hj-mlbl">底部吸附</span><input class="hj-num" id="ms-b" type="number" min="0" max="300" value="' + d.snapBottom + '" style="width:68px;"/>px<span class="hj-mlbl" style="margin-left:8px;">顶部</span><input class="hj-num" id="ms-t" type="number" min="0" max="300" value="' + d.snapTop + '" style="width:68px;"/>px</div>';
+            : '<div class="hj-mrow"><span class="hj-mlbl">左侧吸附</span><input class="hj-num" id="ms-l" type="number" min="0" max="300" value="' + d.snapLeft + '" style="width:54px;"/>px<span class="hj-mlbl" style="margin-left:8px;">右侧</span><input class="hj-num" id="ms-r" type="number" min="0" max="300" value="' + d.snapRight + '" style="width:54px;"/>px</div>' +
+              '<div class="hj-mrow"><span class="hj-mlbl">底部吸附</span><input class="hj-num" id="ms-b" type="number" min="0" max="300" value="' + d.snapBottom + '" style="width:54px;"/>px<span class="hj-mlbl" style="margin-left:8px;">顶部</span><input class="hj-num" id="ms-t" type="number" min="0" max="300" value="' + d.snapTop + '" style="width:54px;"/>px</div>';
           bd.innerHTML = \`
             <div class="hj-card">
               <div class="hj-mrow">
@@ -4668,12 +4668,13 @@ export function buildInjectScript({
                 '<input class="hj-num" type="number" min="1" max="100" value="' + (opt.weight || 1) + '" data-choice-w="' + i + ':' + oi + '" title="A/B 权重" style="width:46px;"/>' +
                 '<select class="hj-sel" data-opt-frame="' + i + ':' + oi + '" title="该选项气泡框" style="max-width:84px;">' + frameSelectOptions(opt.frameId || '', true) + '</select>').join('');
             }
-            return '<div class="hj-seq-item"><b style="width:22px;">' + (i + 1) + '</b><span style="flex:1;">' + escHtml(label) + '</span>' +
+            return '<div class="hj-seq-item" style="flex-wrap:wrap;"><b style="width:20px;">' + (i + 1) + '</b><span style="flex:1;min-width:130px;">' + escHtml(label) + '</span>' +
+              '<span style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0;margin-left:auto;">' +
               editButtons +
               '<select class="hj-sel" data-seq-frame="' + i + '" title="此项使用的气泡框" style="max-width:92px;">' + frameSelectOptions(item.frameId || '', true) + '</select>' +
-              '<button class="hj-mbtn ghost" data-seq-up="' + i + '"' + (i === 0 ? ' disabled' : '') + '>↑</button>' +
-              '<button class="hj-mbtn ghost" data-seq-down="' + i + '"' + (i === seq.length - 1 ? ' disabled' : '') + '>↓</button>' +
-              (seq.length > 1 ? '<button class="hj-mbtn danger" data-seq-del="' + i + '">删</button>' : '') + '</div>';
+              '<button class="hj-mbtn ghost" data-seq-up="' + i + '"' + (i === 0 ? ' disabled' : '') + ' style="padding:2px 6px;">↑</button>' +
+              '<button class="hj-mbtn ghost" data-seq-down="' + i + '"' + (i === seq.length - 1 ? ' disabled' : '') + ' style="padding:2px 6px;">↓</button>' +
+              (seq.length > 1 ? '<button class="hj-mbtn danger" data-seq-del="' + i + '" style="padding:2px 7px;">删</button>' : '') + '</span></div>';
           }).join('');
           const galleryRows = images.length ? '<div class="hj-gallery">' + images.map((img) => {
             const uri = img.builtin ? getAsset('bubble:' + img.id) : resourceUri(img);
@@ -5731,7 +5732,8 @@ export function buildInjectScript({
               const smap = new Map();
               for (const r of filtered) {
                 const sid = String(r.sessionId || r.sessionName || 'unknown');
-                const label = String(r.sessionName || r.sessionId || '未命名会话').slice(0, 28);
+                const resolvedName = r.sessionName || (r.sessionId ? sessionLabel(r.sessionId) : '') || sid;
+                const label = String(resolvedName || '未命名会话').slice(0, 28);
                 const tok = (r.modelUsage && Object.keys(r.modelUsage).length)
                   ? Object.values(r.modelUsage).reduce((sum, v) => sum + (Number(v?.tokens?.total) || 0), 0)
                   : (Number(r.tokens?.total) || 0);
