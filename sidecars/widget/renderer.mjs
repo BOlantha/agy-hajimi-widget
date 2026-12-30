@@ -309,6 +309,55 @@ export function buildInjectScript({
         opacity: 1;
         transform: translate3d(0, 0, 0) scale(1);
       }
+      #\${ROOT_ID} .hj-mood {
+        position: absolute;
+        top: calc(var(--hj-base) - var(--hj-img-h) + 6px);
+        right: calc(var(--hj-img-w) - 34px);
+        left: auto;
+        z-index: 3;
+        pointer-events: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 24px;
+        height: 24px;
+        padding: 0 5px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.94);
+        border: 1.5px solid #243573;
+        box-shadow: 0 3px 10px rgba(36, 53, 115, 0.22);
+        font-size: 13px;
+        line-height: 1;
+        opacity: 0;
+        transform: translate3d(0, 4px, 0) scale(0.82);
+        transition: opacity 0.22s ease, transform 0.22s ease;
+      }
+      #\${ROOT_ID}.flipped .hj-mood { right: auto; left: calc(var(--hj-img-w) - 34px); }
+      #\${ROOT_ID}[data-mood="low"] .hj-mood {
+        opacity: 1;
+        border-color: #ef4444;
+        background: #fef2f2;
+        transform: translate3d(0, 0, 0) scale(1);
+        animation: hj-mood-shake 2.4s ease-in-out infinite;
+      }
+      #\${ROOT_ID}[data-mood="full"] .hj-mood {
+        opacity: 1;
+        border-color: #6366f1;
+        background: #eef2ff;
+        transform: translate3d(0, 0, 0) scale(1);
+        animation: hj-mood-float 2.6s ease-in-out infinite;
+      }
+      #\${ROOT_ID}.thinking .hj-mood { opacity: 0 !important; }
+      @keyframes hj-mood-shake {
+        0%, 84%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+        88% { transform: translate3d(-1.5px, 0, 0) rotate(-6deg); }
+        92% { transform: translate3d(1.5px, 0, 0) rotate(6deg); }
+        96% { transform: translate3d(-1px, 0, 0) rotate(-3deg); }
+      }
+      @keyframes hj-mood-float {
+        0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+        50% { transform: translate3d(0, -3px, 0) scale(1.06); }
+      }
       #\${ROOT_ID} .hj-thinking i {
         width: 5px;
         height: 5px;
@@ -1074,6 +1123,7 @@ export function buildInjectScript({
         <img class="hj-img" id="hj-img" draggable="false" />
       </div>
       <div class="hj-thinking" id="hj-thinking" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="hj-mood" id="hj-mood" aria-hidden="true"></div>
       <button class="hj-burger" id="hj-burger" title="设置" aria-label="打开挂件设置" aria-expanded="false">☰</button>
     \`;
     document.body.appendChild(root);
@@ -1107,6 +1157,7 @@ export function buildInjectScript({
     const menuEl = root.querySelector('#hj-menu');
     const burgerBtn = root.querySelector('#hj-burger');
     const thinkingEl = root.querySelector('#hj-thinking');
+    const moodEl = root.querySelector('#hj-mood');
     const bodyEl = document.createElement('div');
     bodyEl.className = 'hj-body';
     bodyEl.id = 'hj-body';
@@ -1114,6 +1165,7 @@ export function buildInjectScript({
     bodyEl.appendChild(thought);
     bodyEl.appendChild(stage);
     if (thinkingEl) bodyEl.appendChild(thinkingEl);
+    if (moodEl) bodyEl.appendChild(moodEl);
     if (burgerBtn) bodyEl.appendChild(burgerBtn);
     root.insertBefore(burgerBtn, menuEl);
     const sRole = root.querySelector('#hj-s-role');
@@ -1740,8 +1792,9 @@ export function buildInjectScript({
         'snapOn', 'flipOn', 'hideBurger', 'hidden', 'alertOn',
         'waitSound', 'waitBubbleOn', 'approvalSound', 'waitCharClose',
         'subagentNotify', 'costEstimateOn', 'doneVolumeFollow',
-        'waitVolumeFollow', 'approvalVolumeFollow'
+        'waitVolumeFollow', 'approvalVolumeFollow', 'moodAutoSwitch'
       ].forEach((key) => { s[key] = Boolean(s[key]); });
+      s.uiLang = ['auto', 'zh', 'en'].includes(s.uiLang) ? s.uiLang : 'auto';
       s.activeRoleId = typeof s.activeRoleId === 'string' && s.activeRoleId ? s.activeRoleId.slice(0, 100) : 'default';
       s.quotes = Array.isArray(s.quotes)
         ? s.quotes.filter((q) => typeof q === 'string' && q.trim()).map((q) => q.trim().slice(0, 500))
@@ -2040,7 +2093,8 @@ export function buildInjectScript({
     }
 
     const BUILTIN_ROLES = [
-      { id: 'default', name: '哈基米娘', asset: 'mascot' },
+      { id: 'default', name: '哈基米娘·星空裙', asset: 'mascot' },
+      { id: 'hoodie', name: '哈基米娘·经典卫衣', asset: 'role:hoodie' },
       { id: 'dsniang', name: 'DSniang', asset: 'role:dsniang' },
       { id: 'rua', name: 'rua', asset: 'role:rua' },
     ];
@@ -2497,6 +2551,35 @@ export function buildInjectScript({
     function widgetTopMin() {
       try { return Math.max(0, desktopTitlebarBottom()); } catch { return 0; }
     }
+    function isEn() {
+      if (state && state.uiLang === 'en') return true;
+      if (state && state.uiLang === 'zh') return false;
+      return /^en/i.test(String(navigator.language || ''));
+    }
+    function tr(zh, en) { return isEn() ? en : zh; }
+    function applyUiLang() {
+      const en = isEn();
+      const setTxt = (sel, zh, enText) => { const el = root.querySelector(sel); if (el) el.textContent = en ? enText : zh; };
+      const lbls = Array.from(menuEl.querySelectorAll('.hj-lbl'));
+      const lblMap = [
+        ['角色', 'Role'], ['大小', 'Size'], ['音效', 'Audio'], ['气泡', 'Bubble'],
+        ['避滚动', 'Scrollbar'], ['隐藏☰', 'Hide ☰'], ['位置', 'Snap'], ['更多', 'More']
+      ];
+      lbls.forEach((el, i) => { if (lblMap[i]) el.textContent = en ? lblMap[i][1] : lblMap[i][0]; });
+      setTxt('#hj-s-import-role', '导入', 'Import');
+      setTxt('#hj-s-sound-panel', '音效/提示设置', 'Sound & Alerts');
+      setTxt('#hj-s-audio-panel', '音频管理', 'Audio Clips');
+      setTxt('#hj-s-bubble-panel', '语录', 'Quotes');
+      setTxt('#hj-s-bubble-editor', '气泡编辑', 'Editor');
+      setTxt('#hj-s-snap-panel', '吸附设置', 'Snap & Mood');
+      setTxt('#hj-s-reset', '重置', 'Reset');
+      setTxt('#hj-s-hide', '隐藏(Alt+H)', 'Hide(Alt+H)');
+      setTxt('#hj-s-res-panel', '资源管理', 'Assets');
+      setTxt('#hj-s-diag', '额度与诊断', 'Quota & Diag');
+      setTxt('#hj-s-ledger', '- = 哈基米记账 = -', '- = Token Ledger = -');
+      setTxt('#hj-s-about', 'v' + (APP.version || '0.1.3') + ' · 关于与检查更新', 'v' + (APP.version || '0.1.3') + ' · About & Updates');
+    }
+
     function applyPos() {
       const w = Math.max(120, Math.min(260, Number(state.width) || 196));
       const idleOp = Math.max(0.2, Math.min(1, (Number(state.idleOpacity ?? 100) || 100) / 100));
@@ -2534,6 +2617,7 @@ export function buildInjectScript({
       sSb.checked = Boolean(state.avoidScrollbar);
       sSbw.value = String(state.scrollbarWidth ?? 17);
       sHideB.checked = Boolean(state.hideBurger);
+      applyUiLang();
     }
     function randomMarqueeMs() {
       return Math.round(1500 + Math.random() * 3000);
@@ -2846,10 +2930,10 @@ export function buildInjectScript({
         checkAlerts(q);
         const vars = bubbleTemplateVars(q, { spent: view.big || '' });
         let displayTitle = view.title;
-        if (view.title === 'Gemini 周额度') displayTitle = renderUserText(state.bubbleTitle, vars);
-        else if (view.title === '本次 5h 额度花费') displayTitle = renderUserText(state.turnSpentTitle, vars);
-        else if (view.title === '本轮已完成 · 5h 剩余') displayTitle = renderUserText(state.turnUnknownTitle, vars);
-        else if (view.title === '5h 已重置 · 当前剩余') displayTitle = renderUserText(state.turnResetTitle, vars);
+        if (view.title === 'Gemini 周额度') displayTitle = (isEn() && state.bubbleTitle === 'Gemini 周额度') ? 'Gemini Weekly' : renderUserText(state.bubbleTitle, vars);
+        else if (view.title === '本次 5h 额度花费') displayTitle = (isEn() && state.turnSpentTitle === '本次 5h 额度花费') ? 'Turn 5h Usage' : renderUserText(state.turnSpentTitle, vars);
+        else if (view.title === '本轮已完成 · 5h 剩余') displayTitle = (isEn() && state.turnUnknownTitle === '本轮已完成 · 5h 剩余') ? 'Turn Done · 5h Left' : renderUserText(state.turnUnknownTitle, vars);
+        else if (view.title === '5h 已重置 · 当前剩余') displayTitle = (isEn() && state.turnResetTitle === '5h 已重置 · 当前剩余') ? '5h Reset · Left' : renderUserText(state.turnResetTitle, vars);
         titleEl.textContent = displayTitle;
         if (wresetEl) {
           if (!view.inSummary && q.weeklyResetMs && q.weeklyResetMs > Date.now()) {
@@ -2861,10 +2945,13 @@ export function buildInjectScript({
           }
         }
         setBigText(view.big, !view.inSummary && thought.classList.contains('open'));
-        subEl.textContent = renderUserText(view.inSummary ? state.turnSubTemplate : state.quotaSubTemplate, vars);
+        const subTpl = view.inSummary
+          ? ((isEn() && state.turnSubTemplate === '周剩余 {weekly}') ? 'Weekly {weekly}' : state.turnSubTemplate)
+          : ((isEn() && state.quotaSubTemplate === '今日已用 {today}') ? 'Today {today}' : state.quotaSubTemplate);
+        subEl.textContent = renderUserText(subTpl, vars);
         if (q.thirdParty && q.thirdParty.remainingPct) {
           thirdEl.style.display = '';
-          thirdEl.textContent = '第三方周 ' + q.thirdParty.remainingPct;
+          thirdEl.textContent = tr('第三方周 ', '3P ') + q.thirdParty.remainingPct;
         } else {
           thirdEl.style.display = 'none';
           thirdEl.textContent = '';
@@ -2887,6 +2974,23 @@ export function buildInjectScript({
         }
         const isThinking = Boolean(hostDiag && hostDiag.activeTurn) && !thought.classList.contains('open') && !menuEl.classList.contains('open');
         root.classList.toggle('thinking', isThinking);
+        if (moodEl) {
+          const panelOpen = thought.classList.contains('open') || menuEl.classList.contains('open');
+          const f5 = typeof q.fiveHourRaw === 'number' ? q.fiveHourRaw : null;
+          const fw = typeof q.remainingRaw === 'number' ? q.remainingRaw : null;
+          let mood = '';
+          if (state.moodAutoSwitch !== false && !panelOpen && !isThinking) {
+            if ((f5 != null && f5 < 20) || (fw != null && fw < 20)) mood = 'low';
+            else if (fw != null && fw >= 99.5 && (f5 == null || f5 >= 99.5)) mood = 'full';
+          }
+          if (mood) {
+            root.dataset.mood = mood;
+            moodEl.textContent = mood === 'low' ? '💢' : '✨';
+          } else {
+            delete root.dataset.mood;
+            moodEl.textContent = '';
+          }
+        }
         checkFocusTimer();
         const sourceLabel = q.fiveHourSource === 'live' ? '实时' : (q.fiveHourSource === 'cache' ? '缓存' : '无数据');
         ovalEl.title = '账号 ' + (q.accountLabel || '--') + ' · 模型 ' + (q.modelLabel || '自动') + ' · 5h ' + sourceLabel + (q.warnings && q.warnings.length ? ' · ' + q.warnings[0] : '');
@@ -4310,9 +4414,9 @@ export function buildInjectScript({
     }
 
     function openSnapModal() {
-      const keys = ['snapOn', 'flipOn', 'idleOpacity', 'snapMode', 'snapLeft', 'snapRight', 'snapBottom', 'snapTop', 'snapLeftRatio', 'snapRightRatio', 'snapBottomRatio', 'snapTopRatio', 'right', 'bottom'];
+      const keys = ['snapOn', 'flipOn', 'idleOpacity', 'moodAutoSwitch', 'snapMode', 'snapLeft', 'snapRight', 'snapBottom', 'snapTop', 'snapLeftRatio', 'snapRightRatio', 'snapBottomRatio', 'snapTopRatio', 'right', 'bottom'];
       openDraftModal({
-        title: '吸附与翻转自定义',
+        title: tr('吸附、外观与情绪', 'Snap, Opacity & Mood'),
         initial: pickFields(state, keys),
         defaults: pickFields(defState, keys),
         render: (bd, d, redraw) => {
@@ -4335,6 +4439,11 @@ export function buildInjectScript({
                 </label>
                 <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;margin-left:14px;">
                   <input class="hj-chk" id="ms-flip" type="checkbox" \${checked(d.flipOn)} /> 贴左水平翻转
+                </label>
+              </div>
+              <div class="hj-mrow">
+                <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+                  <input class="hj-chk" id="ms-mood" type="checkbox" \${checked(d.moodAutoSwitch !== false)} /> 状态联动情绪徽章（低额度 💢 / 满血 ✨）
                 </label>
               </div>
               <div class="hj-mrow">
@@ -4364,6 +4473,8 @@ export function buildInjectScript({
             root.style.setProperty('--hj-idle-opacity', String(d.idleOpacity / 100));
           };
           bd.querySelector('#ms-flip').onchange = (e) => { d.flipOn = e.target.checked; };
+          const moodChk = bd.querySelector('#ms-mood');
+          if (moodChk) moodChk.onchange = (e) => { d.moodAutoSwitch = e.target.checked; };
           bd.querySelector('#ms-mode').onchange = (e) => { d.snapMode = e.target.value; redraw(); };
           const readSnap = (value, fallback) => isRatio ? clampNumber(Number(value) / 100, 0, 0.5, fallback) : clampNumber(value, 0, 300, fallback === 1 ? 36 : fallback);
           bd.querySelector('#ms-l').onchange = (e) => { if (isRatio) d.snapLeftRatio = readSnap(e.target.value, 0.12); else d.snapLeft = readSnap(e.target.value, 36); redraw(); };
@@ -5549,8 +5660,10 @@ export function buildInjectScript({
             </div>
             \${(() => {
               const b = calcDailyBudget(q);
-              if (!b) return '';
-              return '<div class="hj-card" style="padding:8px 11px;"><div class="hj-mrow" style="justify-content:space-between;"><span style="font-size:12px;font-weight:700;color:#223670;">每日建议预算 <span style="color:#1e40af;">' + escHtml(b.dailyText) + '</span></span><span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;color:' + b.color + ';background:' + b.bg + ';">节奏' + escHtml(b.tag) + '</span></div></div>';
+              const budgetPart = b
+                ? '<span style="font-size:12px;font-weight:700;color:#223670;">' + tr('每日建议预算', 'Daily Budget') + ' <span style="color:#1e40af;">' + escHtml(b.dailyText) + '</span></span><span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;color:' + b.color + ';background:' + b.bg + ';">' + tr('节奏', 'Pace: ') + escHtml(b.tag) + '</span>'
+                : '<span style="font-size:12px;font-weight:700;color:#223670;">' + tr('额度战报分享', 'Quota Share Card') + '</span>';
+              return '<div class="hj-card" style="padding:8px 11px;"><div class="hj-mrow" style="justify-content:space-between;flex-wrap:wrap;gap:6px;">' + budgetPart + '<button class="hj-mbtn" id="ml-share-card" style="padding:3px 10px;font-size:11px;margin-left:auto;">📸 ' + tr('生成战报图', 'Share Card') + '</button></div><div id="ml-share-box" style="display:none;margin-top:8px;text-align:center;"></div></div>';
             })()}
             \${(() => {
               const ft = getFocusTimer();
@@ -5587,6 +5700,27 @@ export function buildInjectScript({
               \${modelAggHtml}
               <div style="font-size:10.5px;color:#64748b;">按每轮实际归属模型汇总输入/缓存/输出；旧记录没有 modelUsage 时回退到该轮最后使用的模型。</div>
             </div>
+            \${(() => {
+              const smap = new Map();
+              for (const r of filtered) {
+                const sid = String(r.sessionId || r.sessionName || 'unknown');
+                const label = String(r.sessionName || r.sessionId || '未命名会话').slice(0, 28);
+                const tok = Number(r.totalTokens || 0) || 0;
+                const sp = typeof r.spent === 'number' && Number.isFinite(r.spent) ? r.spent : 0;
+                const cur = smap.get(sid) || { label, tok: 0, turns: 0, spent: 0 };
+                if (r.sessionName && cur.label === sid.slice(0, 28)) cur.label = String(r.sessionName).slice(0, 28);
+                cur.tok += tok; cur.turns += 1; cur.spent += sp;
+                smap.set(sid, cur);
+              }
+              const top = Array.from(smap.values()).sort((a, b) => (b.tok - a.tok) || (b.spent - a.spent)).slice(0, 5);
+              if (!top.length) return '';
+              const maxTok = Math.max(1, top[0].tok || 1);
+              const rows = top.map((it, idx) => {
+                const pct = Math.max(6, Math.round((it.tok / maxTok) * 100));
+                return '<div style="margin:4px 0;"><div class="hj-mrow" style="justify-content:space-between;font-size:11.5px;"><span style="color:#1e293b;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60%;">' + (idx + 1) + '. ' + escHtml(it.label) + '</span><span style="color:#475569;font-variant-numeric:tabular-nums;">' + escHtml(formatTokens(it.tok)) + ' · ' + it.turns + tr('轮', 't') + (it.spent > 0 ? ' · ' + it.spent.toFixed(1) + '%' : '') + '</span></div><div style="height:5px;border-radius:999px;background:#e2e8f0;overflow:hidden;margin-top:2px;"><div style="height:100%;width:' + pct + '%;background:linear-gradient(90deg,#4f6ef7,#8b5cf6);border-radius:999px;"></div></div></div>';
+              }).join('');
+              return '<div class="hj-card"><div class="hj-card-t"><span>🔥 ' + tr('最烧额度会话 Top 5', 'Top 5 Sessions by Tokens') + '</span><span style="font-weight:500;color:#64748b;">' + tr('当前筛选', 'Filtered') + '</span></div>' + rows + '</div>';
+            })()}
             <div class="hj-card">
               <div class="hj-card-t"><span>按日 / 月用量汇总（当前筛选，活动+归档）</span><button class="hj-mbtn ghost" id="ml-archive-export" style="padding:2px 8px;font-size:11px;">导出归档 JSONL</button></div>
               <div id="ml-summary">\${summaryHtml()}</div>
@@ -5719,6 +5853,93 @@ export function buildInjectScript({
           });
           const todoClr = bd.querySelector('#ml-todo-clr');
           if (todoClr) todoClr.onclick = () => { saveTodos(getTodos().filter((t) => !t.done)); render(); };
+          const shareBtn = bd.querySelector('#ml-share-card');
+          if (shareBtn) shareBtn.onclick = () => {
+            const box = bd.querySelector('#ml-share-box');
+            if (!box) return;
+            try {
+              const W = 720, H = 400;
+              const cv = document.createElement('canvas');
+              cv.width = W; cv.height = H;
+              const ctx = cv.getContext('2d');
+              const grad = ctx.createLinearGradient(0, 0, W, H);
+              grad.addColorStop(0, '#111834'); grad.addColorStop(0.55, '#1d295a'); grad.addColorStop(1, '#2b2458');
+              ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
+              ctx.strokeStyle = 'rgba(148,163,255,0.22)'; ctx.lineWidth = 2;
+              ctx.strokeRect(12, 12, W - 24, H - 24);
+              // Decorative stars
+              ctx.fillStyle = 'rgba(199,210,254,0.35)';
+              [[52,48,3],[660,52,2.5],[620,120,2],[190,64,2],[520,350,2.5]].forEach(([sx,sy,sr]) => { ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill(); });
+              // Mascot portrait
+              if (img && img.complete && img.naturalWidth > 0) {
+                const ar = img.naturalWidth / img.naturalHeight;
+                const mh = 260, mw = Math.round(mh * ar);
+                ctx.save();
+                ctx.beginPath(); ctx.arc(130, 210, 102, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(99,102,241,0.18)'; ctx.fill();
+                ctx.strokeStyle = 'rgba(165,180,252,0.45)'; ctx.lineWidth = 3; ctx.stroke();
+                ctx.restore();
+                ctx.drawImage(img, 130 - mw / 2, 215 - mh / 2, mw, mh);
+              }
+              const rx = 262;
+              ctx.fillStyle = '#a5b4fc'; ctx.font = '700 14px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
+              ctx.fillText('AGY HAJIMI WIDGET · ' + new Date().toISOString().slice(0, 10), rx, 56);
+              ctx.fillStyle = '#ffffff'; ctx.font = '800 58px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
+              ctx.fillText(String(q.remainingPct || '--%'), rx, 124);
+              ctx.fillStyle = '#cbd5e1'; ctx.font = '600 16px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
+              const resetTxt = q.weeklyResetMs && q.weeklyResetMs > Date.now() ? (' · ↻ ' + fmtResetShort(q.weeklyResetMs)) : '';
+              ctx.fillText(tr('Gemini 周额度剩余', 'Gemini Weekly Remaining') + resetTxt, rx, 152);
+              const cards = [
+                [tr('今日已用', 'Used Today'), String(q.usedTodayPct || '--%')],
+                [tr('5h 剩余', '5h Left'), String(q.fiveHourPct || '--%')],
+                [tr('累计 Token', 'Tokens'), formatTokens(modelTotal)]
+              ];
+              cards.forEach(([k, v], i) => {
+                const cx = rx + i * 144, cy = 174;
+                ctx.fillStyle = 'rgba(255,255,255,0.08)';
+                ctx.fillRect(cx, cy, 134, 72);
+                ctx.strokeStyle = 'rgba(165,180,252,0.22)'; ctx.lineWidth = 1; ctx.strokeRect(cx, cy, 134, 72);
+                ctx.fillStyle = '#94a3b8'; ctx.font = '600 13px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
+                ctx.fillText(k, cx + 12, cy + 25);
+                ctx.fillStyle = '#f8fafc'; ctx.font = '800 22px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
+                ctx.fillText(v, cx + 12, cy + 56);
+              });
+              const b = calcDailyBudget(q);
+              const pet = getPetStats();
+              ctx.fillStyle = '#e2e8f0'; ctx.font = '600 15px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
+              ctx.fillText((b ? (tr('每日建议预算：', 'Daily Budget: ') + b.dailyText + ' (' + b.tag + ')') : '') + '   🐾 ' + tr('摸头 ', 'Pets ') + pet.today + '/' + pet.total, rx, 286);
+              ctx.fillStyle = '#94a3b8'; ctx.font = '500 14px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
+              ctx.fillText(tr('活动轮次：', 'Turns: ') + allRecs.length + '   ·   ' + tr('第三方周：', '3P Weekly: ') + String(q.thirdParty?.remainingPct || '--%'), rx, 316);
+              ctx.fillStyle = 'rgba(165,180,252,0.65)'; ctx.font = '600 13px "Segoe UI",sans-serif';
+              ctx.fillText('github.com/BOlantha/agy-hajimi-widget · v' + (APP.version || '0.1.3'), rx, 366);
+              const dataUrl = cv.toDataURL('image/png');
+              box.style.display = 'block';
+              box.innerHTML = '<img src="' + dataUrl + '" style="width:100%;border-radius:10px;border:1px solid rgba(36,53,115,0.2);display:block;"/>' +
+                '<div class="hj-mrow" style="justify-content:center;gap:8px;margin-top:6px;"><button class="hj-mbtn" id="ml-share-copy" style="padding:3px 10px;font-size:11.5px;">📋 ' + tr('复制图片', 'Copy PNG') + '</button><button class="hj-mbtn ghost" id="ml-share-dl" style="padding:3px 10px;font-size:11.5px;">💾 ' + tr('下载 PNG', 'Download PNG') + '</button><span id="ml-share-msg" style="font-size:11px;color:#15803d;"></span></div>';
+              const copyBtn = box.querySelector('#ml-share-copy');
+              if (copyBtn) copyBtn.onclick = async () => {
+                const msg = box.querySelector('#ml-share-msg');
+                try {
+                  const blob = await new Promise((res) => cv.toBlob(res, 'image/png'));
+                  if (navigator.clipboard && window.ClipboardItem && blob) {
+                    await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': blob })]);
+                    if (msg) msg.textContent = tr('✅ 已复制到剪贴板', '✅ Copied!');
+                  } else {
+                    if (msg) msg.textContent = tr('请点右侧下载 PNG', 'Use Download PNG');
+                  }
+                } catch {
+                  if (msg) msg.textContent = tr('请点右侧下载 PNG', 'Use Download PNG');
+                }
+              };
+              const dlBtn = box.querySelector('#ml-share-dl');
+              if (dlBtn) dlBtn.onclick = () => {
+                const a = document.createElement('a');
+                a.href = dataUrl;
+                a.download = 'hajimi-quota-report-' + new Date().toISOString().slice(0, 10) + '.png';
+                document.body.appendChild(a); a.click(); a.remove();
+              };
+            } catch {}
+          };
           const undoBtn = bd.querySelector('#ml-undo-del');
           if (undoBtn) undoBtn.onclick = () => {
             if (!undoRecord) return;
@@ -5884,9 +6105,19 @@ export function buildInjectScript({
             '<div class="hj-mrow" style="flex-wrap:wrap;gap:6px;"><button class="hj-mbtn" id="about-copy" style="white-space:nowrap;">复制诊断信息</button><button class="hj-mbtn ghost" id="about-update" style="white-space:nowrap;">检查更新</button><a class="hj-mbtn ghost" href="https://github.com/BOlantha/agy-hajimi-widget" target="_blank" rel="noreferrer noopener" style="text-decoration:none;white-space:nowrap;">GitHub 仓库</a></div>' +
             '<div id="about-status" style="font-size:11.5px;color:#334155;font-weight:600;min-height:16px;"></div>' +
             '<div style="font-size:10.5px;color:#64748b;">仓库地址：github.com/BOlantha/agy-hajimi-widget（点击“检查更新”查询最新 Release / Tag）。</div></div>' +
+            '<div class="hj-card"><div class="hj-card-t">' + tr('界面语言 / UI Language', 'UI Language / 界面语言') + '</div>' +
+            '<div class="hj-mrow" style="gap:8px;"><select class="hj-sel" id="about-lang" style="max-width:190px;"><option value="auto"' + (state.uiLang === 'auto' ? ' selected' : '') + '>Auto (跟随系统)</option><option value="zh"' + (state.uiLang === 'zh' ? ' selected' : '') + '>简体中文</option><option value="en"' + (state.uiLang === 'en' ? ' selected' : '') + '>English</option></select><span style="font-size:11px;color:#64748b;">' + tr('切换后菜单与气泡即时生效', 'Updates menu & bubble immediately') + '</span></div></div>' +
             '<div class="hj-card"><div class="hj-card-t">配置备份与迁移</div>' +
             '<div class="hj-mrow" style="flex-wrap:wrap;gap:6px;"><button class="hj-mbtn" id="about-export-cfg" style="white-space:nowrap;">导出配置 JSON</button><button class="hj-mbtn ghost" id="about-import-cfg" style="white-space:nowrap;">导入配置 JSON</button></div>' +
             '<div id="about-cfg-status" style="font-size:11px;color:#475569;min-height:14px;">导出当前所有气泡框、语录、音量、吸附与角色排序设置，换机或重装可一键恢复。</div></div>';
+          const langSel = bd.querySelector('#about-lang');
+          if (langSel) langSel.onchange = () => {
+            state.uiLang = ['auto', 'zh', 'en'].includes(langSel.value) ? langSel.value : 'auto';
+            save();
+            applyUiLang();
+            readTelemetry();
+            paint();
+          };
           const expCfg = bd.querySelector('#about-export-cfg');
           if (expCfg) expCfg.onclick = () => {
             try {

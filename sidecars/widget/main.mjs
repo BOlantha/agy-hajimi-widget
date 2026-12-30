@@ -30,6 +30,7 @@ const CDP_TIMEOUT_MS = 8000;
 
 const BUILTIN_ASSETS = {
   mascot: ['hajimi-chan.png', 'image/png'],
+  'role:hoodie': ['hajimi-hoodie.png', 'image/png'],
   'role:dsniang': ['dsniang.png', 'image/png'],
   'role:rua': ['rua.gif', 'image/gif'],
   'press:duck:0': ['Ya1.mp3', 'audio/mpeg'],

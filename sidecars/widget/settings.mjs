@@ -70,6 +70,8 @@ export const DEFAULT_SETTINGS = {
   bottom: 0,
   width: 196,
   idleOpacity: 100,
+  moodAutoSwitch: true,
+  uiLang: 'auto',
   volume: 75,
   doneVolume: 75,
   doneVolumeFollow: true,
@@ -550,6 +552,8 @@ export function sanitizeSettings(raw, fallback = DEFAULT_SETTINGS) {
   merged.bottom = clampNumber(merged.bottom, 0, 20000, 0);
   merged.width = clampNumber(merged.width, 120, 260, 196);
   merged.idleOpacity = Math.round(clampNumber(merged.idleOpacity, 20, 100, 100));
+  merged.moodAutoSwitch = merged.moodAutoSwitch !== false;
+  merged.uiLang = ['auto', 'zh', 'en'].includes(merged.uiLang) ? merged.uiLang : 'auto';
   merged.volume = clampNumber(merged.volume, 0, 100, 75);
   merged.doneVolume = clampNumber(merged.doneVolume, 0, 100, merged.volume);
   merged.waitVolume = clampNumber(merged.waitVolume, 0, 100, merged.doneVolume);

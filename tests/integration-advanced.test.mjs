@@ -318,6 +318,7 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
 
   // Original built-in role assets are selectable from the role menu and requested on demand.
   const roleOptions = await evalPage(`Array.from(document.querySelectorAll('#hj-s-role option')).map((o) => o.value).join(',')`);
+  assert.match(roleOptions, /hoodie/);
   assert.match(roleOptions, /dsniang/);
   assert.match(roleOptions, /rua/);
   await evalPage(`(() => { const sel = document.querySelector('#hj-s-role'); sel.value = 'dsniang'; sel.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
@@ -338,10 +339,10 @@ test('advanced bubble editor, modular reminders, about panel and ledger summary/
   assert.match(await evalPage(`document.querySelector('#hj-s-role').options[0].textContent`), /^★ /);
   await evalPage(`document.querySelector('[data-move-role-up="dsniang"]').click(); true`);
   const roleOrderNow = JSON.parse(await evalPage(`JSON.stringify(Array.from(document.querySelector('#hj-s-role').options).map((o) => o.value))`));
-  assert.deepEqual(roleOrderNow, ['rua', 'dsniang', 'default']);
+  assert.deepEqual(roleOrderNow, ['rua', 'default', 'dsniang', 'hoodie']);
   await sync();
   assert.ok(store.settings.pinnedRoleIds.includes('rua'), 'pinned role persisted');
-  assert.deepEqual(store.settings.roleOrder, ['rua', 'dsniang', 'default']);
+  assert.deepEqual(store.settings.roleOrder, ['rua', 'default', 'dsniang', 'hoodie']);
   await evalPage(`document.querySelector('[data-pin-role="rua"]').click(); true`);
   await sync();
   assert.equal(store.settings.pinnedRoleIds.includes('rua'), false, 'unpin persists');
