@@ -8,7 +8,7 @@
 实时 Gemini 周额度 · 5h 倒计时 · 第三方周额度 · 回合记账 · Q 弹按压音效 · 可定制漫画气泡
 
 [![GitHub Repo](https://img.shields.io/badge/GitHub-BOlantha%2Fagy--hajimi--widget-223670?style=flat-square&logo=github)](https://github.com/BOlantha/agy-hajimi-widget)
-[![Version](https://img.shields.io/badge/version-0.2.0-5a70c4?style=flat-square)](#)
+[![Version](https://img.shields.io/badge/version-0.2.1-5a70c4?style=flat-square)](#)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/Antigravity-Desktop%20Plugin-34c759?style=flat-square)](#)
 [![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?style=flat-square&logo=node.js&logoColor=white)](#)
@@ -52,7 +52,8 @@
 - **透明像素穿透**：自动计算角色立绘凸包 `clip-path`，透明区域不挡鼠标点击。
 
 ### 🎨 高度可定制（音效 · 气泡 · 角色 · 记账）
-- **哈基米记账本 · Top 5 会话排行 · 一键战报图**：自动按剩余周额度与重置倒计时计算**每日建议预算**与消耗节奏标签（`宽裕 / 健康 / 偏快 / 省着用`），附带近 7 天柱状图、按模型 token 聚合、**🔥 最烧额度会话 Top 5**、90 天归档，以及**📸 一键生成 720×400 暗夜星河战报 PNG 卡片**（支持一键复制或下载分享）。
+- **哈基米记账本 · Top 5 会话排行 · 3 主题战报图**：自动按剩余周额度与重置倒计时计算**每日建议预算**与消耗节奏标签（`宽裕 / 健康 / 偏快 / 省着用`），附带近 7 天柱状图、按模型 token 聚合、**🔥 最烧额度会话 Top 5**、90 天归档，以及**📸 一键生成 720×400 战报 PNG 卡片**（支持**暗夜星河 / 晴空蓝白 / 樱花粉紫** 3 套主题与 Top 1 最烧模型展示，一键复制或下载）。
+- **快捷动作条 · 一键勿扰 · 无 Git 自动更新**：主菜单顶部新增 4 键快捷条（🔄 刷新额度 / 🍅 25m 番茄钟 / 🔕 勿扰静音 / 📸 战报图）；关于面板内置更新同时支持 `git pull` 与**无 Git 环境的 ZIP 自动下载覆盖更新**。
 - **番茄钟 & 哈基米小便签（双向磁盘同步 + 内置 AI Skill）**：记账面板内置 `25 / 45 / 60` 分钟番茄钟 / 喝水循环提醒与轻量小便签（`todos.json`），并附带内置 **`hajimi-todo` Skill**——在任意 Antigravity 对话里直接说“记到便签里”即可自动同步到挂件面板与 `{todo_count}` 气泡。
 - **双内置皮肤 · 状态情绪徽章 · UI 中英双语**：内置**星空偶像裙 / 经典卫衣**双皮肤一键切换，支持低额度 `💢` / 满血 `✨` 状态联动情绪徽章；关于面板支持 **`Auto / 简体中文 / English`** 实时界面语言切换。
 - **音效、专注半透明与提示面板**：内置多套按压音效、**🐱 哈基米猫叫**与任务结束音，支持导入自定义音频并可视化**波形裁剪**；贴边面板支持**闲置自动半透明专注模式**（悬停 / 思考 / 弹气泡自动恢复 100%）。

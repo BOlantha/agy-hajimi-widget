@@ -592,7 +592,38 @@ export async function syncOnce(options = {}) {
             if (op.type === 'plugin.update') {
               try {
                 const repoRoot = path.resolve(__dirname, '../..');
-                await execFileAsync('git', ['-C', repoRoot, 'pull', '--ff-only'], { timeout: 15000 });
+                let updatedByGit = false;
+                if (fs.existsSync(path.join(repoRoot, '.git'))) {
+                  try {
+                    await execFileAsync('git', ['-C', repoRoot, 'pull', '--ff-only'], { timeout: 15000 });
+                    updatedByGit = true;
+                  } catch (gitErr) {
+                    if (gitErr && gitErr.code !== 'ENOENT') throw gitErr;
+                  }
+                }
+                if (!updatedByGit) {
+                  const zipUrl = 'https://github.com/BOlantha/agy-hajimi-widget/archive/refs/heads/main.zip';
+                  const resp = await fetch(zipUrl, { signal: AbortSignal.timeout(25000) });
+                  if (!resp.ok) throw new Error('ZIP HTTP ' + resp.status);
+                  const buf = Buffer.from(await resp.arrayBuffer());
+                  const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'hajimi-upd-'));
+                  const zipPath = path.join(tmpBase, 'main.zip');
+                  const extDir = path.join(tmpBase, 'ext');
+                  try {
+                    fs.writeFileSync(zipPath, buf);
+                    if (process.platform === 'win32') {
+                      await execFileAsync('powershell.exe', ['-NoProfile', '-Command', `Expand-Archive -Path '${zipPath.replace(/'/g, "''")}' -DestinationPath '${extDir.replace(/'/g, "''")}' -Force`], { timeout: 25000 });
+                    } else {
+                      fs.mkdirSync(extDir, { recursive: true });
+                      await execFileAsync('unzip', ['-oq', zipPath, '-d', extDir], { timeout: 25000 });
+                    }
+                    const entries = fs.readdirSync(extDir, { withFileTypes: true }).filter((d) => d.isDirectory());
+                    const srcDir = entries.length ? path.join(extDir, entries[0].name) : extDir;
+                    fs.cpSync(srcDir, repoRoot, { recursive: true, force: true });
+                  } finally {
+                    try { fs.rmSync(tmpBase, { recursive: true, force: true }); } catch {}
+                  }
+                }
                 results.push({ id: op.id, ok: true });
                 if (!onceMode) setTimeout(() => process.exit(0), 600);
               } catch (error) {

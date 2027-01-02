@@ -1091,6 +1091,12 @@ export function buildInjectScript({
         </div>
       </div>
       <div class="hj-menu" id="hj-menu" style="padding:10px 12px 8px;gap:6px;width:274px;">
+        <div class="hj-row" id="hj-quick-bar" style="gap:5px;padding-bottom:2px;">
+          <button class="hj-nbtn ghost" id="hj-q-refresh" style="flex:1;padding:4px 4px;font-size:11px;" title="立即刷新额度">🔄 刷新</button>
+          <button class="hj-nbtn ghost" id="hj-q-pomo" style="flex:1;padding:4px 4px;font-size:11px;" title="一键开启/取消 25 分钟番茄钟">🍅 番茄</button>
+          <button class="hj-nbtn ghost" id="hj-q-dnd" style="flex:1;padding:4px 4px;font-size:11px;" title="勿扰模式：一键静音所有音效">🔕 勿扰</button>
+          <button class="hj-nbtn ghost" id="hj-q-share" style="flex:1;padding:4px 4px;font-size:11px;" title="一键生成分享战报 PNG">📸 战报</button>
+        </div>
         <div class="hj-row">
           <span class="hj-lbl" style="min-width:34px;">角色</span>
           <select class="hj-sel" id="hj-s-role"></select>
@@ -1133,7 +1139,7 @@ export function buildInjectScript({
           <button class="hj-nbtn ghost" id="hj-s-diag" style="flex:1;">额度与诊断</button>
         </div>
         <button class="hj-banner" id="hj-s-ledger" style="padding:6px 0;font-size:12.5px;">- = 哈基米记账 = -</button>
-        <button class="hj-ver" id="hj-s-about" type="button" title="关于 / 检查更新 / 自检">v${version || '0.2.0'} · 关于与检查更新</button>
+        <button class="hj-ver" id="hj-s-about" type="button" title="关于 / 检查更新 / 自检">v${version || '0.2.1'} · 关于与检查更新</button>
       </div>
       <div class="hj-stage" id="hj-stage" role="button" tabindex="0" aria-label="哈基米角色：左键互动，右键或点菜单打开设置，拖动磁吸" title="左键互动 / 右键或点☰打开设置 / 拖动磁吸 / Alt+H 隐藏">
         <img class="hj-img" id="hj-img" draggable="false" />
@@ -1808,8 +1814,9 @@ export function buildInjectScript({
         'snapOn', 'flipOn', 'hideBurger', 'hidden', 'alertOn',
         'waitSound', 'waitBubbleOn', 'approvalSound', 'waitCharClose',
         'subagentNotify', 'costEstimateOn', 'doneVolumeFollow',
-        'waitVolumeFollow', 'approvalVolumeFollow', 'moodAutoSwitch'
+        'waitVolumeFollow', 'approvalVolumeFollow', 'moodAutoSwitch', 'dndMode'
       ].forEach((key) => { s[key] = Boolean(s[key]); });
+      s.shareCardTheme = ['starry', 'sky', 'sakura'].includes(s.shareCardTheme) ? s.shareCardTheme : 'starry';
       s.uiLang = ['auto', 'zh', 'en'].includes(s.uiLang) ? s.uiLang : 'auto';
       s.activeRoleId = typeof s.activeRoleId === 'string' && s.activeRoleId ? s.activeRoleId.slice(0, 100) : 'default';
       s.quotes = Array.isArray(s.quotes)
@@ -2247,7 +2254,7 @@ export function buildInjectScript({
 
     let curPressA = null;
     function playPress(idx, packOverride, volOverride) {
-      if (!packOverride && !state.duckSound) return null;
+      if (!packOverride && (state.dndMode || !state.duckSound)) return null;
       const pack = resolvePressPack(packOverride || state.pressPack || 'duck');
       const key = idx === 0 ? pack.press : pack.release;
       if (!key) return null;
@@ -2262,7 +2269,7 @@ export function buildInjectScript({
       } catch { return null; }
     }
     function playReleasePress(packOverride, volOverride) {
-      if (!packOverride && !state.duckSound) return;
+      if (!packOverride && (state.dndMode || !state.duckSound)) return;
       if (curPressA && !curPressA.ended && !curPressA.paused) {
         const ref = curPressA;
         ref.addEventListener('ended', () => playPress(1, packOverride, volOverride), { once: true });
@@ -2277,7 +2284,7 @@ export function buildInjectScript({
       return state.volume ?? 75;
     }
     function playTaskEnd(keyOverride, volOverride) {
-      if (!keyOverride && !state.doneSound) return;
+      if (!keyOverride && (state.dndMode || !state.doneSound)) return;
       const key = keyOverride || state.doneSoundKey || 'cost';
       const uri = getAsset(soundKeyToAsset(key));
       if (!uri) return;
@@ -2591,6 +2598,22 @@ export function buildInjectScript({
           el.style.whiteSpace = 'nowrap';
         }
       });
+      setTxt('#hj-q-refresh', '🔄 刷新', '🔄 Sync');
+      setTxt('#hj-q-pomo', '🍅 番茄', '🍅 25m');
+      setTxt('#hj-q-dnd', state.dndMode ? '🔇 已静音' : '🔕 勿扰', state.dndMode ? '🔇 Muted' : '🔕 DND');
+      setTxt('#hj-q-share', '📸 战报', '📸 Card');
+      const dndBtn = root.querySelector('#hj-q-dnd');
+      if (dndBtn) {
+        dndBtn.classList.toggle('ghost', !state.dndMode);
+        dndBtn.style.background = state.dndMode ? '#dc2626' : '';
+      }
+      const pomoBtn = root.querySelector('#hj-q-pomo');
+      if (pomoBtn) {
+        const ft = getFocusTimer();
+        const activeFt = Boolean(ft && ft.endAt > Date.now());
+        pomoBtn.classList.toggle('ghost', !activeFt);
+        pomoBtn.style.background = activeFt ? '#16a34a' : '';
+      }
       setTxt('#hj-s-import-role', '导入', 'Import');
       setTxt('#hj-s-sound-panel', '音效/提示设置', 'Sound & Alerts');
       setTxt('#hj-s-audio-panel', '音频管理', 'Audio Clips');
@@ -2602,7 +2625,7 @@ export function buildInjectScript({
       setTxt('#hj-s-res-panel', '资源管理', 'Assets');
       setTxt('#hj-s-diag', '额度与诊断', 'Quota & Diag');
       setTxt('#hj-s-ledger', '- = 哈基米记账 = -', '- = Token Ledger = -');
-      setTxt('#hj-s-about', 'v' + (APP.version || '0.2.0') + ' · 关于与检查更新', 'v' + (APP.version || '0.2.0') + ' · About & Updates');
+      setTxt('#hj-s-about', 'v' + (APP.version || '0.2.1') + ' · 关于与检查更新', 'v' + (APP.version || '0.2.1') + ' · About & Updates');
     }
 
     function applyPos() {
@@ -5691,7 +5714,8 @@ export function buildInjectScript({
               const budgetPart = b
                 ? '<span style="font-size:12px;font-weight:700;color:#223670;">' + tr('每日建议预算', 'Daily Budget') + ' <span style="color:#1e40af;">' + escHtml(b.dailyText) + '</span></span><span style="font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;color:' + b.color + ';background:' + b.bg + ';">' + tr('节奏', 'Pace: ') + escHtml(b.tag) + '</span>'
                 : '<span style="font-size:12px;font-weight:700;color:#223670;">' + tr('额度战报分享', 'Quota Share Card') + '</span>';
-              return '<div class="hj-card" style="padding:8px 11px;"><div class="hj-mrow" style="justify-content:space-between;flex-wrap:wrap;gap:6px;">' + budgetPart + '<button class="hj-mbtn" id="ml-share-card" style="padding:3px 10px;font-size:11px;margin-left:auto;">📸 ' + tr('生成战报图', 'Share Card') + '</button></div><div id="ml-share-box" style="display:none;margin-top:8px;text-align:center;"></div></div>';
+              const themeSel = '<select class="hj-sel" id="ml-share-theme" style="padding:2px 6px;font-size:11px;width:auto;"><option value="starry"' + (state.shareCardTheme === 'starry' ? ' selected' : '') + '>' + tr('🌌 星河', '🌌 Starry') + '</option><option value="sky"' + (state.shareCardTheme === 'sky' ? ' selected' : '') + '>' + tr('☁️ 晴空', '☁️ Sky') + '</option><option value="sakura"' + (state.shareCardTheme === 'sakura' ? ' selected' : '') + '>' + tr('🌸 樱花', '🌸 Sakura') + '</option></select>';
+              return '<div class="hj-card" style="padding:8px 11px;"><div class="hj-mrow" style="justify-content:space-between;flex-wrap:wrap;gap:6px;">' + budgetPart + '<span style="display:inline-flex;align-items:center;gap:5px;margin-left:auto;">' + themeSel + '<button class="hj-mbtn" id="ml-share-card" style="padding:3px 10px;font-size:11px;">📸 ' + tr('生成战报图', 'Share Card') + '</button></span></div><div id="ml-share-box" style="display:none;margin-top:8px;text-align:center;"></div></div>';
             })()}
             \${(() => {
               const ft = getFocusTimer();
@@ -5885,7 +5909,8 @@ export function buildInjectScript({
           const todoClr = bd.querySelector('#ml-todo-clr');
           if (todoClr) todoClr.onclick = () => { saveTodos(getTodos().filter((t) => !t.done)); render(); };
           const shareBtn = bd.querySelector('#ml-share-card');
-          if (shareBtn) shareBtn.onclick = () => {
+          const shareThemeSel = bd.querySelector('#ml-share-theme');
+          const renderShareCard = () => {
             const box = bd.querySelector('#ml-share-box');
             if (!box) return;
             try {
@@ -5899,15 +5924,19 @@ export function buildInjectScript({
                 ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r);
                 ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
               };
+              const THEMES = {
+                starry: { bg: ['#111834', '#1d295a', '#2b2458'], border: 'rgba(148,163,255,0.28)', star: 'rgba(199,210,254,0.42)', halo: 'rgba(99,102,241,0.18)', haloStroke: 'rgba(165,180,252,0.42)', brand: '#a5b4fc', hero: '#ffffff', sub: '#cbd5e1', cardBg: 'rgba(255,255,255,0.08)', cardBd: 'rgba(165,180,252,0.24)', cardK: '#94a3b8', cardV: '#f8fafc', meta1: '#e2e8f0', meta2: '#94a3b8', foot: 'rgba(165,180,252,0.65)' },
+                sky:    { bg: ['#eff6ff', '#e0f2fe', '#eef2ff'], border: 'rgba(37,99,235,0.22)', star: 'rgba(59,130,246,0.22)', halo: 'rgba(59,130,246,0.12)', haloStroke: 'rgba(59,130,246,0.32)', brand: '#2563eb', hero: '#1e3a8a', sub: '#475569', cardBg: 'rgba(255,255,255,0.82)', cardBd: 'rgba(148,163,184,0.32)', cardK: '#64748b', cardV: '#1e293b', meta1: '#1e293b', meta2: '#475569', foot: 'rgba(37,99,235,0.65)' },
+                sakura: { bg: ['#3b1230', '#581c4f', '#311a4f'], border: 'rgba(249,168,212,0.32)', star: 'rgba(251,207,232,0.42)', halo: 'rgba(244,114,182,0.20)', haloStroke: 'rgba(249,168,212,0.48)', brand: '#f9a8d4', hero: '#ffffff', sub: '#fbcfe8', cardBg: 'rgba(255,255,255,0.09)', cardBd: 'rgba(249,168,212,0.26)', cardK: '#f5d0fe', cardV: '#ffffff', meta1: '#fdf2f8', meta2: '#f5d0fe', foot: 'rgba(249,168,212,0.72)' },
+              };
+              const th = THEMES[state.shareCardTheme] || THEMES.starry;
               const grad = ctx.createLinearGradient(0, 0, W, H);
-              grad.addColorStop(0, '#111834'); grad.addColorStop(0.55, '#1d295a'); grad.addColorStop(1, '#2b2458');
+              grad.addColorStop(0, th.bg[0]); grad.addColorStop(0.55, th.bg[1]); grad.addColorStop(1, th.bg[2]);
               ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
               rr(12, 12, W - 24, H - 24, 16);
-              ctx.strokeStyle = 'rgba(148,163,255,0.26)'; ctx.lineWidth = 2; ctx.stroke();
-              // Decorative stars
-              ctx.fillStyle = 'rgba(199,210,254,0.42)';
+              ctx.strokeStyle = th.border; ctx.lineWidth = 2; ctx.stroke();
+              ctx.fillStyle = th.star;
               [[52,48,3],[660,52,2.5],[620,120,2],[190,64,2],[520,350,2.5]].forEach(([sx,sy,sr]) => { ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill(); });
-              // Mascot portrait cleanly clipped inside the inner rounded frame
               if (img && img.complete && img.naturalWidth > 0) {
                 const ar = img.naturalWidth / img.naturalHeight;
                 const mh = 264, mw = Math.round(mh * ar);
@@ -5915,19 +5944,19 @@ export function buildInjectScript({
                 rr(13, 13, W - 26, H - 26, 15);
                 ctx.clip();
                 ctx.beginPath(); ctx.arc(132, 240, 104, 0, Math.PI * 2);
-                ctx.fillStyle = 'rgba(99,102,241,0.18)'; ctx.fill();
-                ctx.strokeStyle = 'rgba(165,180,252,0.42)'; ctx.lineWidth = 2.5; ctx.stroke();
+                ctx.fillStyle = th.halo; ctx.fill();
+                ctx.strokeStyle = th.haloStroke; ctx.lineWidth = 2.5; ctx.stroke();
                 ctx.drawImage(img, 132 - mw / 2, H - 13 - mh, mw, mh);
                 ctx.restore();
                 rr(12, 12, W - 24, H - 24, 16);
-                ctx.strokeStyle = 'rgba(148,163,255,0.28)'; ctx.lineWidth = 2; ctx.stroke();
+                ctx.strokeStyle = th.border; ctx.lineWidth = 2; ctx.stroke();
               }
               const rx = 262;
-              ctx.fillStyle = '#a5b4fc'; ctx.font = '700 14px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
+              ctx.fillStyle = th.brand; ctx.font = '700 14px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
               ctx.fillText('AGY HAJIMI WIDGET · ' + new Date().toISOString().slice(0, 10), rx, 56);
-              ctx.fillStyle = '#ffffff'; ctx.font = '800 58px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
+              ctx.fillStyle = th.hero; ctx.font = '800 58px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
               ctx.fillText(String(q.remainingPct || '--%'), rx, 124);
-              ctx.fillStyle = '#cbd5e1'; ctx.font = '600 16px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
+              ctx.fillStyle = th.sub; ctx.font = '600 16px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
               const resetTxt = q.weeklyResetMs && q.weeklyResetMs > Date.now() ? (' · ↻ ' + fmtResetShort(q.weeklyResetMs)) : '';
               ctx.fillText(tr('Gemini 周额度剩余', 'Gemini Weekly Remaining') + resetTxt, rx, 152);
               const cards = [
@@ -5938,21 +5967,23 @@ export function buildInjectScript({
               cards.forEach(([k, v], i) => {
                 const cx = rx + i * 144, cy = 174;
                 rr(cx, cy, 134, 72, 12);
-                ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fill();
-                ctx.strokeStyle = 'rgba(165,180,252,0.24)'; ctx.lineWidth = 1; ctx.stroke();
-                ctx.fillStyle = '#94a3b8'; ctx.font = '600 13px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
+                ctx.fillStyle = th.cardBg; ctx.fill();
+                ctx.strokeStyle = th.cardBd; ctx.lineWidth = 1; ctx.stroke();
+                ctx.fillStyle = th.cardK; ctx.font = '600 13px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
                 ctx.fillText(k, cx + 12, cy + 25);
-                ctx.fillStyle = '#f8fafc'; ctx.font = '800 22px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
+                ctx.fillStyle = th.cardV; ctx.font = '800 22px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
                 ctx.fillText(v, cx + 12, cy + 56);
               });
               const b = calcDailyBudget(q);
               const pet = getPetStats();
-              ctx.fillStyle = '#e2e8f0'; ctx.font = '600 15px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
+              const topModelEntry = Object.entries(modelAgg).sort((a, z) => z[1].tokens.total - a[1].tokens.total)[0];
+              const topModelStr = topModelEntry ? (' · Top: ' + String(topModelEntry[0]).slice(0, 22)) : '';
+              ctx.fillStyle = th.meta1; ctx.font = '600 15px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
               ctx.fillText((b ? (tr('每日建议预算：', 'Daily Budget: ') + b.dailyText + ' (' + b.tag + ')') : '') + '   ★ ' + tr('摸头 ', 'Pets ') + pet.today + '/' + pet.total, rx, 286);
-              ctx.fillStyle = '#94a3b8'; ctx.font = '500 14px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
-              ctx.fillText(tr('活动轮次：', 'Turns: ') + allRecs.length + '   ·   ' + tr('第三方周：', '3P Weekly: ') + String(q.thirdParty?.remainingPct || '--%'), rx, 316);
-              ctx.fillStyle = 'rgba(165,180,252,0.65)'; ctx.font = '600 13px "Segoe UI",sans-serif';
-              ctx.fillText('github.com/BOlantha/agy-hajimi-widget · v' + (APP.version || '0.2.0'), rx, 366);
+              ctx.fillStyle = th.meta2; ctx.font = '500 13.5px "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif';
+              ctx.fillText(tr('活动轮次：', 'Turns: ') + allRecs.length + ' · ' + tr('第三方周：', '3P: ') + String(q.thirdParty?.remainingPct || '--%') + topModelStr, rx, 316);
+              ctx.fillStyle = th.foot; ctx.font = '600 13px "Segoe UI",sans-serif';
+              ctx.fillText('github.com/BOlantha/agy-hajimi-widget · v' + (APP.version || '0.2.1'), rx, 366);
               const dataUrl = cv.toDataURL('image/png');
               box.style.display = 'block';
               box.innerHTML = '<img src="' + dataUrl + '" style="width:100%;border-radius:10px;border:1px solid rgba(36,53,115,0.2);display:block;"/>' +
@@ -5980,6 +6011,13 @@ export function buildInjectScript({
                 document.body.appendChild(a); a.click(); a.remove();
               };
             } catch {}
+          };
+          if (shareBtn) shareBtn.onclick = renderShareCard;
+          if (shareThemeSel) shareThemeSel.onchange = () => {
+            state.shareCardTheme = ['starry', 'sky', 'sakura'].includes(shareThemeSel.value) ? shareThemeSel.value : 'starry';
+            save();
+            const box = bd.querySelector('#ml-share-box');
+            if (box && box.style.display !== 'none') renderShareCard();
           };
           const undoBtn = bd.querySelector('#ml-undo-del');
           if (undoBtn) undoBtn.onclick = () => {
@@ -6123,7 +6161,7 @@ export function buildInjectScript({
       return lines.join('\\n');
     }
     function openAboutModal() {
-      openModal('关于 / 自检', (bd) => {
+      openModal(tr('关于 / 自检', 'About & Self-Check'), (bd) => {
         const paint = () => {
           const q = currentHostQuota || {};
           const recent = Array.isArray(hostDiag.recentErrors) ? hostDiag.recentErrors : [];
@@ -6550,6 +6588,34 @@ export function buildInjectScript({
     root.querySelector('#hj-s-snap-panel').addEventListener('click', openSnapModal);
     root.querySelector('#hj-s-res-panel').addEventListener('click', openResModal);
     root.querySelector('#hj-s-ledger').addEventListener('click', openLedgerModal);
+    const qRefBtn = root.querySelector('#hj-q-refresh');
+    if (qRefBtn) qRefBtn.addEventListener('click', () => {
+      if (!quotaRefreshOpId) {
+        quotaRefreshOpId = queueOp('quota.refresh', {});
+        readTelemetry();
+      }
+      menuEl.classList.remove('open');
+      flashBubble(BUBBLE_MS);
+    });
+    const qPomoBtn = root.querySelector('#hj-q-pomo');
+    if (qPomoBtn) qPomoBtn.addEventListener('click', () => {
+      const ft = getFocusTimer();
+      if (ft && ft.endAt > Date.now()) setFocusTimer(0);
+      else setFocusTimer(25, tr('番茄', 'Focus'), false);
+      applyUiLang();
+    });
+    const qDndBtn = root.querySelector('#hj-q-dnd');
+    if (qDndBtn) qDndBtn.addEventListener('click', () => {
+      state.dndMode = !state.dndMode;
+      save();
+      applyUiLang();
+    });
+    const qShareBtn = root.querySelector('#hj-q-share');
+    if (qShareBtn) qShareBtn.addEventListener('click', () => {
+      menuEl.classList.remove('open');
+      openLedgerModal();
+      setTimeout(() => { const b = document.querySelector('#ml-share-card'); if (b) b.click(); }, 120);
+    });
     root.querySelector('#hj-s-diag').addEventListener('click', openDiagnosticsModal);
     root.querySelector('#hj-s-about').addEventListener('click', openAboutModal);
     sBubble.addEventListener('change', () => {

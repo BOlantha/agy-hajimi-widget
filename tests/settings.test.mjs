@@ -426,4 +426,9 @@ test('moodAutoSwitch and uiLang sanitize with safe defaults', () => {
   assert.equal(sanitizeSettings({ uiLang: 'en' }).uiLang, 'en');
   assert.equal(sanitizeSettings({ uiLang: 'zh' }).uiLang, 'zh');
   assert.equal(sanitizeSettings({ uiLang: 'jp' }).uiLang, 'auto');
+  assert.equal(sanitizeSettings({}).dndMode, false);
+  assert.equal(sanitizeSettings({ dndMode: true }).dndMode, true);
+  assert.equal(sanitizeSettings({}).shareCardTheme, 'starry');
+  assert.equal(sanitizeSettings({ shareCardTheme: 'sakura' }).shareCardTheme, 'sakura');
+  assert.equal(sanitizeSettings({ shareCardTheme: 'neon' }).shareCardTheme, 'starry');
 });

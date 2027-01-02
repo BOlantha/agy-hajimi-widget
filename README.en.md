@@ -8,7 +8,7 @@
 Live Gemini Weekly & 5h Quota · 3P Weekly Quota · Token Ledger · Pomodoro & Mini Todo · Squishy Audio Feedback · Customizable Comic Speech Bubbles
 
 [![GitHub Repo](https://img.shields.io/badge/GitHub-BOlantha%2Fagy--hajimi--widget-223670?style=flat-square&logo=github)](https://github.com/BOlantha/agy-hajimi-widget)
-[![Version](https://img.shields.io/badge/version-0.2.0-5a70c4?style=flat-square)](#)
+[![Version](https://img.shields.io/badge/version-0.2.1-5a70c4?style=flat-square)](#)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
 [![Platform](https://img.shields.io/badge/Antigravity-Desktop%20Plugin-34c759?style=flat-square)](#)
 [![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?style=flat-square&logo=node.js&logoColor=white)](#)
@@ -52,7 +52,8 @@ Live Gemini Weekly & 5h Quota · 3P Weekly Quota · Token Ledger · Pomodoro & M
 - **Alpha-Aware Click-Through**: Automatically computes a convex hull `clip-path` around the mascot's opaque pixels so transparent areas never block clicks underneath.
 
 ### 🎨 Deep Customization (Ledger · Todo · Audio · Bubbles · Roles)
-- **Token Ledger · Top 5 Sessions · Shareable PNG Card**: Calculates a recommended **daily quota budget** and pacing badge (`Generous / Healthy / Fast / Conserve`), alongside a 7-day bar chart, per-model token & CNY/USD cost breakdown, **🔥 Top 5 Sessions by Tokens**, 90-day archiving, and a **📸 One-Click 720×400 Shareable PNG Report Card** (copy to clipboard or download).
+- **Token Ledger · Top 5 Sessions · 3-Theme Shareable PNG Card**: Calculates a recommended **daily quota budget** and pacing badge (`Generous / Healthy / Fast / Conserve`), alongside a 7-day bar chart, per-model token & CNY/USD cost breakdown, **🔥 Top 5 Sessions by Tokens**, 90-day archiving, and a **📸 One-Click 720×400 Shareable PNG Report Card** (**Starry / Sky / Sakura** themes + Top 1 model badge, copy or download).
+- **Quick Action Bar · DND Mute · Git-less ZIP Auto-Update**: Top-of-menu 4-button quick bar (🔄 Sync / 🍅 25m Pomodoro / 🔕 DND Mute / 📸 Share Card), plus automatic **ZIP download fallback** in one-click updates when Git is not installed.
 - **Pomodoro Timer & Two-Way Synced Mini Todo (with Built-in AI Skill)**: Includes a `25 / 45 / 60` min Pomodoro / hydration loop timer and a persistent mini todo list (`todos.json`). Ships with the built-in **`hajimi-todo` Skill** so you can tell Antigravity in *any* conversation to add, check off, or list your widget todos automatically.
 - **Dual Built-in Skins · Mood Badges · Bilingual UI (i18n)**: Switch between **Idol Dress** and **Classic Hoodie** built-in skins with reactive mood badges (`💢` low quota / `✨` full quota), plus instant **`Auto / 简体中文 / English`** UI language switching in the About panel.
 - **Audio Manager, Focus Opacity & Notifications**: Built-in press sounds, **🐱 Hajimi Meow**, and task-end chimes, plus custom audio import with a visual **waveform trimmer**. Snap settings also include **idle focus opacity** (auto-fades when idle, restores to 100% on hover, AI thinking, or open bubbles).
